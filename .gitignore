@@ -1,0 +1,9 @@
+.venv/
+.env
+.runtime/
+__pycache__/
+.pytest_cache/
+*.pyc
+frontend/build/
+frontend/.dart_tool/
+frontend/.flutter-plugins-dependencies

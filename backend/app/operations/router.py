@@ -1,0 +1,508 @@
+import re
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from sqlalchemy import select, func, or_, update, delete
+from ..core import db
+from ..models import Company, User, Student, Institution, now
+from ..models import FilterPreset
+from ..security import current, require
+from ..student360 import service as students
+from ..student360.placement_models import JobRole, Drive, Application, ApplicationStatusEvent
+from .models import *
+from .schemas import CompanyInput, HRInput, JobInput, DriveInput,RuleSetInput,RuleVersionInput,EvaluationInput,ShortlistInput,DriveStatusInput
+from . import service as svc
+from .eligibility import FIELDS, OPERATORS,bulk_facts,evaluate,validate_rule
+
+router=APIRouter(prefix='/api/v1/operations',tags=['Placement office operations'])
+
+
+@router.post('/eligibility-preview')
+async def preview_criteria(data:dict,actor=Depends(require('companies.write')),session=Depends(db)):
+    company=await svc.get(session,Company,data.get('company_id'),actor)
+    institution=await session.get(Institution,actor.institution_id)
+    custom=validate_rule(data['expression'],institution.config.get('allow_previous_rejection_filter',False))if data.get('expression')else None
+    facts=await bulk_facts(session,actor.institution_id,company_id=company.id)
+    results=[]
+    for job_id in data.get('job_opening_ids',[]):
+        opening=await svc.get(session,JobOpening,job_id,actor)
+        if opening.company_id!=company.id:raise HTTPException(422,'Opening belongs to a different company')
+        expression=svc.opening_rule(opening)
+        if custom:expression={'op':'and','children':[expression,custom]}
+        counts={'eligible':0,'ineligible':0,'pending':0}
+        for record in facts.values():
+            result,_=evaluate(expression,record);counts['eligible'if result is True else'ineligible'if result is False else'pending']+=1
+        results.append({'job_opening_id':opening.id,'job_title':opening.job_title,'counts':counts})
+    return {'items':results,'student_count':len(facts),'evaluated_at':now()}
+
+
+@router.get('/eligibility-views')
+async def eligibility_views(rule_version_id:str,actor=Depends(require('students.read')),session=Depends(db)):
+    await svc.get(session,EligibilityRule,rule_version_id,actor)
+    rows=(await session.scalars(select(FilterPreset).where(FilterPreset.institution_id==actor.institution_id,FilterPreset.user_id==actor.id,FilterPreset.filters['context'].as_string()=='eligibility',FilterPreset.filters['rule_version_id'].as_string()==rule_version_id))).all()
+    return {'items':[svc.raw(row)for row in rows]}
+
+
+@router.post('/eligibility-views')
+async def save_eligibility_view(data:dict,actor=Depends(require('students.read')),session=Depends(db)):
+    await svc.get(session,EligibilityRule,data.get('rule_version_id'),actor)
+    filters=data.get('filters',{})
+    if not data.get('name')or not isinstance(filters,dict)or set(filters)-{'q','department','batch','outcome','sort'}or any(not isinstance(value,str)or len(value)>500 for value in filters.values()):raise HTTPException(422,'Invalid eligibility view')
+    row=FilterPreset(institution_id=actor.institution_id,user_id=actor.id,name=str(data['name'])[:100],filters={**filters,'context':'eligibility','rule_version_id':data['rule_version_id']})
+    session.add(row);await session.commit();return svc.raw(row)
+
+
+@router.get('/catalog')
+async def catalog(actor=Depends(require('companies.write')),session=Depends(db)):
+    return {'eligibility_fields':FIELDS,'operators':sorted(OPERATORS),'companies':[svc.raw(r) for r in (await session.scalars(select(Company).where(Company.institution_id==actor.institution_id,Company.status!='archived').order_by(Company.name))).all()],
+        'users':[{'id':r.id,'name':r.name} for r in (await session.scalars(select(User).where(User.institution_id==actor.institution_id,User.active==True))).all()],
+        'resources':[svc.raw(r) for r in (await session.scalars(select(CalendarResource).where(CalendarResource.institution_id==actor.institution_id))).all()]}
+
+
+@router.get('/companies')
+async def companies(q:str='',status:str='',sector:str='',location:str='',hiring_history:bool=False,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(require('companies.read')),session=Depends(db)):
+    query=select(Company).where(Company.institution_id==actor.institution_id)
+    if q:
+        contact=select(HR.id).where(HR.company_id==Company.id,or_(HR.full_name.ilike('%'+q+'%'),HR.official_email.ilike('%'+q+'%'))).exists()
+        query=query.where(or_(Company.name.ilike('%'+q+'%'),Company.industry.ilike('%'+q+'%'),Company.headquarters.ilike('%'+q+'%'),contact))
+    for key,value in [('status',status),('sector',sector)]:
+        if value: query=query.where(getattr(Company,key)==value)
+    if location:
+        model=__import__('backend.app.models',fromlist=['COMPANY_MODELS']).COMPANY_MODELS['locations']
+        query=query.where(or_(Company.headquarters.ilike('%'+location+'%'),select(model.id).where(model.company_id==Company.id,model.data['city'].as_string().ilike('%'+location+'%')).exists()))
+    if hiring_history: query=query.where(select(Drive.id).where(Drive.company_id==Company.id,Drive.status=='completed').exists())
+    total=await session.scalar(select(func.count()).select_from(query.subquery()))
+    rows=(await session.scalars(query.order_by(Company.name).offset((page-1)*size).limit(size))).all()
+    return {'items':[svc.raw(row) for row in rows],'total':total,'page':page}
+
+
+async def save_company(session,actor,request,data,row=None,expected=None):
+    values=svc.values(data.model_dump())
+    await svc.links(session,actor,values)
+    normalized=re.sub(r'[^a-z0-9]','',data.name.casefold())
+    website=data.website.casefold().removeprefix('https://').removeprefix('http://').removeprefix('www.').rstrip('/')
+    query=select(Company.id).where(Company.institution_id==actor.institution_id,or_(Company.normalized_name==normalized,Company.website==website) if website else Company.normalized_name==normalized)
+    if row: query=query.where(Company.id!=row.id)
+    if await session.scalar(query): raise HTTPException(409,'Matching company name or website already exists')
+    if not normalized: raise HTTPException(422,'Company name needs letters or numbers')
+    if row: await svc.version(session,row,expected)
+    else:
+        row=Company(institution_id=actor.institution_id,record_version=1,normalized_name=normalized)
+        session.add(row)
+    for key,value in values.items(): setattr(row,key,value)
+    row.website=website; row.normalized_name=normalized
+    if row.status=='archived': row.archived_at=now()
+    await session.flush()
+    session.add(RelationshipEvent(institution_id=actor.institution_id,company_id=row.id,actor_id=actor.id,event_type='company_saved',notes='Company profile saved'))
+    svc.audit(session,request,actor,'company.save',row,{'fields':list(values)})
+    return row
+
+
+@router.post('/companies',status_code=201)
+async def create_company(data:CompanyInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await save_company(session,actor,request,data); await session.commit(); return svc.raw(row)
+
+
+@router.patch('/companies/{id}')
+async def edit_company(id:UUID,data:CompanyInput,request:Request,expected_version:int=Query(...,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await save_company(session,actor,request,data,await svc.get(session,Company,str(id),actor),expected_version)
+    await session.commit();return svc.raw(row)
+
+
+@router.get('/companies/{id}')
+async def company_profile(id:UUID,actor=Depends(require('companies.read')),session=Depends(db)):
+    row=await svc.get(session,Company,str(id),actor)
+    result=svc.raw(row)
+    result['contacts']=[svc.raw(r) for r in (await session.scalars(select(HR).where(HR.company_id==row.id,HR.institution_id==actor.institution_id,HR.archived_at.is_(None)))).all()]
+    result['jobs']=[svc.raw(r) for r in (await session.scalars(select(JobOpening).where(JobOpening.company_id==row.id,JobOpening.institution_id==actor.institution_id))).all()]
+    result['drives']=[svc.raw(r) for r in (await session.scalars(select(Drive).where(Drive.company_id==row.id,Drive.institution_id==actor.institution_id))).all()]
+    result['activity']=[svc.raw(r) for r in (await session.scalars(select(RelationshipEvent).where(RelationshipEvent.company_id==row.id,RelationshipEvent.institution_id==actor.institution_id).order_by(RelationshipEvent.created_at.desc()).limit(100))).all()]
+    return result
+
+
+@router.get('/contacts')
+async def contacts(q:str='',company_id:str|None=None,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(require('companies.read')),session=Depends(db)):
+    query=select(HR).where(HR.institution_id==actor.institution_id,HR.archived_at.is_(None))
+    if company_id: query=query.where(HR.company_id==students.valid_id(company_id))
+    if q: query=query.where(or_(HR.full_name.ilike('%'+q+'%'),HR.official_email.ilike('%'+q+'%'),HR.business_phone.ilike('%'+q+'%')))
+    total=await session.scalar(select(func.count()).select_from(query.subquery()))
+    return {'items':[svc.raw(r) for r in (await session.scalars(query.order_by(HR.full_name).offset((page-1)*size).limit(size))).all()],'total':total}
+
+
+@router.post('/companies/{id}/contacts',status_code=201)
+async def add_contact(id:UUID,data:HRInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    await svc.get(session,Company,str(id),actor,True)
+    if data.official_email and '@' not in data.official_email: raise HTTPException(422,'Invalid business email')
+    if data.is_primary: await session.execute(update(HR).where(HR.company_id==str(id),HR.institution_id==actor.institution_id).values(is_primary=False))
+    row=HR(institution_id=actor.institution_id,company_id=str(id),record_version=1,**data.model_dump())
+    session.add(row);await session.flush()
+    session.add(RelationshipEvent(institution_id=actor.institution_id,company_id=str(id),contact_id=row.id,actor_id=actor.id,event_type='contact_created',notes='HR contact created'))
+    svc.audit(session,request,actor,'contact.create',row);await session.commit();return svc.raw(row)
+
+
+@router.patch('/companies/{id}/contacts/{contact_id}')
+async def edit_contact(id:UUID,contact_id:UUID,data:HRInput,request:Request,expected_version:int=Query(...,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
+    await svc.get(session,Company,str(id),actor,True);row=await svc.get(session,HR,str(contact_id),actor)
+    if row.company_id!=str(id):raise HTTPException(404,'Contact not found')
+    await svc.version(session,row,expected_version)
+    if data.is_primary:await session.execute(update(HR).where(HR.company_id==str(id),HR.id!=row.id).values(is_primary=False))
+    for key,value in data.model_dump().items():setattr(row,key,value)
+    session.add(RelationshipEvent(institution_id=actor.institution_id,company_id=str(id),contact_id=row.id,actor_id=actor.id,event_type='contact_updated',notes='HR contact updated'))
+    svc.audit(session,request,actor,'contact.update',row);await session.commit();return svc.raw(row)
+
+
+@router.post('/companies/{id}/activity',status_code=201)
+async def company_activity(id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    await svc.get(session,Company,str(id),actor)
+    if not data.get('notes') or len(str(data['notes']))>10000:raise HTTPException(422,'Activity notes are required and limited to 10000 characters')
+    if data.get('contact_id'):
+        contact=await svc.get(session,HR,data['contact_id'],actor)
+        if contact.company_id!=str(id):raise HTTPException(422,'Contact belongs to another company')
+    row=RelationshipEvent(institution_id=actor.institution_id,company_id=str(id),contact_id=data.get('contact_id'),actor_id=actor.id,event_type=str(data.get('event_type','note'))[:40],notes=data['notes'])
+    session.add(row);await session.flush();svc.audit(session,request,actor,'company.activity',row);await session.commit();return svc.raw(row)
+
+
+@router.get('/company-saved-filters')
+async def saved_filters(actor=Depends(require('companies.read')),session=Depends(db)):
+    return {'items':[svc.raw(r)for r in(await session.scalars(select(CompanySavedFilter).where(CompanySavedFilter.institution_id==actor.institution_id,CompanySavedFilter.user_id==actor.id))).all()]}
+
+
+@router.post('/company-saved-filters')
+async def save_filters(data:dict,actor=Depends(require('companies.read')),session=Depends(db)):
+    if not data.get('name')or not isinstance(data.get('filters'),dict)or set(data['filters'])-{'q','status','sector','location','hiring_history'}:raise HTTPException(422,'Invalid saved filter')
+    row=CompanySavedFilter(institution_id=actor.institution_id,user_id=actor.id,name=str(data['name'])[:160],filters=data['filters']);session.add(row);await session.commit();return svc.raw(row)
+
+
+@router.get('/jobs')
+async def jobs(company_id:str|None=None,q:str='',page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(require('companies.read')),session=Depends(db)):
+    query=select(JobOpening).where(JobOpening.institution_id==actor.institution_id)
+    if company_id:query=query.where(JobOpening.company_id==students.valid_id(company_id))
+    if q:query=query.where(or_(JobOpening.job_title.ilike('%'+q+'%'),JobOpening.job_code.ilike('%'+q+'%')))
+    total=await session.scalar(select(func.count()).select_from(query.subquery()))
+    return {'items':[svc.raw(row)for row in(await session.scalars(query.order_by(JobOpening.created_at.desc()).offset((page-1)*size).limit(size))).all()],'total':total}
+
+
+async def save_job(session,actor,data,request,row=None,expected=None):
+    values=svc.values(data.model_dump());company=await svc.get(session,Company,values['company_id'],actor)
+    if company.status=='archived':raise HTTPException(409,'Archived companies cannot recruit')
+    for course_id in values['eligible_degree_programs']:await students.get(session,__import__('backend.app.models',fromlist=['Course']).Course,course_id,actor)
+    from ..student360.documents import DOCUMENT_TYPES
+    if set(values['required_documents'])-set(DOCUMENT_TYPES):raise HTTPException(422,'Unknown required document type')
+    if row:
+        linked=await session.scalar(select(JobRole.id).where(JobRole.job_opening_id==row.id).limit(1))
+        if linked:raise HTTPException(409,'Linked job requirements are immutable; clone the opening and publish a new criteria version')
+        await svc.version(session,row,expected)
+        await session.execute(delete(JobLocation).where(JobLocation.job_opening_id==row.id));await session.execute(delete(JobSkill).where(JobSkill.job_opening_id==row.id))
+    else:
+        row=JobOpening(institution_id=actor.institution_id);session.add(row)
+    locations=values.pop('locations');required=values.pop('required_skills');preferred=values.pop('preferred_skills')
+    base_fields={'company_id','job_title','job_code','description','employment_type','work_arrangement','fixed_compensation','variable_compensation','currency','service_agreement','vacancies','application_deadline','recruitment_process','required_documents','status'}
+    row.requirements=svc.jsonable({key:value for key,value in values.items()if key not in base_fields}|{'required_skills':required,'preferred_skills':preferred})
+    for key in base_fields:setattr(row,key,values[key])
+    await session.flush()
+    session.add_all([JobLocation(institution_id=actor.institution_id,job_opening_id=row.id,city=city)for city in locations])
+    session.add_all([JobSkill(institution_id=actor.institution_id,job_opening_id=row.id,name=name,required=is_required)for names,is_required in [(required,True),(preferred,False)]for name in names])
+    svc.audit(session,request,actor,'job.save',row);return row
+
+
+@router.post('/jobs',status_code=201)
+async def create_job(data:JobInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await save_job(session,actor,data,request);await session.commit();return svc.raw(row)
+
+
+@router.patch('/jobs/{id}')
+async def edit_job(id:UUID,data:JobInput,request:Request,expected_version:int=Query(...,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await save_job(session,actor,data,request,await svc.get(session,JobOpening,str(id),actor),expected_version);await session.commit();return svc.raw(row)
+
+
+@router.get('/drives')
+async def drives(status:str='',company_id:str|None=None,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(require('companies.read')),session=Depends(db)):
+    query=select(Drive).where(Drive.institution_id==actor.institution_id)
+    if status:query=query.where(Drive.status==status)
+    if company_id:query=query.where(Drive.company_id==students.valid_id(company_id))
+    total=await session.scalar(select(func.count()).select_from(query.subquery()))
+    return {'items':[svc.raw(row)for row in(await session.scalars(query.order_by(Drive.scheduled_at.desc()).offset((page-1)*size).limit(size))).all()],'total':total}
+
+
+@router.post('/drives',status_code=201)
+async def create_drive(data:DriveInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    values=svc.values(data.model_dump());await svc.links(session,actor,values,values['company_id'])
+    company=await svc.get(session,Company,values['company_id'],actor)
+    if company.status=='archived':raise HTTPException(409,'Archived companies cannot recruit')
+    row=Drive(institution_id=actor.institution_id,created_by=actor.id,updated_by=actor.id,record_version=1,**values)
+    session.add(row);await session.flush();svc.audit(session,request,actor,'drive.create',row);await session.commit();return svc.raw(row)
+
+
+@router.post('/drives/wizard',status_code=201)
+async def drive_wizard(data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    from pydantic import ValidationError
+    try: parsed=DriveInput.model_validate(data.get('drive'))
+    except ValidationError:raise HTTPException(422,'Check all company, contact and schedule fields')
+    values=svc.values(parsed.model_dump());await svc.links(session,actor,values,values['company_id'])
+    company=await svc.get(session,Company,values['company_id'],actor)
+    if company.status=='archived':raise HTTPException(409,'Archived companies cannot recruit')
+    if not data.get('job_opening_ids'):raise HTTPException(422,'Choose at least one job opening')
+    if data.get('publish')and not values.get('hr_contact_id'):raise HTTPException(422,'Choose an HR contact before publication')
+    if data.get('publish')and values['application_end']<=now():raise HTTPException(422,'Application deadline already passed')
+    row=Drive(institution_id=actor.institution_id,created_by=actor.id,updated_by=actor.id,record_version=1,**values)
+    session.add(row);await session.flush()
+    for job_id in dict.fromkeys(data['job_opening_ids']):
+        opening=await svc.get(session,JobOpening,job_id,actor)
+        if opening.company_id!=company.id:raise HTTPException(422,'A selected opening belongs to another company')
+        if data.get('publish'):
+            if opening.application_deadline.replace(tzinfo=timezone.utc)<=now()or opening.status in {'closed','archived'}:
+                raise HTTPException(422,'A selected job opening is closed or its deadline has passed')
+            opening.status='open'
+        role=JobRole(institution_id=actor.institution_id,drive_id=row.id,job_opening_id=opening.id,title=opening.job_title,annual_ctc=opening.fixed_compensation+opening.variable_compensation)
+        session.add(role);await session.flush()
+        rule_set=RuleSet(institution_id=actor.institution_id,name=opening.job_title+' criteria',company_id=company.id,job_role_id=role.id,created_by=actor.id)
+        session.add(rule_set);await session.flush()
+        expression=svc.opening_rule(opening)
+        if data.get('expression'):expression={'op':'and','children':[expression,data['expression']]}
+        await svc.save_rule(session,actor,rule_set,expression)
+    if data.get('publish'):
+        row.status='published';row.published_by=actor.id;row.published_at=now();row.approved_by=actor.id;row.approved_at=row.published_at
+        for previous,target in [('draft','scheduled'),('scheduled','published')]:session.add(DriveStatusEvent(institution_id=actor.institution_id,drive_id=row.id,previous_status=previous,status=target,actor_id=actor.id))
+    svc.audit(session,request,actor,'drive.wizard',row,{'published':bool(data.get('publish'))});await session.commit();return svc.raw(row)
+
+
+@router.patch('/drives/{id}')
+async def edit_drive(id:UUID,data:DriveInput,request:Request,expected_version:int=Query(...,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await svc.get(session,Drive,str(id),actor)
+    if row.status not in {'draft','scheduled'}:raise HTTPException(409,'Published drive identity and schedule are locked; use calendar rescheduling')
+    values=svc.values(data.model_dump());await svc.links(session,actor,values,values['company_id'])
+    if values['company_id']!=row.company_id:raise HTTPException(422,'Create a separate drive for a different company')
+    await svc.version(session,row,expected_version)
+    for key,value in values.items():setattr(row,key,value)
+    row.updated_by=actor.id;svc.audit(session,request,actor,'drive.update',row);await session.commit();return svc.raw(row)
+
+
+@router.post('/drives/{id}/roles',status_code=201)
+async def attach_role(id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    drive=await svc.get(session,Drive,str(id),actor,True)
+    if drive.status not in {'draft','scheduled'}:raise HTTPException(409,'Job roles cannot change after publication')
+    opening=await svc.get(session,JobOpening,data.get('job_opening_id'),actor)
+    if opening.company_id!=drive.company_id:raise HTTPException(422,'Job opening belongs to a different company')
+    if await session.scalar(select(JobRole.id).where(JobRole.drive_id==drive.id,JobRole.job_opening_id==opening.id)):raise HTTPException(409,'This job opening is already attached')
+    row=JobRole(institution_id=actor.institution_id,drive_id=drive.id,job_opening_id=opening.id,title=opening.job_title,annual_ctc=opening.fixed_compensation+opening.variable_compensation)
+    session.add(row);await session.flush()
+    rule_set=RuleSet(institution_id=actor.institution_id,name=opening.job_title+' criteria',company_id=drive.company_id,job_role_id=row.id,created_by=actor.id)
+    session.add(rule_set);await session.flush();await svc.save_rule(session,actor,rule_set,svc.opening_rule(opening))
+    svc.audit(session,request,actor,'drive.role.add',row);await session.commit();return svc.raw(row)
+
+
+TRANSITIONS={'draft':{'scheduled','cancelled'},'scheduled':{'published','cancelled'},'published':{'applications_open','cancelled'},'applications_open':{'applications_closed','cancelled'},'applications_closed':{'in_progress','cancelled'},'in_progress':{'completed','cancelled'},'completed':{'archived'},'cancelled':{'archived'},'archived':set()}
+
+
+@router.post('/drives/{id}/status')
+async def drive_status(id:UUID,data:DriveStatusInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    data=data.model_dump(mode='json')
+    row=await svc.get(session,Drive,str(id),actor,True);target=data.get('status')
+    if target not in TRANSITIONS.get(row.status,set()):raise HTTPException(409,'Invalid drive status transition')
+    await svc.version(session,row,data.get('expected_version'))
+    roles=(await session.scalars(select(JobRole).where(JobRole.drive_id==row.id))).all()
+    if target in {'published','applications_open'}:
+        if not roles:raise HTTPException(422,'Add at least one job role before publication')
+        if row.application_end.replace(tzinfo=timezone.utc)<=now():raise HTTPException(422,'Application deadline has already passed')
+        if not row.hr_contact_id:raise HTTPException(422,'Select an HR contact before publication')
+        for role in roles:
+            await svc.latest_rule(session,actor,role.id)
+            opening=await svc.get(session,JobOpening,role.job_opening_id,actor)
+            if opening.application_deadline.replace(tzinfo=timezone.utc)<=now()or opening.status in {'closed','archived'}:raise HTTPException(422,'A job opening is closed or expired')
+            opening.status='open'
+    if target=='cancelled'and not str(data.get('reason','')).strip():raise HTTPException(422,'Cancellation reason required')
+    previous=row.status;row.status=target;row.updated_by=actor.id
+    if target=='published':row.published_by=actor.id;row.published_at=now();row.approved_by=actor.id;row.approved_at=row.published_at
+    if target=='cancelled':row.cancelled_by=actor.id;row.cancel_reason=str(data['reason'])[:2000]
+    if target=='cancelled':
+        await svc.lock_calendar(session,actor)
+        await session.execute(update(CalendarEvent).where(CalendarEvent.drive_id==row.id,CalendarEvent.institution_id==actor.institution_id).values(status='cancelled'))
+    session.add(DriveStatusEvent(institution_id=actor.institution_id,drive_id=row.id,previous_status=previous,status=target,actor_id=actor.id))
+    svc.audit(session,request,actor,'drive.status',row,{'from':previous,'to':target});await session.commit();return svc.raw(row)
+
+
+@router.get('/drives/{id}')
+async def drive_detail(id:UUID,actor=Depends(require('companies.read')),session=Depends(db)):
+    row=await svc.get(session,Drive,str(id),actor);result=svc.raw(row)
+    result['company']=svc.raw(await svc.get(session,Company,row.company_id,actor));result['roles']=[]
+    for role in(await session.scalars(select(JobRole).where(JobRole.drive_id==row.id))).all():
+        item=svc.raw(role);item['opening']=svc.raw(await svc.get(session,JobOpening,role.job_opening_id,actor))
+        rule=await session.scalar(select(EligibilityRule).where(EligibilityRule.job_role_id==role.id).order_by(EligibilityRule.version.desc()).limit(1))
+        item['rule']=svc.raw(rule)if rule else None;result['roles'].append(item)
+    result['status_history']=[svc.raw(event)for event in(await session.scalars(select(DriveStatusEvent).where(DriveStatusEvent.drive_id==row.id).order_by(DriveStatusEvent.created_at))).all()]
+    result['allowed_transitions']=sorted(TRANSITIONS.get(row.status,set()));return result
+
+
+@router.get('/rule-sets')
+async def rule_sets(actor=Depends(require('companies.write')),session=Depends(db)):
+    return {'items':[svc.raw(row)for row in(await session.scalars(select(RuleSet).where(RuleSet.institution_id==actor.institution_id).order_by(RuleSet.created_at.desc()))).all()]}
+
+
+@router.post('/rule-sets',status_code=201)
+async def create_rule_set(data:RuleSetInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    data=data.model_dump(mode='json')
+    if not data.get('name')or len(str(data['name']))>160:raise HTTPException(422,'Criteria name required')
+    company_id=data.get('company_id');role_id=data.get('job_role_id')
+    if company_id:await svc.get(session,Company,company_id,actor)
+    if role_id:await svc.get(session,JobRole,role_id,actor)
+    row=RuleSet(institution_id=actor.institution_id,name=data['name'],company_id=company_id,job_role_id=role_id,is_template=data.get('is_template',False),created_by=actor.id)
+    session.add(row);await session.flush()
+    rule=await svc.save_rule(session,actor,row,data.get('expression'),data.get('draft',False));svc.audit(session,request,actor,'rules.create',rule);await session.commit();return {'rule_set':svc.raw(row),'version':svc.raw(rule)}
+
+
+@router.get('/rule-sets/{id}/versions')
+async def versions(id:UUID,actor=Depends(require('companies.write')),session=Depends(db)):
+    await svc.get(session,RuleSet,str(id),actor)
+    return {'items':[svc.raw(row)for row in(await session.scalars(select(EligibilityRule).where(EligibilityRule.rule_set_id==str(id)).order_by(EligibilityRule.version.desc()))).all()]}
+
+
+@router.post('/rule-sets/{id}/versions',status_code=201)
+async def new_rule_version(id:UUID,data:RuleVersionInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    data=data.model_dump(mode='json')
+    rule_set=await svc.get(session,RuleSet,str(id),actor,True)
+    expression=data.get('expression');restored=None
+    if data.get('restore_version_id'):
+        old=await svc.get(session,EligibilityRule,data['restore_version_id'],actor)
+        if old.rule_set_id!=rule_set.id:raise HTTPException(422,'Restore source belongs to another rule set')
+        expression=old.expression;restored=old.id
+    rule=await svc.save_rule(session,actor,rule_set,expression,data.get('draft',False),restored)
+    if not rule.draft and rule_set.job_role_id:await svc.run_evaluation(session,actor,rule)
+    svc.audit(session,request,actor,'rules.version',rule,{'version':rule.version,'restored_from':restored});await session.commit();return svc.raw(rule)
+
+
+@router.post('/rule-versions/{id}/evaluate')
+async def evaluate_students(id:UUID,data:EvaluationInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    data=data.model_dump(mode='json')
+    rule=await svc.get(session,EligibilityRule,str(id),actor)
+    ids=[students.valid_id(value)for value in data['student_ids']]if data.get('student_ids')else None
+    rows=await svc.run_evaluation(session,actor,rule,ids,persist=not data.get('preview_only',False))
+    svc.audit(session,request,actor,'eligibility.evaluate',rule,{'count':len(rows),'preview':data.get('preview_only',False)})
+    await session.commit()
+    counts={key:sum(row['outcome']==key for row in rows)for key in ['eligible','ineligible','pending']}
+    return {'counts':counts,'rule_version_id':rule.id,'rule_version':rule.version,'evaluated_at':now(),'total':len(rows)}
+
+
+@router.get('/rule-versions/{id}/students')
+async def evaluated_students(id:UUID,outcome:str='',q:str='',department:str='',batch:str='',sort:str='name',page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(require('students.read')),session=Depends(db)):
+    rule=await svc.get(session,EligibilityRule,str(id),actor)
+    ranked=select(Evaluation.id.label('id'),func.row_number().over(partition_by=Evaluation.student_id,order_by=Evaluation.evaluated_at.desc()).label('rank')).where(Evaluation.rule_id==rule.id,Evaluation.institution_id==actor.institution_id).subquery()
+    query=select(Evaluation).join(ranked,Evaluation.id==ranked.c.id).where(ranked.c.rank==1)
+    if outcome:query=query.where(Evaluation.outcome==outcome)
+    if q:query=query.where(or_(Evaluation.facts['name'].as_string().ilike('%'+q+'%'),Evaluation.facts['roll_number'].as_string().ilike('%'+q+'%')))
+    if department:query=query.where(Evaluation.facts['department'].as_string()==department)
+    if batch:query=query.where(Evaluation.facts['graduation_year'].as_string()==batch)
+    if sort not in {'name','roll_number','degree_cgpa','department'}:raise HTTPException(422,'Invalid sort column')
+    total=await session.scalar(select(func.count()).select_from(query.subquery()))
+    rows=(await session.scalars(query.order_by(Evaluation.facts[sort].as_string()).offset((page-1)*size).limit(size))).all()
+    return {'items':[svc.raw(row)for row in rows],'total':total,'page':page,'rule_version_id':rule.id}
+
+
+@router.post('/rule-versions/{id}/compare')
+async def compare_students(id:UUID,data:EvaluationInput,actor=Depends(require('students.read')),session=Depends(db)):
+    await svc.get(session,EligibilityRule,str(id),actor)
+    ids=[str(value)for value in data.student_ids or []]
+    if not 2<=len(set(ids))<=6:raise HTTPException(422,'Select 2–6 students for comparison')
+    ranked=select(Evaluation.id.label('id'),func.row_number().over(partition_by=Evaluation.student_id,order_by=Evaluation.evaluated_at.desc()).label('rank')).where(Evaluation.rule_id==str(id),Evaluation.institution_id==actor.institution_id,Evaluation.student_id.in_(ids)).subquery()
+    rows=(await session.scalars(select(Evaluation).join(ranked,Evaluation.id==ranked.c.id).where(ranked.c.rank==1))).all()
+    if len(rows)!=len(set(ids)):raise HTTPException(404,'Some selected evaluations were not found')
+    return {'items':[svc.raw(row)for row in rows]}
+
+
+@router.get('/shortlists')
+async def shortlists(actor=Depends(require('companies.write')),session=Depends(db)):
+    return {'items':[svc.raw(row)for row in(await session.scalars(select(Shortlist).where(Shortlist.institution_id==actor.institution_id).order_by(Shortlist.created_at.desc()))).all()]}
+
+
+@router.post('/shortlists',status_code=201)
+async def create_shortlist(data:ShortlistInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    data=data.model_dump(mode='json')
+    role=await svc.get(session,JobRole,data.get('job_role_id'),actor);rule=await svc.get(session,EligibilityRule,data.get('rule_version_id'),actor)
+    if rule.job_role_id!=role.id:raise HTTPException(422,'Rule version does not belong to this job role')
+    if not data.get('name'):raise HTTPException(422,'Shortlist name required')
+    row=Shortlist(institution_id=actor.institution_id,name=str(data['name'])[:160],job_role_id=role.id,rule_version_id=rule.id,created_by=actor.id,finalized=data.get('finalized',False))
+    session.add(row);await session.flush()
+    ids=[students.valid_id(value)for value in data['student_ids']]if data.get('student_ids')else None
+    evaluated=await svc.run_evaluation(session,actor,rule,ids)
+    eligible=[item for item in evaluated if item['outcome']=='eligible']
+    filters=data.get('filters',{})
+    if set(filters)-{'q','department','batch'}:raise HTTPException(422,'Unknown shortlist filter')
+    if filters.get('q'):eligible=[item for item in eligible if filters['q'].casefold()in item['facts']['name'].casefold()or filters['q'].casefold()in item['facts']['roll_number'].casefold()]
+    if filters.get('department'):eligible=[item for item in eligible if item['facts']['department']==filters['department']]
+    if filters.get('batch'):eligible=[item for item in eligible if str(item['facts']['graduation_year'])==str(filters['batch'])]
+    if ids and len(eligible)!=len(set(ids)):raise HTTPException(422,'Some selected students are missing, unverified or ineligible')
+    session.add_all([ShortlistMember(institution_id=actor.institution_id,shortlist_id=row.id,student_id=item['student_id'],evaluation_id=item['id'])for item in eligible])
+    svc.audit(session,request,actor,'shortlist.create',row,{'members':len(eligible),'rule_version':rule.version});await session.commit();return {**svc.raw(row),'member_count':len(eligible)}
+
+
+@router.get('/shortlists/{id}')
+async def shortlist_detail(id:UUID,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await svc.get(session,Shortlist,str(id),actor)
+    members=(await session.scalars(select(ShortlistMember).where(ShortlistMember.shortlist_id==row.id))).all()
+    return {**svc.raw(row),'members':[{**svc.raw(member),'evaluation':svc.raw(await svc.get(session,Evaluation,member.evaluation_id,actor))}for member in members]}
+
+
+@router.post('/shortlists/{id}/members/{student_id}/remove')
+async def remove_member(id:UUID,student_id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await svc.get(session,Shortlist,str(id),actor,True)
+    if row.finalized:raise HTTPException(409,'Finalized shortlist is immutable; create a new shortlist version')
+    member=await session.scalar(select(ShortlistMember).where(ShortlistMember.shortlist_id==row.id,ShortlistMember.student_id==str(student_id)))
+    if not member:raise HTTPException(404,'Member not found')
+    if not data.get('reason'):raise HTTPException(422,'Removal reason required')
+    member.removed=True;member.removal_reason=str(data['reason'])[:500];svc.audit(session,request,actor,'shortlist.remove',member);await session.commit();return {'ok':True}
+
+
+@router.get('/opportunities')
+async def opportunities(actor=Depends(current),session=Depends(db)):
+    owner=await session.scalar(select(Student).where(Student.user_id==actor.id,Student.institution_id==actor.institution_id))
+    if not owner:raise HTTPException(403,'A linked student account is required')
+    if owner.status!='active':raise HTTPException(403,'Only active students may access recruitment opportunities')
+    roles=(await session.scalars(select(JobRole).join(Drive,Drive.id==JobRole.drive_id).where(Drive.institution_id==actor.institution_id,Drive.status.in_(['published','applications_open','applications_closed','in_progress','completed'])))).all()
+    result=[]
+    for role in roles:
+        drive=await svc.get(session,Drive,role.drive_id,actor);opening=await svc.get(session,JobOpening,role.job_opening_id,actor);company=await svc.get(session,Company,drive.company_id,actor);rule=await svc.latest_rule(session,actor,role.id)
+        evaluated=(await svc.run_evaluation(session,actor,rule,[owner.id],False))[0]
+        application=await session.scalar(select(Application).where(Application.student_id==owner.id,Application.job_role_id==role.id))
+        result.append({'application_status':application.status if application else None,'job_role':svc.raw(role),'drive':{key:value for key,value in svc.raw(drive).items()if key not in {'hr_contact_id','relationship_owner_id','created_by','updated_by','coordinator_id'}},'opening':svc.raw(opening),
+            'company':{key:getattr(company,key)for key in ['id','name','website','industry','headquarters','company_size']},'eligibility':evaluated,'criteria':rule.expression})
+    return {'items':result}
+
+
+@router.post('/job-roles/{id}/apply',status_code=201)
+async def apply(id:UUID,request:Request,actor=Depends(current),session=Depends(db)):
+    owner=await session.scalar(select(Student).where(Student.user_id==actor.id,Student.institution_id==actor.institution_id).with_for_update())
+    if not owner:raise HTTPException(403,'A linked student account is required')
+    if owner.status!='active':raise HTTPException(403,'Only active students can apply')
+    role=await svc.get(session,JobRole,str(id),actor);drive=await svc.get(session,Drive,role.drive_id,actor);opening=await svc.get(session,JobOpening,role.job_opening_id,actor)
+    if drive.status not in {'published','applications_open'}or not drive.application_start.replace(tzinfo=timezone.utc)<=now()<=min(drive.application_end.replace(tzinfo=timezone.utc),opening.application_deadline.replace(tzinfo=timezone.utc)):
+        raise HTTPException(409,'Applications are not open or the deadline has passed')
+    if await session.scalar(select(Application.id).where(Application.student_id==owner.id,Application.job_role_id==role.id)):
+        raise HTTPException(409,'You already applied for this drive role')
+    rule=await svc.latest_rule(session,actor,role.id);evaluation=(await svc.run_evaluation(session,actor,rule,[owner.id]))[0]
+    if evaluation['outcome']!='eligible':raise HTTPException(422,{'message':'Application requires verified eligibility','status':evaluation['outcome'],'reasons':evaluation['reasons']})
+    row=Application(institution_id=actor.institution_id,student_id=owner.id,job_role_id=role.id,status='submitted',applied_at=now(),eligibility_evaluation_id=evaluation['id'])
+    session.add(row);await session.flush();session.add(ApplicationStatusEvent(institution_id=actor.institution_id,application_id=row.id,status='submitted',actor_id=actor.id))
+    svc.audit(session,request,actor,'application.submit',row,{'rule_version':rule.version});await session.commit();return svc.raw(row)
+
+
+@router.get('/applications')
+async def applications(actor=Depends(current),session=Depends(db)):
+    allowed=await __import__('backend.app.security',fromlist=['permissions']).permissions(session,actor)
+    query=select(Application).where(Application.institution_id==actor.institution_id)
+    if 'companies.write'not in allowed:
+        owner=await session.scalar(select(Student).where(Student.user_id==actor.id,Student.institution_id==actor.institution_id))
+        if not owner:raise HTTPException(403,'Linked student required')
+        query=query.where(Application.student_id==owner.id)
+    rows=(await session.scalars(query.order_by(Application.applied_at.desc()).limit(500))).all()
+    ids=[row.job_role_id for row in rows]
+    roles=(await session.execute(select(JobRole.id,JobRole.title,Company.name).join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id).where(JobRole.id.in_(ids),JobRole.institution_id==actor.institution_id))).all()
+    names={id:(title,company)for id,title,company in roles}
+    return {'items':[{**svc.raw(row),'job_title':names.get(row.job_role_id,('',''))[0],'company_name':names.get(row.job_role_id,('',''))[1]}for row in rows]}
+
+
+@router.post('/applications/{id}/status')
+async def application_status(id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await svc.get(session,Application,str(id),actor,True)
+    allowed={'submitted':{'under_review','rejected','withdrawn'},'under_review':{'shortlisted','rejected'},'shortlisted':{'interviewing','rejected'},'interviewing':{'selected','rejected'},'selected':set(),'rejected':set(),'withdrawn':set()}
+    target=data.get('status')
+    if target not in allowed.get(row.status,set()):raise HTTPException(409,'Invalid application status transition')
+    row.status=target;session.add(ApplicationStatusEvent(institution_id=actor.institution_id,application_id=row.id,status=target,actor_id=actor.id));svc.audit(session,request,actor,'application.status',row,{'status':target});await session.commit();return svc.raw(row)

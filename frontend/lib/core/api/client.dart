@@ -1,0 +1,186 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+
+import 'platform.dart';
+
+class SessionController extends ChangeNotifier {
+  final Dio dio = Dio(
+    BaseOptions(
+      baseUrl: const String.fromEnvironment(
+        'API_BASE_URL',
+        defaultValue: 'http://localhost:8018/api',
+      ),
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
+  Map<String, dynamic>? user;
+  String? token;
+  Future<String>? _refreshing;
+  final Map<String, (DateTime, Future<dynamic>)> _references = {};
+  bool ready = false;
+  SessionController() {
+    configurePlatform(dio);
+  }
+  bool can(String permission) =>
+      (user?['permissions'] as List? ?? []).contains(permission);
+  Future<void> restore() async {
+    try {
+      _setToken((await dio.post('/auth/refresh')).data['access_token']);
+      user = Map<String, dynamic>.from((await dio.get('/me')).data);
+    } catch (_) {
+      user = null;
+    }
+    ready = true;
+    notifyListeners();
+  }
+
+  void _setToken(String value) {
+    token = value;
+    dio.options.headers['Authorization'] = 'Bearer $value';
+  }
+
+  Future<String> refreshAccess() {
+    if (_refreshing != null) {
+      return _refreshing!;
+    }
+    final pending = dio.post('/auth/refresh').then((response) {
+      final value = response.data['access_token'] as String;
+      _setToken(value);
+      return value;
+    });
+    _refreshing = pending;
+    return pending.whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> login(String email, String password) async {
+    _references.clear();
+    _setToken(
+      (await dio.post(
+        '/auth/login',
+        data: {'email': email, 'password': password},
+      )).data['access_token'],
+    );
+    user = Map<String, dynamic>.from((await dio.get('/me')).data);
+    notifyListeners();
+  }
+
+  Future<void> logout() async {
+    _references.clear();
+    await dio.post('/auth/logout');
+    user = null;
+    token = null;
+    dio.options.headers.remove('Authorization');
+    notifyListeners();
+  }
+
+  Future<dynamic> request(
+    String path, {
+    String method = 'GET',
+    dynamic data,
+    Map<String, dynamic>? query,
+    ResponseType? responseType,
+  }) async {
+    if (method != 'GET') {
+      _references.clear();
+    }
+    if (method == 'GET' &&
+        {
+          '/catalog',
+          '/v1/student-schema',
+          '/v1/operations/catalog',
+          '/v1/document-types',
+        }.contains(path)) {
+      final cached = _references[path];
+      if (cached != null && cached.$1.isAfter(DateTime.now())) {
+        return cached.$2;
+      }
+      final pending = _networkRequest(
+        path,
+        method: method,
+        data: data,
+        query: query,
+        responseType: responseType,
+      );
+      _references[path] = (
+        DateTime.now().add(const Duration(seconds: 30)),
+        pending,
+      );
+      try {
+        return await pending;
+      } catch (_) {
+        _references.remove(path);
+        rethrow;
+      }
+    }
+    return _networkRequest(
+      path,
+      method: method,
+      data: data,
+      query: query,
+      responseType: responseType,
+    );
+  }
+
+  Future<dynamic> _networkRequest(
+    String path, {
+    String method = 'GET',
+    dynamic data,
+    Map<String, dynamic>? query,
+    ResponseType? responseType,
+  }) async {
+    try {
+      return (await dio.request(
+        path,
+        data: data,
+        queryParameters: query,
+        options: Options(method: method, responseType: responseType),
+      )).data;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401) {
+        try {
+          await refreshAccess();
+        } catch (_) {
+          user = null;
+          notifyListeners();
+          rethrow;
+        }
+        return (await dio.request(
+          path,
+          data: data is FormData ? data.clone() : data,
+          queryParameters: query,
+          options: Options(method: method, responseType: responseType),
+        )).data;
+      }
+      rethrow;
+    }
+  }
+}
+
+String errorText(Object error) {
+  if (error is DioException) {
+    final detail = error.response?.data;
+    if (detail is Map && detail['detail'] is String) {
+      return detail['detail'];
+    }
+    if (detail is Map && detail['detail'] is Map) {
+      final value = detail['detail'];
+      return '${value['message'] ?? 'The action could not be completed.'}${value['reasons'] is List ? '\n${(value['reasons'] as List).map((r) => r['explanation']).join('\n')}' : ''}';
+    }
+    if (detail is Map && detail['detail'] is List) {
+      return (detail['detail'] as List)
+          .map(
+            (r) =>
+                '${r['field'] ?? r['loc'] ?? ''}: ${r['message'] ?? r['msg'] ?? ''}',
+          )
+          .join('\n');
+    }
+    if (error.response?.statusCode == 422) {
+      return 'Check the required fields and their values.';
+    }
+    if (error.response == null) {
+      return 'The server could not be reached. Check that the API is running.';
+    }
+  }
+  return 'The action could not be completed. Please try again.';
+}

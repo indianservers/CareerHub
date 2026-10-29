@@ -1,0 +1,81 @@
+from datetime import datetime,timedelta,timezone
+from uuid import UUID
+from fastapi import APIRouter,Depends,HTTPException,Request
+from sqlalchemy import select
+from ..core import db
+from ..models import now
+from ..security import require
+from .models import CalendarEvent,CalendarResource,RescheduleProposal,DriveEvent,Drive,HR
+from .schemas import CalendarInput
+from . import service as svc
+
+router=APIRouter(prefix='/api/v1/operations',tags=['Recruitment calendar'])
+
+
+@router.post('/calendar/resources',status_code=201)
+async def resource(data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    if not data.get('name')or set(data)-{'name','kind','capacity'}:raise HTTPException(422,'Resource name, kind and optional capacity expected')
+    if data.get('capacity')is not None and (not isinstance(data['capacity'],int)or data['capacity']<1):raise HTTPException(422,'Resource capacity must be positive')
+    row=CalendarResource(institution_id=actor.institution_id,**data);session.add(row);await session.flush();svc.audit(session,request,actor,'calendar.resource',row);await session.commit();return svc.raw(row)
+
+
+@router.get('/calendar')
+async def events(date_from:datetime|None=None,date_to:datetime|None=None,company_id:str|None=None,department_id:str|None=None,status:str='',event_type:str='',hr_contact_id:str|None=None,actor=Depends(require('companies.read')),session=Depends(db)):
+    if date_from and not date_from.tzinfo or date_to and not date_to.tzinfo:raise HTTPException(422,'Calendar filters require timezone offsets')
+    query=select(CalendarEvent).join(Drive,Drive.id==CalendarEvent.drive_id).where(CalendarEvent.institution_id==actor.institution_id)
+    if date_from:query=query.where(CalendarEvent.ends_at>=date_from)
+    if date_to:query=query.where(CalendarEvent.starts_at<=date_to)
+    if company_id:query=query.where(Drive.company_id==svc.student_svc.valid_id(company_id))
+    if status:query=query.where(Drive.status==status)
+    if event_type:query=query.where(CalendarEvent.event_type==event_type)
+    if hr_contact_id:query=query.where(CalendarEvent.hr_contact_id==svc.student_svc.valid_id(hr_contact_id))
+    rows=(await session.scalars(query.order_by(CalendarEvent.starts_at).limit(1000))).all()
+    if department_id:rows=[row for row in rows if department_id in row.department_ids]
+    return {'items':[svc.raw(row)for row in rows]}
+
+
+@router.post('/calendar',status_code=201)
+async def create_event(data:CalendarInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    values=svc.values(data.model_dump());drive=await svc.get(session,Drive,values['drive_id'],actor)
+    await svc.lock_calendar(session,actor);await svc.validate_event(session,actor,values,drive)
+    collisions=await svc.conflicts(session,actor,values['starts_at'],values['ends_at'],values['resource_ids'],values.get('coordinator_id'),drive_id=drive.id)
+    if collisions:raise HTTPException(409,{'message':'Venue, resource or coordinator conflict','conflicts':[svc.raw(row)for row in collisions]})
+    row=CalendarEvent(institution_id=actor.institution_id,**values);session.add(row);await session.flush()
+    session.add(DriveEvent(institution_id=actor.institution_id,drive_id=drive.id,actor_id=actor.id,event_type='calendar_created',detail={'event_id':row.id,'starts_at':row.starts_at.isoformat()}))
+    svc.audit(session,request,actor,'calendar.create',row);await session.commit();return svc.raw(row)
+
+
+@router.post('/calendar/{id}/reschedule-preview')
+async def reschedule_preview(id:UUID,data:dict,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await svc.get(session,CalendarEvent,str(id),actor)
+    try:
+        starts=datetime.fromisoformat(data['starts_at'].replace('Z','+00:00'));ends=datetime.fromisoformat(data['ends_at'].replace('Z','+00:00'))
+        if starts.tzinfo is None or ends.tzinfo is None or ends<=starts:raise ValueError()
+    except(KeyError,ValueError,TypeError):raise HTTPException(422,'Provide ordered ISO timestamps with offsets')
+    collisions=await svc.conflicts(session,actor,starts,ends,row.resource_ids,row.coordinator_id,row.id,row.drive_id)
+    drive=await svc.get(session,Drive,row.drive_id,actor)
+    proposal=RescheduleProposal(institution_id=actor.institution_id,event_id=row.id,actor_id=actor.id,expected_version=row.record_version,starts_at=starts,ends_at=ends,expires_at=now()+timedelta(minutes=5))
+    session.add(proposal);await session.flush()
+    contact_id=row.hr_contact_id or drive.hr_contact_id
+    contact=await svc.get(session,HR,contact_id,actor)if contact_id else None
+    result={'proposal_id':proposal.id,'expected_version':row.record_version,'starts_at':starts,'ends_at':ends,'conflicts':[svc.raw(item)for item in collisions],
+        'affected_students':await svc.affected(session,actor,row.drive_id),'hr_contacts':[{'name':contact.full_name,'email':contact.official_email}]if contact else [],'notifications_sent':False,'expires_at':proposal.expires_at}
+    await session.commit();return result
+
+
+@router.post('/calendar/{id}/reschedule')
+async def reschedule(id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    await svc.lock_calendar(session,actor)
+    proposal=await svc.get(session,RescheduleProposal,data.get('proposal_id'),actor,True)
+    if proposal.actor_id!=actor.id or proposal.event_id!=str(id):raise HTTPException(404,'Reschedule proposal not found')
+    if proposal.used or proposal.expires_at.replace(tzinfo=timezone.utc)<now():raise HTTPException(409,'Proposal expired or already used; preview again')
+    row=await svc.get(session,CalendarEvent,str(id),actor)
+    drive=await svc.get(session,Drive,row.drive_id,actor)
+    await svc.validate_event(session,actor,{'resource_ids':row.resource_ids,'department_ids':row.department_ids},drive)
+    collisions=await svc.conflicts(session,actor,proposal.starts_at,proposal.ends_at,row.resource_ids,row.coordinator_id,row.id,row.drive_id)
+    if collisions:raise HTTPException(409,{'message':'Schedule conflict; preview again','conflicts':[svc.raw(item)for item in collisions]})
+    before={'starts_at':row.starts_at.isoformat(),'ends_at':row.ends_at.isoformat()}
+    await svc.version(session,row,proposal.expected_version)
+    row.starts_at,row.ends_at=proposal.starts_at,proposal.ends_at;proposal.used=True
+    session.add(DriveEvent(institution_id=actor.institution_id,drive_id=row.drive_id,actor_id=actor.id,event_type='rescheduled',detail={'before':before,'after':{'starts_at':row.starts_at.isoformat(),'ends_at':row.ends_at.isoformat()},'event_id':row.id}))
+    svc.audit(session,request,actor,'calendar.reschedule',row,{'before':before,'notifications_sent':False});await session.commit();return {**svc.raw(row),'notifications_sent':False}
