@@ -370,7 +370,7 @@ async def test_placement_details_and_unique_joined_companies(client):
             session.add(role); await session.flush()
             application = Application(institution_id=institution, student_id=OWN, job_role_id=role.id, status='selected', applied_at=now())
             session.add(application); await session.flush()
-            offer = Offer(institution_id=institution, student_id=OWN, application_id=application.id, annual_ctc=700000, offered_at=date(2026, 1, 1))
+            offer = Offer(institution_id=institution, student_id=OWN, application_id=application.id, annual_ctc=700000, offered_at=date(2026, 1, 1), status='released', released_by=ident('officer'))
             session.add(offer); await session.flush()
             session.add(JoiningStatus(institution_id=institution, student_id=OWN, offer_id=offer.id, status='joined', joining_date=date(2026, 6, 1)))
         await session.commit()

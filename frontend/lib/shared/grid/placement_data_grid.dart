@@ -1,0 +1,1483 @@
+part of '../../main.dart';
+
+final gridSessionViews = <String, Map<String, dynamic>>{};
+
+class PlacementDataGrid<T> extends StatefulWidget {
+  final GridDataSourceAdapter<T> adapter;
+  final List<GridColumnDefinition<T>>? columns;
+  final List<GridActionDefinition<T>> actions;
+  final Map<String, dynamic> initialQuery;
+  final bool embedded;
+  final GridPermissionPolicy? permissions;
+  final GridExportConfiguration? exportConfiguration;
+  final GridSelectionController? selectionController;
+  final GridViewPreset? defaultView;
+  final GridFilterDefinition? initialFilters;
+  final List<GridSortDefinition> initialSorts;
+  const PlacementDataGrid({
+    super.key,
+    required this.adapter,
+    this.columns,
+    this.actions = const [],
+    this.initialQuery = const {},
+    this.embedded = false,
+    this.permissions,
+    this.exportConfiguration,
+    this.selectionController,
+    this.defaultView,
+    this.initialFilters,
+    this.initialSorts = const [],
+  });
+  @override
+  State<PlacementDataGrid<T>> createState() => _PlacementDataGridState<T>();
+}
+
+class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
+  late final GridSelectionController selection;
+  final search = TextEditingController();
+  final searchFocus = FocusNode();
+  final query = <String, dynamic>{'page': 1, 'size': 50, 'sorts': <dynamic>[]};
+  final edits = <String, Map<String, dynamic>>{};
+  final widths = <String, double>{}, pins = <String, String>{};
+  final hidden = <String>{};
+  final order = <String>[];
+  final recent = <String>[];
+  final cache = <String, (DateTime, GridPage<T>)>{};
+  Timer? debounce;
+  CancelToken? cancellation;
+  GridPage<T>? data;
+  String? error;
+  String density = 'compact';
+  bool loading = true;
+  int ticket = 0, revision = 0;
+  dynamic views;
+  TrinaGridStateManager? manager;
+  String get sessionKey =>
+      '${api.user?['id'] ?? 'anonymous'}:${widget.adapter.scopeKey}:${jsonEncode(widget.initialQuery)}';
+  List<GridColumnDefinition<T>> get columns =>
+      widget.columns ?? data?.columns ?? [];
+  @override
+  void initState() {
+    super.initState();
+    selection = widget.selectionController ?? GridSelectionController();
+    query.addAll(widget.initialQuery);
+    if (widget.initialFilters != null) {
+      query['filters'] = widget.initialFilters!.toJson();
+    }
+    if (widget.initialSorts.isNotEmpty) {
+      query['sorts'] = widget.initialSorts.map((s) => s.toJson()).toList();
+    }
+    if (widget.defaultView != null) {
+      restore(widget.defaultView!.layout, load: false);
+    }
+    selection.addListener(selectionChanged);
+    initialize();
+  }
+
+  void selectionChanged() {
+    final native = manager;
+    if (native != null) {
+      for (int i = 0; i < native.rows.length; i++) {
+        final row = native.rows[i];
+        final id = widget.adapter.rowId(row.data as T);
+        native.setRowChecked(
+          row,
+          (selection.allMatching && !selection.excluded.contains(id)) ||
+              selection.ids.contains(id),
+          notify: i == native.rows.length - 1,
+        );
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    debounce?.cancel();
+    cancellation?.cancel();
+    selection.removeListener(selectionChanged);
+    if (widget.selectionController == null) selection.dispose();
+    search.dispose();
+    searchFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> initialize() async {
+    try {
+      views = await widget.adapter.loadViews();
+      final personal = (views['items'] as List).where(
+        (v) => v['name'] == 'Default layout' && v['user_id'] == api.user?['id'],
+      );
+      if (!mounted) return;
+      if (personal.isNotEmpty) {
+        restore(
+          Map<String, dynamic>.from(personal.first['layout']),
+          load: false,
+        );
+      }
+    } catch (_) {}
+    if (mounted && gridSessionViews[sessionKey] != null) {
+      restore(gridSessionViews[sessionKey]!, load: false);
+    }
+    if (mounted) await fetch();
+  }
+
+  void restore(Map<String, dynamic> layout, {bool load = true}) {
+    order
+      ..clear()
+      ..addAll(List<String>.from(layout['columns'] ?? []));
+    hidden
+      ..clear()
+      ..addAll(List<String>.from(layout['hidden'] ?? []));
+    widths
+      ..clear()
+      ..addAll(
+        (layout['widths'] as Map? ?? {}).map(
+          (k, v) => MapEntry('$k', (v as num).toDouble()),
+        ),
+      );
+    pins
+      ..clear()
+      ..addAll(Map<String, String>.from(layout['pins'] ?? {}));
+    density = layout['density'] ?? 'compact';
+    recent
+      ..clear()
+      ..addAll(List<String>.from(layout['recent_searches'] ?? []));
+    query
+      ..clear()
+      ..addAll({
+        'page': 1,
+        'size': 50,
+        'sorts': [],
+        ...Map<String, dynamic>.from(layout['query'] ?? {}),
+        ...widget.initialQuery,
+      });
+    search.text = query['q'] ?? '';
+    if (load) fetch();
+  }
+
+  Map<String, dynamic> get specification => {...query}..remove('page');
+  Future<void> fetch({bool force = false}) async {
+    cancellation?.cancel();
+    cancellation = CancelToken();
+    final current = ++ticket;
+    final key = jsonEncode(query);
+    selection.bind(jsonEncode({...specification}..remove('sorts')));
+    selection.anchor = null;
+    if (mounted) {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+    }
+    try {
+      final hit = cache[key];
+      final page = !force && hit != null && hit.$1.isAfter(DateTime.now())
+          ? hit.$2
+          : await widget.adapter.fetch(
+              Map<String, dynamic>.from(query),
+              cancellation!,
+            );
+      if (!mounted || current != ticket) return;
+      cache[key] = (DateTime.now().add(const Duration(seconds: 15)), page);
+      if (cache.length > 8) cache.remove(cache.keys.first);
+      setState(() {
+        data = page;
+        loading = false;
+        revision++;
+        for (final col in columns) {
+          if (col.hidden) hidden.add(col.field);
+        }
+        if (order.isEmpty) order.addAll(columns.map((c) => c.field));
+      });
+    } catch (e) {
+      if (!mounted ||
+          current != ticket ||
+          e is DioException && CancelToken.isCancel(e)) {
+        return;
+      }
+      setState(() {
+        error = errorText(e);
+        loading = false;
+      });
+    }
+  }
+
+  Future<bool> guard() async {
+    if (edits.isEmpty) return true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Unsaved grid changes'),
+        content: Text(
+          '${edits.length} rows have uncommitted changes. Review them before leaving, or discard them.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Discard changes'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true) {
+      edits.clear();
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> change(void Function() action, {bool resetPage = true}) async {
+    if (!await guard()) return;
+    if (!mounted) return;
+    captureLayout();
+    setState(() {
+      action();
+      if (resetPage) query['page'] = 1;
+    });
+    gridSessionViews[sessionKey] = Map<String, dynamic>.from(
+      jsonDecode(jsonEncode(layout())),
+    );
+    await fetch();
+  }
+
+  void captureLayout() {
+    final m = manager;
+    if (m == null) return;
+    final cols = m.refColumns.originalList.where((c) => c.field != '__actions');
+    order
+      ..clear()
+      ..addAll(cols.map((c) => c.field));
+    for (final c in cols) {
+      widths[c.field] = c.width;
+      c.hide ? hidden.add(c.field) : hidden.remove(c.field);
+      pins[c.field] = c.frozen == TrinaColumnFrozen.start
+          ? 'left'
+          : c.frozen == TrinaColumnFrozen.end
+          ? 'right'
+          : 'none';
+    }
+  }
+
+  Map<String, dynamic> layout() => {
+    'columns': order,
+    'widths': widths,
+    'pins': pins,
+    'hidden': hidden.toList(),
+    'density': density,
+    'query': query,
+    'recent_searches': recent,
+  };
+  Future<void> saveView({bool named = false}) async {
+    captureLayout();
+    String name = 'Default layout';
+    bool shared = false;
+    if (named) {
+      final values = await gridViewName(context);
+      if (values == null) return;
+      name = values.$1;
+      shared = values.$2;
+    }
+    try {
+      views = await widget.adapter.loadViews();
+      final matches = (views['items'] as List).where(
+        (v) => v['name'] == name && v['user_id'] == api.user?['id'],
+      );
+      final existing = matches.isEmpty ? null : matches.first;
+      await widget.adapter.command('views', {
+        'name': name,
+        'shared': shared,
+        'layout': {
+          ...layout(),
+          'query': name == 'Default layout'
+              ? ({...query}
+                  ..remove('student_id')
+                  ..remove('drive_id')
+                  ..remove('round_id')
+                  ..remove('rule_version_id'))
+              : query,
+        },
+        if (existing != null) 'expected_version': existing['record_version'],
+      });
+      views = await widget.adapter.loadViews();
+      if (mounted) {
+        setState(() {});
+        toast(context, 'View saved.');
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<String> selectionToken() async {
+    if (selection.token != null) return selection.token!;
+    final result = await widget.adapter.command('selection', {
+      'query': specification,
+      'ids': selection.ids.toList(),
+    });
+    return result['token'];
+  }
+
+  Future<void> selectAllMatching() async {
+    try {
+      final result = await widget.adapter.command('selection', {
+        'query': specification,
+      });
+      selection.token = result['token'];
+      selection.matchingCount = result['count'];
+      selection.ids.clear();
+      selection.excluded.clear();
+      selection.changed();
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> exportSelection(String format) async {
+    if (selection.count == 0) {
+      toast(context, 'Select rows or select all matching results first.');
+      return;
+    }
+    try {
+      captureLayout();
+      final token = await selectionToken();
+      if (!mounted) return;
+      final confirm = await gridConfirm(
+        context,
+        'Export ${selection.count} selected records?',
+        'The file uses the selected database snapshot and visible, authorized columns.',
+      );
+      if (!confirm) return;
+      final fields = order
+          .where(
+            (f) =>
+                !hidden.contains(f) &&
+                ![
+                  'id',
+                  'student_id',
+                  'record_version',
+                  'updated_at',
+                  'drive_id',
+                  'interview_id',
+                  'rule_version_id',
+                ].contains(f),
+          )
+          .toList();
+      final job = await widget.adapter.command('export', {
+        'token': token,
+        'exclude_ids': selection.excluded.toList(),
+        'format': format,
+        'columns': widget.exportConfiguration?.columns ?? fields,
+      });
+      if (!mounted) return;
+      await showGridExport(context, job);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> review({dynamic proposal}) async {
+    try {
+      proposal ??= await widget.adapter.command('edits/preview', {
+        'edits': edits.entries
+            .map(
+              (e) => {
+                'id': e.key,
+                'expected_version': e.value['version'],
+                'values': e.value['values'],
+              },
+            )
+            .toList(),
+      });
+      if (!mounted) return;
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Review ${proposal['changes'].length} row changes'),
+          content: SizedBox(
+            width: 650,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in proposal['changes'])
+                    ListTile(
+                      title: Text('${item['before']} → ${item['after']}'),
+                      subtitle: const Text(
+                        'Permissions, versions and lifecycle rules validated.',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Confirm & save'),
+            ),
+          ],
+        ),
+      );
+      if (result != true) return;
+      await widget.adapter.command('edits/${proposal['token']}/confirm', {});
+      edits.clear();
+      selection.clear();
+      cache.clear();
+      await fetch(force: true);
+      if (mounted) toast(context, 'Changes saved.');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> bulkStatus() async {
+    final field = columns.where((c) => c.field == 'status' && c.editable);
+    if (field.isEmpty) return;
+    final status = await gridChoose(
+      context,
+      'New status',
+      List<String>.from(field.first.options ?? []),
+    );
+    if (status == null) return;
+    try {
+      final token = await selectionToken();
+      final proposal = await widget.adapter.command('bulk-status/preview', {
+        'token': token,
+        'exclude_ids': selection.excluded.toList(),
+        'status': status,
+      });
+      await review(proposal: proposal);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> shortlist() async {
+    try {
+      final token = await selectionToken();
+      if (!mounted) return;
+      if (await showEditor(
+            context,
+            'Create shortlist from selected snapshot',
+            const [FieldSpec('name', 'Shortlist name', required: true)],
+            {},
+            (v) => widget.adapter.command('shortlist', {
+              'token': token,
+              'exclude_ids': selection.excluded.toList(),
+              'name': v['name'],
+            }),
+          ) &&
+          mounted) {
+        toast(context, 'Draft shortlist created.');
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> communicate() async {
+    try {
+      final token = await selectionToken();
+      if (!mounted) return;
+      await showEditor(
+        context,
+        'Prepare notification draft (no delivery)',
+        const [
+          FieldSpec('subject', 'Subject', required: true),
+          FieldSpec('body', 'Message', required: true),
+        ],
+        {},
+        (v) => widget.adapter.command('communication', {
+          'token': token,
+          'exclude_ids': selection.excluded.toList(),
+          ...v,
+        }),
+      );
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  void sorted(String field, String direction) {
+    change(() {
+      final keep =
+          HardwareKeyboard.instance.isControlPressed ||
+          HardwareKeyboard.instance.isShiftPressed;
+      final sorts = List<Map<String, dynamic>>.from(query['sorts'] ?? []);
+      if (!keep) sorts.clear();
+      sorts.removeWhere((s) => s['field'] == field);
+      if (direction != 'none') {
+        sorts.add({'field': field, 'direction': direction});
+      }
+      query['sorts'] = sorts.take(5).toList();
+    });
+  }
+
+  Future<void> filter(GridColumnDefinition<T> column) async {
+    List<dynamic> choices = column.options ?? [];
+    if (column.type == 'enum') {
+      try {
+        final response = await widget.adapter.command(
+          'facets/${column.field}',
+          {'query': specification},
+        );
+        choices = [
+          for (final row in response['items'])
+            if (row['value'] != null) row['value'],
+        ];
+      } catch (e) {
+        if (mounted) toast(context, errorText(e));
+      }
+    }
+    if (!mounted) return;
+    final value = await gridFilterPopover(context, column, choices: choices);
+    if (value == null) return;
+    await change(() {
+      if (value['operator'] == 'top_n') {
+        query['top'] = {
+          'field': column.field,
+          'n': int.tryParse('${value['value']}') ?? 10,
+        };
+        return;
+      }
+      final previous = query['filters'];
+      query['filters'] = previous == null
+          ? value
+          : {
+              'op': 'and',
+              'children': [previous, value],
+            };
+    });
+  }
+
+  List<GridColumnDefinition<T>> get orderedColumns {
+    final map = {for (final c in columns) c.field: c};
+    return [
+      for (final field in {...order, ...map.keys})
+        if (map[field] != null) map[field]!,
+    ];
+  }
+
+  Widget table(bool mobile) {
+    final page = data!;
+    final tokens =
+        Theme.of(context).extension<PlacementDesignTokens>() ??
+        const PlacementDesignTokens();
+    final visible = orderedColumns
+        .where((c) => !hidden.contains(c.field))
+        .toList();
+    final ids = page.rows.map(widget.adapter.rowId).toList();
+    if (mobile) {
+      return SizedBox(
+        height: widget.embedded ? 440 : 520,
+        child: ListView.separated(
+          itemCount: page.rows.length,
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final row = page.rows[index];
+            final values = widget.adapter.values(row);
+            return Card(
+              margin: const EdgeInsets.symmetric(vertical: 4),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Checkbox(
+                          value:
+                              selection.allMatching ||
+                              selection.ids.contains(ids[index]),
+                          onChanged: (v) => selection.toggle(
+                            ids[index],
+                            v == true,
+                            index,
+                            ids,
+                          ),
+                        ),
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => previewRow(row),
+                            child: Text(
+                              '${values['name'] ?? values['title'] ?? values['skill'] ?? page.title}',
+                              maxLines: 2,
+                            ),
+                          ),
+                        ),
+                        if (values['status'] != null)
+                          Status('${values['status']}'),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 20,
+                      runSpacing: 8,
+                      children: [
+                        for (final col
+                            in visible
+                                .where(
+                                  (c) => ![
+                                    'name',
+                                    'status',
+                                    'title',
+                                  ].contains(c.field),
+                                )
+                                .take(4))
+                          Info(col.title, '${col.value(row) ?? '—'}'),
+                      ],
+                    ),
+                    if (visible.any((c) => c.editable))
+                      TextButton.icon(
+                        onPressed: () => editMobile(row),
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('Edit authorized fields'),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    }
+    final nativeColumns = <TrinaColumn>[
+      for (final c in orderedColumns)
+        TrinaColumn(
+          title: c.title,
+          field: c.field,
+          type: c.options != null
+              ? TrinaColumnType.select(c.options!)
+              : c.type == 'number'
+              ? TrinaColumnType.number(
+                  format: '#,##0.########',
+                  applyFormatOnInit: false,
+                )
+              : TrinaColumnType.text(),
+          readOnly:
+              !c.editable ||
+              !(widget.permissions?.editableFields.contains(c.field) ?? true),
+          hide: hidden.contains(c.field),
+          width: widths[c.field] ?? c.width,
+          minWidth: 70,
+          frozen: pins[c.field] == 'right'
+              ? TrinaColumnFrozen.end
+              : pins[c.field] == 'left' ||
+                    pins[c.field] == null && c.field == 'name'
+              ? TrinaColumnFrozen.start
+              : TrinaColumnFrozen.none,
+          enableRowChecked: c.field == visible.firstOrNull?.field,
+          enableFilterMenuItem: false,
+          sort:
+              (query['sorts'] as List? ?? []).any((s) => s['field'] == c.field)
+              ? ((query['sorts'] as List).firstWhere(
+                          (s) => s['field'] == c.field,
+                        )['direction'] ==
+                        'desc'
+                    ? TrinaColumnSort.descending
+                    : TrinaColumnSort.ascending)
+              : TrinaColumnSort.none,
+          titleRenderer: (ctx) {
+            final sorts = query['sorts'] as List? ?? [];
+            final index = sorts.indexWhere((s) => s['field'] == c.field);
+            return Row(
+              children: [
+                Expanded(
+                  child: Tooltip(
+                    message: c.tooltip ?? '${c.title} · sort entire result set',
+                    child:
+                        c.headerBuilder?.call(context) ??
+                        Text(
+                          '${c.title}${index >= 0 ? ' ${index + 1}' : ''}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Filter ${c.title}',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 28,
+                    minHeight: 28,
+                  ),
+                  onPressed: () => filter(c),
+                  icon: const Icon(Icons.filter_alt_outlined, size: 15),
+                ),
+              ],
+            );
+          },
+          renderer: (ctx) {
+            final row = ctx.row.data as T;
+            final value =
+                edits[widget.adapter.rowId(row)]?['values']?[c.field] ??
+                c.value(row);
+            if (c.cellBuilder != null) return c.cellBuilder!(context, row);
+            if (['status', 'verification', 'result'].contains(c.field)) {
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Status(
+                  widget.adapter.module == 'eligible' && value == 'pending'
+                      ? 'Incomplete'
+                      : '$value',
+                ),
+              );
+            }
+            if (c.field == 'name' || c.field == 'title') {
+              return InkWell(
+                onTap: () => previewRow(row),
+                child: gridHighlighted('$value', query['q'] ?? ''),
+              );
+            }
+            final display = value == null
+                ? '—'
+                : [
+                    'annual_ctc',
+                    'fixed_compensation',
+                    'average_package',
+                  ].contains(c.field)
+                ? money(value)
+                : '$value';
+            return Tooltip(
+              message: '${value ?? 'Not recorded'}',
+              child: gridHighlighted(display, query['q'] ?? ''),
+            );
+          },
+        ),
+      TrinaColumn(
+        title: 'Actions',
+        field: '__actions',
+        type: TrinaColumnType.text(),
+        readOnly: true,
+        width: 80,
+        minWidth: 70,
+        frozen: TrinaColumnFrozen.end,
+        enableSorting: false,
+        enableFilterMenuItem: false,
+        renderer: (ctx) {
+          final row = ctx.row.data as T;
+          return PopupMenuButton<String>(
+            tooltip: 'Row actions',
+            onSelected: (value) {
+              if (value == 'preview') {
+                previewRow(row);
+              } else if (value == 'workflow' && data!.workflow.isNotEmpty) {
+                context.go(data!.workflow);
+              } else {
+                for (final action in widget.actions) {
+                  if (action.label == value) action.execute(row);
+                }
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'preview',
+                child: Text('Quick preview'),
+              ),
+              if (page.workflow.isNotEmpty)
+                const PopupMenuItem(
+                  value: 'workflow',
+                  child: Text('Open workflow'),
+                ),
+              for (final action in widget.actions)
+                if (action.allowed?.call(row) ?? true)
+                  PopupMenuItem(value: action.label, child: Text(action.label)),
+            ],
+          );
+        },
+      ),
+    ];
+    final nativeRows = [
+      for (final row in page.rows)
+        TrinaRow<T>(
+          key: ValueKey(widget.adapter.rowId(row)),
+          data: row,
+          checked:
+              (selection.allMatching &&
+                  !selection.excluded.contains(widget.adapter.rowId(row))) ||
+              selection.ids.contains(widget.adapter.rowId(row)),
+          cells: {
+            for (final c in orderedColumns)
+              c.field: TrinaCell(
+                value:
+                    edits[widget.adapter.rowId(row)]?['values']?[c.field] ??
+                    c.value(row) ??
+                    '',
+              ),
+            '__actions': TrinaCell(value: ''),
+          },
+        ),
+    ];
+    return SizedBox(
+      height:
+          (page.rows.length *
+                      (density == 'compact'
+                          ? tokens.compactRow
+                          : density == 'comfortable'
+                          ? tokens.comfortableRow
+                          : tokens.spaciousRow) +
+                  96)
+              .clamp(180, widget.embedded ? 420 : 560)
+              .toDouble(),
+      child: TrinaGrid(
+        key: ValueKey('$revision:$density:${hidden.join(',')}'),
+        columns: nativeColumns,
+        rows: nativeRows,
+        columnGroups: [
+          for (final group in columns.map((c) => c.group).toSet())
+            TrinaColumnGroup(
+              title: group,
+              fields: [
+                for (final c in columns.where((c) => c.group == group)) c.field,
+              ],
+            ),
+        ],
+        onLoaded: (e) {
+          manager = e.stateManager;
+          manager!.setSortOnlyEvent(true);
+        },
+        onSorted: (e) => sorted(
+          e.column.field,
+          e.column.sort == TrinaColumnSort.ascending
+              ? 'asc'
+              : e.column.sort == TrinaColumnSort.descending
+              ? 'desc'
+              : 'none',
+        ),
+        onRowDoubleTap: (e) => previewRow(e.row.data as T),
+        onRowChecked: (e) {
+          if (e.isAll) {
+            for (int i = 0; i < ids.length; i++) {
+              selection.toggle(ids[i], e.isChecked == true, i, ids);
+            }
+          } else if (e.rowIdx != null) {
+            selection.toggle(
+              widget.adapter.rowId(e.row!.data as T),
+              e.isChecked == true,
+              e.rowIdx!,
+              ids,
+              range: HardwareKeyboard.instance.isShiftPressed,
+            );
+          }
+        },
+        onChanged: (e) {
+          final row = e.row.data as T;
+          final id = widget.adapter.rowId(row);
+          setState(() {
+            final changes = edits.putIfAbsent(
+              id,
+              () => {
+                'version': widget.adapter.values(row)['record_version'],
+                'values': <String, dynamic>{},
+              },
+            );
+            changes['values'][e.column.field] = e.value;
+          });
+        },
+        configuration: TrinaGridConfiguration(
+          shortcut: PlacementGridShortcuts(
+            actions: {
+              ...TrinaGridShortcut.defaultActions,
+              const SingleActivator(
+                LogicalKeyboardKey.keyF,
+                control: true,
+              ): PlacementGridCallbackShortcut(
+                () => searchFocus.requestFocus(),
+              ),
+              const SingleActivator(
+                LogicalKeyboardKey.keyF,
+                meta: true,
+              ): PlacementGridCallbackShortcut(
+                () => searchFocus.requestFocus(),
+              ),
+              const SingleActivator(
+                LogicalKeyboardKey.keyS,
+                control: true,
+              ): PlacementGridCallbackShortcut(
+                () => edits.isEmpty ? saveView() : review(),
+              ),
+              const SingleActivator(
+                LogicalKeyboardKey.keyS,
+                meta: true,
+              ): PlacementGridCallbackShortcut(
+                () => edits.isEmpty ? saveView() : review(),
+              ),
+              const SingleActivator(
+                LogicalKeyboardKey.keyK,
+                control: true,
+              ): PlacementGridCallbackShortcut(
+                () => openWorkspaceCommands(
+                  context,
+                  context
+                          .findAncestorStateOfType<_AppShellState>()
+                          ?.destinations ??
+                      [],
+                ),
+              ),
+              const SingleActivator(
+                LogicalKeyboardKey.keyK,
+                meta: true,
+              ): PlacementGridCallbackShortcut(
+                () => openWorkspaceCommands(
+                  context,
+                  context
+                          .findAncestorStateOfType<_AppShellState>()
+                          ?.destinations ??
+                      [],
+                ),
+              ),
+            },
+          ),
+          style: TrinaGridStyleConfig(
+            rowHeight: density == 'compact'
+                ? tokens.compactRow
+                : density == 'comfortable'
+                ? tokens.comfortableRow
+                : tokens.spaciousRow,
+            columnHeight: 40,
+            enableCellBorderVertical: false,
+            enableRowHoverColor: true,
+            gridBorderColor: const Color(0xFFE1E7F0),
+            borderColor: const Color(0xFFEDF0F5),
+            gridBackgroundColor: Colors.white,
+            activatedColor: const Color(0xFFEAF0FF),
+            rowHoveredColor: const Color(0xFFF4F7FF),
+            activatedBorderColor: blue,
+            columnTextStyle: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: navy,
+            ),
+            cellTextStyle: const TextStyle(fontSize: 12, color: navy),
+            cellColorInReadOnlyState: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void previewRow(T row) {
+    final values = widget.adapter.values(row);
+    if (values['student_id'] != null) {
+      workspaceNavigation.remember(
+        '/students/${values['student_id']}',
+        values['name'] ?? 'Student record',
+      );
+      showStudentGridPreview(context, '${values['student_id']}');
+    } else {
+      showGridRecordPreview(
+        context,
+        data!.title,
+        values,
+        widget.adapter.module,
+      );
+    }
+  }
+
+  Future<void> editMobile(T row) async {
+    final editable = columns.where((c) => c.editable).toList();
+    final values = await gridMobileEdit(context, editable, row);
+    if (values == null) return;
+    setState(
+      () => edits[widget.adapter.rowId(row)] = {
+        'version': widget.adapter.values(row)['record_version'],
+        'values': values,
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile = MediaQuery.sizeOf(context).width < 700;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!widget.embedded)
+          Heading(
+            data?.title ?? fieldLabel(widget.adapter.module),
+            'Search, filter and act on the complete authorized result set.',
+            action: Wrap(
+              spacing: 6,
+              children: [
+                IconButton(
+                  tooltip: 'Refresh records',
+                  onPressed: () => change(() => cache.clear()),
+                  icon: const Icon(Icons.refresh),
+                ),
+                if (data?.workflow.isNotEmpty ?? false)
+                  OutlinedButton.icon(
+                    onPressed: () => context.go(data!.workflow),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Manage / workflow'),
+                  ),
+              ],
+            ),
+          ),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: mobile ? double.infinity : 300,
+                      child: TextField(
+                        controller: search,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText:
+                              'Search ${data?.title.toLowerCase() ?? 'records'}',
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          suffixIcon: IconButton(
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              search.clear();
+                              change(() => query.remove('q'));
+                            },
+                            icon: const Icon(Icons.close, size: 16),
+                          ),
+                        ),
+                        onChanged: (value) {
+                          debounce?.cancel();
+                          cancellation?.cancel();
+                          debounce = Timer(
+                            const Duration(milliseconds: 350),
+                            () {
+                              change(() {
+                                query['q'] = value;
+                                if (value.isNotEmpty) {
+                                  recent.remove(value);
+                                  recent.insert(0, value);
+                                  if (recent.length > 8) recent.removeLast();
+                                }
+                              });
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          gridSortBuilder(
+                            context,
+                            columns,
+                            List<dynamic>.from(query['sorts'] ?? []),
+                          ).then((sorts) {
+                            if (sorts != null) {
+                              change(() => query['sorts'] = sorts);
+                            }
+                          }),
+                      icon: const Icon(Icons.sort, size: 16),
+                      label: const Text('Sort'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final value = await gridAdvancedFilters(
+                          context,
+                          columns,
+                          query['filters'],
+                          count: (expression, cancellation) async =>
+                              (await widget.adapter.fetch({
+                                ...query,
+                                'filters': expression,
+                                'page': 1,
+                                'size': 1,
+                              }, cancellation)).total,
+                        );
+                        if (value != null) {
+                          change(() => query['filters'] = value);
+                        }
+                      },
+                      icon: const Icon(Icons.filter_alt_outlined, size: 16),
+                      label: const Text('Filters'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          gridColumnSettings(
+                            context,
+                            columns,
+                            hidden,
+                            widths,
+                            pins,
+                            order,
+                          ).then((changed) {
+                            if (changed == true) setState(() => revision++);
+                          }),
+                      icon: const Icon(Icons.view_column_outlined, size: 16),
+                      label: const Text('Columns'),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Row density',
+                      onSelected: (v) => setState(() => density = v),
+                      itemBuilder: (_) => [
+                        for (final d in ['compact', 'comfortable', 'spacious'])
+                          PopupMenuItem(value: d, child: Text(fieldLabel(d))),
+                      ],
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(Icons.density_small, size: 18),
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Group entire result set',
+                      onSelected: (v) => change(() {
+                        query['group'] = v.isEmpty ? null : v;
+                        query.remove('group_value');
+                      }),
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(
+                          value: '',
+                          child: Text('No grouping'),
+                        ),
+                        for (final c in columns.where(
+                          (c) => [
+                            'department',
+                            'batch',
+                            'company',
+                            'drive',
+                            'status',
+                            'verification',
+                            'result',
+                          ].contains(c.field),
+                        ))
+                          PopupMenuItem(
+                            value: c.field,
+                            child: Text('Group by ${c.title}'),
+                          ),
+                      ],
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(Icons.account_tree_outlined, size: 18),
+                      ),
+                    ),
+                    PopupMenuButton<dynamic>(
+                      tooltip: 'Saved views and recent searches',
+                      onSelected: (value) {
+                        if (value is Map) {
+                          restore(Map<String, dynamic>.from(value['layout']));
+                        } else {
+                          search.text = '$value';
+                          change(() => query['q'] = '$value');
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        for (final v in views?['items'] ?? [])
+                          PopupMenuItem(
+                            value: v,
+                            child: Text(
+                              '${v['name']}${v['shared'] == true ? ' · shared' : ''}',
+                            ),
+                          ),
+                        for (final s in recent)
+                          PopupMenuItem(value: s, child: Text('Search: $s')),
+                      ],
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(Icons.bookmarks_outlined, size: 18),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => saveView(),
+                      child: const Text('Save layout'),
+                    ),
+                    TextButton(
+                      onPressed: () => saveView(named: true),
+                      child: const Text('Save view'),
+                    ),
+                    IconButton(
+                      tooltip: 'Restore defaults',
+                      onPressed: () => setState(() {
+                        manager = null;
+                        order.clear();
+                        widths.clear();
+                        pins.clear();
+                        hidden
+                          ..clear()
+                          ..addAll(
+                            columns.where((c) => c.hidden).map((c) => c.field),
+                          );
+                        density = 'compact';
+                        revision++;
+                      }),
+                      icon: const Icon(Icons.restart_alt, size: 18),
+                    ),
+                  ],
+                ),
+                if (query['filters'] != null ||
+                    query['top'] != null ||
+                    query['q'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        if (query['q'] != null)
+                          InputChip(
+                            label: Text('Search: ${query['q']}'),
+                            onDeleted: () => change(() {
+                              query.remove('q');
+                              search.clear();
+                            }),
+                          ),
+                        if (query['filters'] != null)
+                          gridActiveFilterChips(
+                            query['filters'],
+                            (value) => change(() {
+                              if (value == null) {
+                                query.remove('filters');
+                              } else {
+                                query['filters'] = value;
+                              }
+                            }),
+                          ),
+                        if (query['top'] != null)
+                          InputChip(
+                            label: Text(
+                              'Top ${query['top']['n']} · ${query['top']['field']}',
+                            ),
+                            onDeleted: () => change(() => query.remove('top')),
+                          ),
+                        TextButton(
+                          onPressed: () => change(() {
+                            query.remove('q');
+                            query.remove('filters');
+                            query.remove('top');
+                            search.clear();
+                          }),
+                          child: const Text('Clear all'),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (selection.count > 0)
+                  Container(
+                    margin: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEDF2FF),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${selection.count} records selected',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        if ((data?.exportAllowed ?? false) &&
+                            (widget.permissions?.canExport ?? true)) ...[
+                          TextButton(
+                            onPressed: () => exportSelection('xlsx'),
+                            child: const Text('Excel'),
+                          ),
+                          TextButton(
+                            onPressed: () => exportSelection('csv'),
+                            child: const Text('CSV'),
+                          ),
+                        ],
+                        if (columns.any(
+                          (c) => c.field == 'status' && c.editable,
+                        ))
+                          TextButton(
+                            onPressed: bulkStatus,
+                            child: const Text('Change status'),
+                          ),
+                        if (widget.adapter.module == 'eligible')
+                          TextButton(
+                            onPressed: shortlist,
+                            child: const Text('Shortlist'),
+                          ),
+                        if (columns.any((c) => c.field == 'drive_id') &&
+                            api.can('companies.write'))
+                          TextButton(
+                            onPressed: communicate,
+                            child: const Text('Prepare notification'),
+                          ),
+                        TextButton(
+                          onPressed: selection.clear,
+                          child: const Text('Clear selection'),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (edits.isNotEmpty)
+                  MaterialBanner(
+                    content: Text('${edits.length} rows with unsaved changes'),
+                    actions: [
+                      TextButton(
+                        onPressed: () {
+                          edits.clear();
+                          fetch(force: true);
+                        },
+                        child: const Text('Discard'),
+                      ),
+                      FilledButton(
+                        onPressed: () => review(),
+                        child: const Text('Review & save'),
+                      ),
+                    ],
+                  ),
+                if (loading) const LinearProgressIndicator(minHeight: 2),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      children: [
+                        Text(error!),
+                        TextButton(
+                          onPressed: () => fetch(force: true),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (data != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Wrap(
+                      spacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${data!.total} matching records${query['group_value'] != null ? ' · selected group' : ''}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            final ids = data!.rows
+                                .map(widget.adapter.rowId)
+                                .toList();
+                            for (int i = 0; i < ids.length; i++) {
+                              selection.toggle(ids[i], true, i, ids);
+                            }
+                          },
+                          child: const Text('Select visible page'),
+                        ),
+                        TextButton(
+                          onPressed: selectAllMatching,
+                          child: Text('Select all ${data!.total} matching'),
+                        ),
+                        if ((query['sorts'] as List? ?? []).isNotEmpty)
+                          Text(
+                            (query['sorts'] as List)
+                                .map((s) => '${s['field']} ${s['direction']}')
+                                .join(' · '),
+                            style: const TextStyle(fontSize: 11, color: muted),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (data!.groups.isNotEmpty)
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final group in data!.groups)
+                          FilterChip(
+                            label: Text(
+                              '${group['value'] ?? 'Unassigned'} · ${group['count']}',
+                            ),
+                            selected:
+                                query['group_value'] ==
+                                '${group['value'] ?? '__null__'}',
+                            onSelected: (v) => change(() {
+                              v
+                                  ? query['group_value'] =
+                                        '${group['value'] ?? '__null__'}'
+                                  : query.remove('group_value');
+                            }),
+                          ),
+                      ],
+                    ),
+                  if (data!.rows.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Empty(
+                        'No matching records',
+                        'Clear filters or use the management workflow to create records.',
+                      ),
+                    )
+                  else
+                    IgnorePointer(ignoring: loading, child: table(mobile)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Page ${query['page']} · ${data!.total} records',
+                          style: const TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Previous page',
+                        onPressed: query['page'] > 1
+                            ? () => change(
+                                () => query['page']--,
+                                resetPage: false,
+                              )
+                            : null,
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                      IconButton(
+                        tooltip: 'Next page',
+                        onPressed: query['page'] * query['size'] < data!.total
+                            ? () => change(
+                                () => query['page']++,
+                                resetPage: false,
+                              )
+                            : null,
+                        icon: const Icon(Icons.chevron_right),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    return widget.embedded
+        ? content
+        : ListView(
+            padding: EdgeInsets.all(mobile ? 14 : 24),
+            children: [content],
+          );
+  }
+}
+
+class EnterpriseModulePage extends StatelessWidget {
+  final String module;
+  final Map<String, dynamic> initialQuery;
+  const EnterpriseModulePage({
+    super.key,
+    required this.module,
+    this.initialQuery = const {},
+  });
+  @override
+  Widget build(BuildContext context) => PlacementDataGrid<Map<String, dynamic>>(
+    key: ValueKey('$module:$initialQuery'),
+    adapter: HttpGridDataSourceAdapter(module),
+    initialQuery: initialQuery,
+  );
+}

@@ -89,7 +89,7 @@ class PageContent extends StatelessWidget {
   const PageContent({super.key, required this.children});
   @override
   Widget build(BuildContext context) => ListView(
-    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 700 ? 18 : 36),
+    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 700 ? 16 : 24),
     children: children,
   );
 }
@@ -100,7 +100,7 @@ class Heading extends StatelessWidget {
   const Heading(this.title, this.subtitle, {super.key, this.action});
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 28),
+    padding: const EdgeInsets.only(bottom: 18),
     child: Wrap(
       alignment: WrapAlignment.spaceBetween,
       runSpacing: 16,
@@ -185,32 +185,18 @@ class Empty extends StatelessWidget {
 }
 
 class Status extends StatelessWidget {
-  final String value;
-  const Status(this.value, {super.key});
-  @override
-  Widget build(BuildContext context) {
-    final positive = [
-      'active',
-      'verified',
-      'confirmed',
-      'cleared',
-    ].contains(value);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: positive ? const Color(0xFFE7F7F0) : const Color(0xFFEEF2FE),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        value.replaceAll('_', ' '),
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: positive ? const Color(0xFF17835F) : blue,
-        ),
-      ),
-    );
-  }
+ final String value;
+ const Status(this.value,{super.key});
+ @override Widget build(BuildContext context){
+  final normalized=value.toLowerCase().replaceAll(' ','_');
+  final positive={'active','verified','confirmed','cleared','eligible','selected','placed','accepted','joined','present','passed'};
+  final negative={'ineligible','rejected','failed','absent','declined','withdrawn','cancelled'};
+  final waiting={'pending','data_incomplete','incomplete','verification_pending','on_hold','draft','not_marked','expired'};
+  final purple={'shortlisted','offer_released','released','approved'};
+  final color=positive.contains(normalized)?const Color(0xFF087F5B):negative.contains(normalized)?const Color(0xFFBC3347):waiting.contains(normalized)?const Color(0xFF8C5B00):purple.contains(normalized)?const Color(0xFF7043BD):blue;
+  final label=normalized=='pending'?'Pending':fieldLabel(value);
+  return Semantics(label:label,child:Container(padding:const EdgeInsets.symmetric(horizontal:7,vertical:3),decoration:BoxDecoration(color:color.withValues(alpha:.09),borderRadius:BorderRadius.circular(5)),child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,fontWeight:FontWeight.w600,color:color))));
+ }
 }
 
 class Info extends StatelessWidget {

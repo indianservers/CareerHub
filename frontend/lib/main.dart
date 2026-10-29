@@ -1,9 +1,11 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:trina_grid/trina_grid.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
@@ -14,9 +16,16 @@ import 'core/api/platform.dart';
 part 'core/widgets/widgets.dart';
 part 'features/auth/login_page.dart';
 part 'app/shell.dart';
+part 'app/workspace_navigation.dart';
+part 'shared/design_tokens.dart';
+part 'shared/grid/grid_performance.dart';
+part 'shared/grid/grid_shortcuts.dart';
 part 'features/dashboard/dashboard.dart';
 part 'features/students/directory_page.dart';
 part 'shared/editor.dart';
+part 'shared/grid/grid_types.dart';
+part 'shared/grid/placement_data_grid.dart';
+part 'shared/grid/grid_tools.dart';
 part 'features/students/detail_page.dart';
 part 'features/students/student360_page.dart';
 part 'features/students/student360_tools.dart';
@@ -28,6 +37,8 @@ part 'features/placement/drive_operations.dart';
 part 'features/placement/eligibility_builder.dart';
 part 'features/placement/calendar_page.dart';
 part 'features/placement/opportunities_page.dart';
+part 'features/placement/lifecycle_pages.dart';
+part 'features/placement/selection_studio.dart';
 
 const navy = Color(0xFF101F3D),
     blue = Color(0xFF245BE8),
@@ -44,21 +55,28 @@ class PlacementApp extends ConsumerStatefulWidget {
 
 class _PlacementAppState extends ConsumerState<PlacementApp> {
   late GoRouter router;
+  String? pendingLocation;
   @override
   void initState() {
     super.initState();
     api = ref.read(sessionProvider);
+    gridFrameMetrics.start();
     router = GoRouter(
       refreshListenable: api,
       redirect: (_, state) {
         if (!api.ready) {
+          if (!['/loading', '/login'].contains(state.matchedLocation)) {
+            pendingLocation = state.uri.toString();
+          }
           return state.matchedLocation == '/loading' ? null : '/loading';
         }
         if (api.user == null) {
           return state.matchedLocation == '/login' ? null : '/login';
         }
         if (['/login', '/loading'].contains(state.matchedLocation)) {
-          return '/';
+          final destination = pendingLocation ?? '/';
+          pendingLocation = null;
+          return destination;
         }
         return null;
       },
@@ -75,12 +93,76 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
           routes: [
             GoRoute(path: '/', builder: (_, _) => const Dashboard()),
             GoRoute(
-              path: '/students',
+              path: '/grid-performance',
+              builder: (_, _) => const GridPerformancePage(),
+            ),
+            GoRoute(
+              path: '/grids/:module',
+              builder: (_, s) =>
+                  EnterpriseModulePage(module: s.pathParameters['module']!),
+            ),
+            GoRoute(
+              path: '/workflows/students',
               builder: (_, _) => const DirectoryPage(student: true),
             ),
             GoRoute(
-              path: '/academics',
+              path: '/workflows/companies',
+              builder: (_, _) => const CompanyDirectoryPage(),
+            ),
+            GoRoute(
+              path: '/workflows/academics',
               builder: (_, _) => const AcademicReviewPage(),
+            ),
+            GoRoute(
+              path: '/workflows/jobs',
+              builder: (_, _) => const JobsPage(),
+            ),
+            GoRoute(
+              path: '/workflows/contacts',
+              builder: (_, _) => const ContactsPage(),
+            ),
+            GoRoute(
+              path: '/workflows/drives',
+              builder: (_, _) => const DrivesPage(),
+            ),
+            GoRoute(
+              path: '/workflows/applications',
+              builder: (_, _) => const LifecycleApplicationsPage(),
+            ),
+            GoRoute(
+              path: '/workflows/interviews',
+              builder: (_, _) => const InterviewWorkspace(),
+            ),
+            GoRoute(
+              path: '/workflows/attendance',
+              builder: (_, _) => const InterviewWorkspace(mode: 'attendance'),
+            ),
+            GoRoute(
+              path: '/workflows/offers',
+              builder: (_, _) => const OfferWorkspace(),
+            ),
+            GoRoute(
+              path: '/workflows/shortlists',
+              builder: (_, _) => const ShortlistsPage(),
+            ),
+            GoRoute(
+              path: '/workflows/reports',
+              builder: (_, _) => const OperationalReportsPage(),
+            ),
+            GoRoute(
+              path: '/workflows/eligibility/:id',
+              builder: (_, s) =>
+                  EligibleStudentsPage(id: s.pathParameters['id']!),
+            ),
+
+            GoRoute(
+              path: '/students',
+              builder: (_, _) => const EnterpriseModulePage(module: 'students'),
+            ),
+            GoRoute(
+              path: '/academics',
+              builder: (_, _) =>
+                  const EnterpriseModulePage(module: 'academics'),
             ),
             GoRoute(
               path: '/students/:id',
@@ -92,7 +174,8 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             ),
             GoRoute(
               path: '/companies',
-              builder: (_, _) => const CompanyDirectoryPage(),
+              builder: (_, _) =>
+                  const EnterpriseModulePage(module: 'companies'),
             ),
             GoRoute(
               path: '/companies/:id',
@@ -104,10 +187,87 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               path: '/settings/student360',
               builder: (_, _) => const Student360Tools(),
             ),
-            GoRoute(path: '/reports', builder: (_, _) => const ReportsPage()),
-            GoRoute(path: '/jobs', builder: (_, _) => const JobsPage()),
-            GoRoute(path: '/contacts', builder: (_, _) => const ContactsPage()),
-            GoRoute(path: '/drives', builder: (_, _) => const DrivesPage()),
+            GoRoute(
+              path: '/reports',
+              builder: (_, s) => OperationalReportsPage(
+                initialReport: s.uri.queryParameters['report'] ?? 'company',
+              ),
+            ),
+            GoRoute(
+              path: '/rounds',
+              builder: (_, s) => InterviewWorkspace(
+                mode: 'rounds',
+                initialDrive: s.uri.queryParameters['drive'],
+              ),
+            ),
+            GoRoute(
+              path: '/interviews',
+              builder: (_, s) => EnterpriseModulePage(
+                module: 'interviews',
+                initialQuery: {
+                  if (s.uri.queryParameters['drive'] != null)
+                    'drive_id': s.uri.queryParameters['drive'],
+                  if (s.uri.queryParameters['round'] != null)
+                    'round_id': s.uri.queryParameters['round'],
+                },
+              ),
+            ),
+            GoRoute(
+              path: '/attendance',
+              builder: (_, s) => EnterpriseModulePage(
+                module: 'attendance',
+                initialQuery: {
+                  if (s.uri.queryParameters['drive'] != null)
+                    'drive_id': s.uri.queryParameters['drive'],
+                },
+              ),
+            ),
+            GoRoute(
+              path: '/offers',
+              builder: (_, state) => EnterpriseModulePage(
+                module: 'offers',
+                initialQuery: {
+                  if (state.uri.queryParameters['status'] != null)
+                    'filters': {
+                      'field': 'status',
+                      'operator': 'eq',
+                      'value': state.uri.queryParameters['status'],
+                    },
+                },
+              ),
+            ),
+            GoRoute(
+              path: '/communications',
+              builder: (_, _) => const CommunicationDraftsPage(),
+            ),
+            GoRoute(
+              path: '/policies',
+              builder: (_, _) => const PlacementPoliciesPage(),
+            ),
+            GoRoute(
+              path: '/timeline',
+              builder: (_, _) => PageContent(
+                children: [
+                  const Heading(
+                    'My placement timeline',
+                    'Your recruitment journey across companies and drives.',
+                  ),
+                  PlacementTimeline(studentId: api.user?['student_id'] ?? ''),
+                ],
+              ),
+            ),
+            GoRoute(
+              path: '/jobs',
+              builder: (_, _) => const EnterpriseModulePage(module: 'jobs'),
+            ),
+            GoRoute(
+              path: '/contacts',
+              builder: (_, _) => const EnterpriseModulePage(module: 'contacts'),
+            ),
+            GoRoute(
+              path: '/drives',
+              builder: (_, _) => const EnterpriseModulePage(module: 'drives'),
+            ),
             GoRoute(
               path: '/drives/new',
               builder: (_, _) => const DriveWizard(),
@@ -127,12 +287,15 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             ),
             GoRoute(
               path: '/eligibility/:id',
-              builder: (_, s) =>
-                  EligibleStudentsPage(id: s.pathParameters['id']!),
+              builder: (_, s) => EnterpriseModulePage(
+                module: 'eligible',
+                initialQuery: {'rule_version_id': s.pathParameters['id']},
+              ),
             ),
             GoRoute(
               path: '/shortlists',
-              builder: (_, _) => const ShortlistsPage(),
+              builder: (_, _) =>
+                  const EnterpriseModulePage(module: 'shortlists'),
             ),
             GoRoute(
               path: '/exports',
@@ -144,6 +307,8 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
                     .where((s) => s.isNotEmpty)
                     .toList(),
                 filters: {
+                  if (s.uri.queryParameters['filter'] != null)
+                    'expression': jsonDecode(s.uri.queryParameters['filter']!),
                   for (final key in ['q', 'department', 'batch'])
                     key: s.uri.queryParameters[key] ?? '',
                 },
@@ -159,7 +324,17 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             ),
             GoRoute(
               path: '/applications',
-              builder: (_, _) => const ApplicationsPage(),
+              builder: (_, state) => EnterpriseModulePage(
+                module: 'applications',
+                initialQuery: {
+                  if (state.uri.queryParameters['status'] != null)
+                    'filters': {
+                      'field': 'status',
+                      'operator': 'eq',
+                      'value': state.uri.queryParameters['status'],
+                    },
+                },
+              ),
             ),
             GoRoute(
               path: '/upcoming/:module',
@@ -180,12 +355,17 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
     routerConfig: router,
     theme: ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: blue, surface: Colors.white),
+      extensions: const [PlacementDesignTokens()],
+      colorScheme: ColorScheme.fromSeed(seedColor: blue, surface: Colors.white)
+          .copyWith(
+            secondary: const Color(0xFF7952CB),
+            error: const Color(0xFFC63D4E),
+          ),
       scaffoldBackgroundColor: const Color(0xFFF4F6FB),
       fontFamily: 'Segoe UI',
       textTheme: const TextTheme(
         headlineMedium: TextStyle(
-          fontSize: 28,
+          fontSize: 23,
           fontWeight: FontWeight.w700,
           color: navy,
         ),
@@ -194,14 +374,14 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
           fontWeight: FontWeight.w700,
           color: navy,
         ),
-        bodyMedium: TextStyle(fontSize: 14, color: navy),
+        bodyMedium: TextStyle(fontSize: 13, color: navy),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: const Color(0xFFF8FAFD),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
-          vertical: 15,
+          vertical: 11,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
@@ -215,7 +395,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: blue,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
         ),
       ),

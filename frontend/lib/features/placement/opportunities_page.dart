@@ -1,16 +1,54 @@
 part of '../../main.dart';
 
-class OpportunitiesPage extends StatelessWidget {
+class OpportunitiesPage extends StatefulWidget {
   const OpportunitiesPage({super.key});
   @override
+  State<OpportunitiesPage> createState() => _OpportunitiesPageState();
+}
+
+class _OpportunitiesPageState extends State<OpportunitiesPage> {
+  int page = 1;
+  String view = 'all', query = '';
+  @override
   Widget build(BuildContext context) => Remote(
-    path: '$operationsRoot/opportunities',
+    key: ValueKey('$page:$view:$query'),
+    path:
+        '$operationsRoot/opportunities?${Uri(queryParameters: {'page': '$page', 'view': view, 'q': query}).query}',
     builder: (data, reload) => PageContent(
       children: [
         const Heading(
           'Campus opportunities',
           'Explore companies, job roles, eligibility and application deadlines.',
         ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final key in ['all', 'eligible', 'applied', 'incomplete'])
+              ChoiceChip(
+                label: Text(
+                  '${fieldLabel(key)} (${data['counts']?[key] ?? '—'})',
+                ),
+                selected: view == key,
+                onSelected: (_) => setState(() {
+                  view = key;
+                  page = 1;
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          decoration: const InputDecoration(
+            labelText: 'Search company or job role',
+            prefixIcon: Icon(Icons.search),
+          ),
+          onSubmitted: (value) => setState(() {
+            query = value;
+            page = 1;
+          }),
+        ),
+        const SizedBox(height: 20),
         if ((data['items'] as List).isEmpty)
           const Panel(
             'Recruitment opportunities',
@@ -53,6 +91,10 @@ class OpportunitiesPage extends StatelessWidget {
                         fieldLabel(item['drive']['mode'] ?? 'on_campus'),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Work locations: ${(item['locations'] as List? ?? []).join(', ')}',
                   ),
                   const SizedBox(height: 18),
                   ExpansionTile(
@@ -148,7 +190,10 @@ class OpportunitiesPage extends StatelessWidget {
                                 await api.request(
                                   '$operationsRoot/job-roles/${item['job_role']['id']}/apply',
                                   method: 'POST',
-                                  data: {},
+                                  data: {
+                                    'idempotency_key':
+                                        'apply:${item['job_role']['id']}:${api.user?['id']}',
+                                  },
                                 );
                                 if (context.mounted) {
                                   toast(context, 'Application submitted.');
@@ -173,6 +218,11 @@ class OpportunitiesPage extends StatelessWidget {
               ),
             ),
           ),
+        lifecyclePager(
+          page,
+          data['total'] ?? 0,
+          (value) => setState(() => page = value),
+        ),
       ],
     ),
   );
@@ -247,7 +297,7 @@ class ApplicationsPage extends StatelessWidget {
 class OperationsExportPage extends StatefulWidget {
   final String? ruleId, shortlistId;
   final List<String> studentIds;
-  final Map<String, String> filters;
+  final Map<String, dynamic> filters;
   const OperationsExportPage({
     super.key,
     this.ruleId,
@@ -271,6 +321,7 @@ class _OperationsExportPageState extends State<OperationsExportPage> {
   };
   int revision = 0;
   dynamic preview;
+  Map<String, dynamic>? preparedRequest;
   @override
   void initState() {
     super.initState();
@@ -384,6 +435,31 @@ class _OperationsExportPageState extends State<OperationsExportPage> {
                       )
                       .toList(),
                 ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: fields.length * 44.0,
+                  child: ReorderableListView(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    onReorderItem: (from, to) => setState(() {
+                      final ordered = fields.toList();
+                      final item = ordered.removeAt(from);
+                      ordered.insert(to, item);
+                      fields
+                        ..clear()
+                        ..addAll(ordered);
+                    }),
+                    children: [
+                      for (final field in fields)
+                        ListTile(
+                          key: ValueKey(field),
+                          dense: true,
+                          title: Text(fieldLabel(field)),
+                          trailing: const Icon(Icons.drag_handle),
+                        ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Wrap(
                   spacing: 12,
@@ -395,7 +471,7 @@ class _OperationsExportPageState extends State<OperationsExportPage> {
                           ? null
                           : queue,
                       icon: const Icon(Icons.download),
-                      label: const Text('Preview & generate private export'),
+                      label: const Text('Preview export'),
                     ),
                     TextButton(
                       onPressed: () => saveTemplate(sources),
@@ -426,6 +502,13 @@ class _OperationsExportPageState extends State<OperationsExportPage> {
                           '${preview['row_count']} students · ${preview['filename']}',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
+                        if (preview['status'] == 'preview')
+                          FilledButton(
+                            onPressed: () => queue(generate: true),
+                            child: const Text(
+                              'Confirm & generate private file',
+                            ),
+                          ),
                         const SizedBox(height: 12),
                         for (final row in preview['preview'])
                           Padding(
@@ -472,7 +555,7 @@ class _OperationsExportPageState extends State<OperationsExportPage> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(job['filename']),
                       subtitle: Text(
-                        '${job['row_count']} rows · ${job['status']} · expires ${job['expires_at']}${job['error'] != null ? '\n${job['error']}' : ''}',
+                        '${job['row_count']} rows · ${job['status']} · ${job['progress_count'] ?? 0} processed · expires ${job['expires_at']}${job['error'] != null ? '\n${job['error']}' : ''}',
                       ),
                       trailing: job['status'] == 'ready'
                           ? IconButton(
@@ -505,32 +588,43 @@ class _OperationsExportPageState extends State<OperationsExportPage> {
       ),
     ),
   );
-  Future<void> queue() async {
+  Future<void> queue({bool generate = false}) async {
     try {
+      final payload = generate && preparedRequest != null
+          ? {
+              ...preparedRequest!,
+              'preview_only': false,
+              'expected_fingerprint': preview['fingerprint'],
+            }
+          : <String, dynamic>{
+              'preview_only': true,
+              'rule_version_id': rule,
+              'shortlist_id': shortlist,
+              if (shortlist == null && rule == widget.ruleId)
+                'student_ids': widget.studentIds,
+              if (shortlist == null && rule == widget.ruleId)
+                'filters': widget.filters,
+              'fields': fields.toList(),
+              'format': format,
+            };
       final data = await api.request(
         '$operationsRoot/exports',
         method: 'POST',
-        data: {
-          'rule_version_id': rule,
-          'shortlist_id': shortlist,
-          if (shortlist == null && rule == widget.ruleId)
-            'student_ids': widget.studentIds,
-          if (shortlist == null && rule == widget.ruleId)
-            'filters': widget.filters,
-          'fields': fields.toList(),
-          'format': format,
-        },
+        data: payload,
       );
       if (mounted) {
         setState(() {
+          if (!generate) {
+            preparedRequest = Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(payload)),
+            );
+          }
           preview = data;
           revision++;
         });
       }
     } catch (e) {
-      if (mounted) {
-        toast(context, errorText(e));
-      }
+      if (mounted) toast(context, errorText(e));
     }
   }
 

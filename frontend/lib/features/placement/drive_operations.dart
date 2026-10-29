@@ -391,7 +391,12 @@ class DriveWizard extends StatefulWidget {
 
 class _DriveWizardState extends State<DriveWizard> {
   int step = 0;
-  String? companyId, hrId, coordinatorId;
+  String? companyId, hrId, coordinatorId, assistantId;
+  final eligibleBatches = <String>{};
+  final description = TextEditingController(),
+      academicYear = TextEditingController(),
+      meeting = TextEditingController(),
+      notes = TextEditingController();
   final selectedJobs = <String>{};
   final title = TextEditingController(), venue = TextEditingController();
   String mode = 'on_campus';
@@ -408,6 +413,9 @@ class _DriveWizardState extends State<DriveWizard> {
   String? error;
   @override
   void dispose() {
+    for (final controller in [description, academicYear, meeting, notes]) {
+      controller.dispose();
+    }
     title.dispose();
     venue.dispose();
     super.dispose();
@@ -528,6 +536,72 @@ class _DriveWizardState extends State<DriveWizard> {
                             )
                             .toList(),
                         onChanged: (v) => setState(() => coordinatorId = v),
+                      ),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        initialValue: assistantId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'PO Assistant responsible',
+                        ),
+                        items: (catalog['users'] as List)
+                            .map(
+                              (row) => DropdownMenuItem(
+                                value: row['id'] as String,
+                                child: Text(row['name']),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) =>
+                            setState(() => assistantId = value),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: academicYear,
+                        decoration: const InputDecoration(
+                          labelText: 'Academic year',
+                          hintText: '2026–2027',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: description,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Drive description',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: meeting,
+                        decoration: const InputDecoration(
+                          labelText: 'Online meeting link (HTTPS)',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: notes,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Internal staff notes',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final batch in catalog['batches'] ?? [])
+                            FilterChip(
+                              label: Text(batch['name']),
+                              selected: eligibleBatches.contains(batch['id']),
+                              onSelected: (selected) => setState(() {
+                                selected
+                                    ? eligibleBatches.add(batch['id'])
+                                    : eligibleBatches.remove(batch['id']);
+                              }),
+                            ),
+                        ],
                       ),
                     ],
                   ),
@@ -671,6 +745,8 @@ class _DriveWizardState extends State<DriveWizard> {
                                     data: {
                                       'company_id': companyId,
                                       'job_opening_ids': selectedJobs.toList(),
+                                      'eligible_batch_ids': eligibleBatches
+                                          .toList(),
                                       'expression': expression,
                                     },
                                   );
@@ -809,6 +885,14 @@ class _DriveWizardState extends State<DriveWizard> {
             'company_id': companyId,
             'hr_contact_id': hrId,
             'coordinator_id': coordinatorId,
+            'assistant_id': assistantId,
+            'description': description.text,
+            'academic_year': academicYear.text,
+            'meeting_url': meeting.text.trim().isEmpty
+                ? null
+                : meeting.text.trim(),
+            'internal_notes': notes.text,
+            'eligible_batch_ids': eligibleBatches.toList(),
             'title': title.text.trim(),
             'venue': venue.text,
             'mode': mode,
@@ -1005,6 +1089,29 @@ class DriveOperationsPage extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 20),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => context.go('/rounds?drive=$id'),
+              icon: const Icon(Icons.format_list_numbered),
+              label: const Text('Configure selection rounds'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => context.go('/interviews?drive=$id'),
+              icon: const Icon(Icons.event),
+              label: const Text('Interview operations'),
+            ),
+            OutlinedButton(
+              onPressed: () => editDriveDetails(context, data, reload),
+              child: const Text('Edit draft details'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        DriveDocuments(driveId: id),
         const SizedBox(height: 20),
         FilledButton.icon(
           onPressed: () => context.go('/calendar'),

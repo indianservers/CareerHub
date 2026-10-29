@@ -1,6 +1,6 @@
 # PlacementOfficer implementation
 
-The supplied enterprise scope is the product roadmap. Phase 1.A and 1.B are implemented locally. The current status, measured results and limits are in [the completion report](PHASE_1A_1B_COMPLETION.md).
+The supplied enterprise scope is the product roadmap. Phases 1.A, 1.B and 2 are implemented locally. Current measured results and limits are in [the Phase 2 completion report](PHASE_2_COMPLETION.md).
 
 ## Design
 
@@ -16,6 +16,6 @@ The three supplied PNG montages establish navy navigation, royal blue primary ac
 
 ## Phase boundaries
 
-Drives, eligibility, applications, company CRM, shortlists, exports and recruitment calendar are implemented. Full interview assessments, offers/joining and communications remain future modules. Synthetic QA records are labelled and isolated from the initial institution.
+Drives, eligibility, applications, company CRM, shortlists, exports and recruitment calendar are implemented. Phase 2 adds interview assessments, attendance, offers/joining, policies, timelines and operational reports. External communication delivery remains Phase 3. Synthetic QA records are labelled and isolated from the initial institution.
 
 Production rollout requires an email provider for password resets, institutional grading policies, backup/restore drills, file malware scanning, retention policies, and institution acceptance testing. Native builds require platform signing and macOS for iOS.

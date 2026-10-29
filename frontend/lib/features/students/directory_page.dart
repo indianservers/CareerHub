@@ -421,7 +421,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
                     if (rows.isNotEmpty)
                       LayoutBuilder(
                         builder: (_, box) {
-                          if (box.maxWidth < 650) {
+                          if (box.maxWidth < 850) {
                             return Column(
                               children: rows
                                   .map<Widget>(

@@ -32,6 +32,11 @@ from .operations.calendar import router as calendar_router
 from .operations.exports import router as operations_export_router
 from .operations.company_files import router as company_files_router
 from .operations.exports import resume_exports
+from .lifecycle.router import router as lifecycle_router
+from .lifecycle.offers import router as lifecycle_offer_router
+from .lifecycle.bulk import router as lifecycle_bulk_router
+from .lifecycle.reports import router as lifecycle_report_router
+from .lifecycle.timeline import router as lifecycle_timeline_router
 
 @asynccontextmanager
 async def lifespan(app):
@@ -44,7 +49,7 @@ async def lifespan(app):
             await recovery
 
 
-app = FastAPI(title='PlacementOfficer API', version='0.3.0', lifespan=lifespan)
+app = FastAPI(title='PlacementOfficer API', version='0.4.0', lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings().cors_origins, allow_credentials=True,
                    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allow_headers=['Authorization', 'Content-Type', 'If-Match'])
 app.include_router(document_router)
@@ -55,6 +60,11 @@ app.include_router(company_files_router)
 app.include_router(operations_router)
 app.include_router(calendar_router)
 app.include_router(operations_export_router)
+app.include_router(lifecycle_router)
+app.include_router(lifecycle_offer_router)
+app.include_router(lifecycle_bulk_router)
+app.include_router(lifecycle_report_router)
+app.include_router(lifecycle_timeline_router)
 log = logging.getLogger('placement')
 login_attempts = defaultdict(deque)
 
@@ -138,7 +148,7 @@ async def student_access(session, id, user, write=False):
 @app.get('/api/health')
 async def health(session=Depends(db)):
     await session.execute(select(1))
-    return {'status': 'ok', 'phase': 1}
+    return {'status': 'ok', 'phase': 2}
 
 
 @app.post('/api/auth/login')
@@ -729,3 +739,9 @@ async def upload_document(id: str, request: Request, file: UploadFile = File(...
 async def download_document(id: str, request: Request, user=Depends(require('documents.read')), session=Depends(db)):
     from .student360.documents import download
     return await download(id=uuid.UUID(id), request=request, version=None, actor=user, session=session)
+
+from .operations.selection import router as selection_router
+app.include_router(selection_router)
+
+from .grids.router import router as grid_router
+app.include_router(grid_router)

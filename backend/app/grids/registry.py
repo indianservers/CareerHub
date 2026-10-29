@@ -1,0 +1,57 @@
+"""Whitelisted SQL projections. Hidden UI columns never confer data access."""
+from dataclasses import dataclass,field
+from sqlalchemy import select,func,and_,cast,String,literal,case,exists
+from ..models import Student,Company,Department,Batch,User,Audit,SECTION_MODELS
+from ..student360.models import AcademicSummary,Semester,Attempt,Subject,Degree
+from ..student360.placement_models import Application,Interview,Attendance,Offer,JobRole,Drive,Assessment,Evaluation
+from ..operations.models import HR,JobOpening,Shortlist
+@dataclass
+class Definition:
+    model:object
+    query:object
+    columns:dict
+    permission:str
+    student:object=None
+    editable:dict=field(default_factory=dict)
+    title:str=''
+    workflow:str=''
+def projection(model,columns,permission,title,workflow='',query=None,student=None,editable=None):
+    cols={'id':model.id,'record_version':getattr(model,'record_version',literal(1)),'updated_at':model.updated_at,**columns}
+    query=(query if query is not None else select()).add_columns(*[col.label(key)for key,col in cols.items()]).select_from(model).where(model.institution_id==__import__('sqlalchemy').bindparam('institution_id'))
+    if hasattr(model,'archived_at'):query=query.where(model.archived_at.is_(None))
+    return Definition(model,query,cols,permission,student,editable or {},title,workflow)
+def registry():
+    d={}
+    fresh=and_(Degree.verification=='verified',AcademicSummary.attempted_credits>0,*[~exists(select(model.id).where(model.student_id==Degree.student_id,model.updated_at>AcademicSummary.computed_at).correlate(Degree,AcademicSummary))for model in [Semester,Subject,Attempt]])
+    # A correlated latest-degree lookup lets PostgreSQL use the student search
+    # index before reading academic summaries. No full-institution window scan.
+    latest_degree=select(Degree.id).where(Degree.student_id==Student.id,Degree.institution_id==__import__('sqlalchemy').bindparam('institution_id'),Degree.archived_at.is_(None)).order_by(Degree.created_at.desc(),Degree.id).limit(1).correlate(Student).scalar_subquery()
+    d['students']=projection(Student,{'name':Student.full_name,'roll_number':Student.roll_number,'registration_number':Student.registration_number,'student_id':Student.id,'department':Department.code,'batch':Batch.name,'status':Student.status,'cgpa':AcademicSummary.cgpa,'active_backlogs':AcademicSummary.active_backlogs},'students.read','Students','/workflows/students',select().outerjoin(Department,Department.id==Student.department_id).outerjoin(Batch,Batch.id==Student.batch_id).outerjoin(Degree,Degree.id==latest_degree).outerjoin(AcademicSummary,and_(AcademicSummary.degree_enrollment_id==Degree.id,fresh)),Student.id)
+    for key,model,columns,title in [
+      ('academics',Semester,{'semester':Semester.number,'academic_year':Semester.academic_year,'cgpa':Semester.cgpa,'sgpa':Semester.sgpa,'verification':Semester.verification},'Academic records'),
+      ('backlogs',Attempt,{'subject':Subject.subject_name,'attempt':Attempt.attempt_number,'result':Attempt.result_status,'exam_date':Attempt.exam_date,'verification':Attempt.verification},'Backlog history'),
+      ('skills',SECTION_MODELS['skills'],{'skill':SECTION_MODELS['skills'].name,'proficiency':SECTION_MODELS['skills'].proficiency,'verification':SECTION_MODELS['skills'].verification},'Student skills'),
+      ('certifications',SECTION_MODELS['certifications'],{'title':SECTION_MODELS['certifications'].title,'issuer':SECTION_MODELS['certifications'].issuer,'expiry_date':SECTION_MODELS['certifications'].expiry_date,'verification':SECTION_MODELS['certifications'].verification},'Certifications')]:
+        query=select().join(Student,Student.id==model.student_id).outerjoin(Department,Department.id==Student.department_id)
+        if key=='backlogs':query=query.join(Subject,Subject.id==Attempt.subject_id).where(Attempt.result_status.in_(['failed','absent']))
+        d[key]=projection(model,{'student_id':model.student_id,'name':Student.full_name,'roll_number':Student.roll_number,'department':Department.code,**columns},'students.read',title,'/workflows/academics',query,model.student_id)
+    d['companies']=projection(Company,{'name':Company.name,'industry':Company.industry,'website':Company.website,'headquarters':Company.headquarters,'status':Company.status},'companies.read','Companies','/workflows/companies',editable={'status':['prospect','contacted','interested','confirmed','active','completed']})
+    d['contacts']=projection(HR,{'name':HR.full_name,'company':Company.name,'designation':HR.designation,'department':HR.department,'status':HR.contact_status},'companies.read','HR contacts','/workflows/contacts',select().join(Company,Company.id==HR.company_id),editable={'designation':None})
+    d['jobs']=projection(JobOpening,{'title':JobOpening.job_title,'company':Company.name,'employment_type':JobOpening.employment_type,'vacancies':JobOpening.vacancies,'fixed_compensation':JobOpening.fixed_compensation,'currency':JobOpening.currency,'deadline':JobOpening.application_deadline,'status':JobOpening.status},'companies.read','Job openings','/workflows/jobs',select().join(Company,Company.id==JobOpening.company_id))
+    d['drives']=projection(Drive,{'title':Drive.title,'company':Company.name,'academic_year':Drive.academic_year,'scheduled_at':Drive.scheduled_at,'deadline':Drive.application_end,'status':Drive.status},'companies.read','Recruitment drives','/workflows/drives',select().join(Company,Company.id==Drive.company_id))
+    app_query=select().join(Student,Student.id==Application.student_id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id)
+    d['applications']=projection(Application,{'student_id':Application.student_id,'name':Student.full_name,'roll_number':Student.roll_number,'company':Company.name,'job_role':JobRole.title,'drive':Drive.title,'drive_id':Drive.id,'applied_at':Application.applied_at,'status':Application.status},'companies.read','Applications','/workflows/applications',app_query,Application.student_id,{'status':['under_review','shortlisted','rejected','withdrawn']})
+    int_query=select().join(Student,Student.id==Interview.student_id).join(Application,Application.id==Interview.application_id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id)
+    int_cols={'student_id':Interview.student_id,'name':Student.full_name,'roll_number':Student.roll_number,'company':Company.name,'drive':Drive.title,'drive_id':Drive.id,'round_id':Interview.round_id,'scheduled_at':Interview.scheduled_at,'venue':Interview.venue,'status':Interview.status,'result':Interview.result}
+    d['interviews']=projection(Interview,int_cols,'companies.read','Interview schedule','/workflows/interviews',int_query,Interview.student_id)
+    d['attendance']=projection(Attendance,{'interview_id':Interview.id,**int_cols,'status':Attendance.status},'companies.write','Interview attendance','/workflows/attendance',select().join(Interview,Interview.id==Attendance.interview_id).join(Student,Student.id==Interview.student_id).join(Application,Application.id==Interview.application_id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id),Interview.student_id,{'status':['present','late','absent','excused']})
+    d['results']=projection(Assessment,{'student_id':Assessment.student_id,'name':Student.full_name,'roll_number':Student.roll_number,'title':Assessment.title,'score':Assessment.score,'maximum_score':Assessment.maximum_score,'result':Assessment.result},'companies.read','Assessment results','/workflows/interviews',select().join(Student,Student.id==Assessment.student_id),Assessment.student_id)
+    offer_query=select().join(Student,Student.id==Offer.student_id).join(Application,Application.id==Offer.application_id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id)
+    offer_cols={'student_id':Offer.student_id,'name':Student.full_name,'roll_number':Student.roll_number,'company':Company.name,'drive':Drive.title,'drive_id':Drive.id,'annual_ctc':Offer.annual_ctc,'currency':Offer.currency,'status':Offer.status,'offered_at':Offer.offered_at,'joining_date':Offer.joining_date,'deadline':Offer.acceptance_deadline}
+    for key,title in [('offers','Offers'),('joining','Joining status'),('reports','Placement records')]:d[key]=projection(Offer,offer_cols,'companies.read'if key!='reports'else'reports.read',title,'/workflows/offers'if key!='reports'else'/workflows/reports',offer_query,Offer.student_id,{'status':['approved','released','withdrawn','expired']}if key=='offers'else{})
+    d['shortlists']=projection(Shortlist,{'name':Shortlist.name,'job_role':JobRole.title,'drive':Drive.title,'finalized':Shortlist.finalized,'approved_at':Shortlist.approved_at,'rule_version_id':Shortlist.rule_version_id},'companies.write','Shortlists','/workflows/shortlists',select().join(JobRole,JobRole.id==Shortlist.job_role_id).join(Drive,Drive.id==JobRole.drive_id))
+    latest=select(Evaluation.id.label('latest_id'),func.row_number().over(partition_by=[Evaluation.rule_id,Evaluation.student_id],order_by=Evaluation.evaluated_at.desc()).label('rank')).subquery()
+    d['eligible']=projection(Evaluation,{'student_id':Evaluation.student_id,'name':Evaluation.facts['name'].as_string(),'roll_number':Evaluation.facts['roll_number'].as_string(),'department':Evaluation.facts['department'].as_string(),'cgpa':cast(Evaluation.facts['degree_cgpa'].as_string(),__import__('sqlalchemy').Numeric),'class10_percentage':cast(Evaluation.facts['class10_percentage'].as_string(),__import__('sqlalchemy').Numeric),'class12_percentage':cast(Evaluation.facts['class12_percentage'].as_string(),__import__('sqlalchemy').Numeric),'active_backlogs':cast(Evaluation.facts['active_backlogs'].as_string(),__import__('sqlalchemy').Numeric),'status':Evaluation.outcome,'rule_version_id':Evaluation.rule_id},'students.read','Eligibility results','/criteria',select().join(latest,and_(latest.c.latest_id==Evaluation.id,latest.c.rank==1)),Evaluation.student_id)
+    d['audit']=projection(Audit,{'actor':User.name,'action':Audit.action,'entity':Audit.entity,'entity_id':Audit.entity_id,'occurred_at':Audit.created_at},'audit.read','Audit logs','/settings',select().join(User,User.id==Audit.actor_id))
+    d['users']=projection(User,{'name':User.name,'email':User.email,'active':User.active,'created_at':User.created_at},'users.write','User management','/settings')
+    return d

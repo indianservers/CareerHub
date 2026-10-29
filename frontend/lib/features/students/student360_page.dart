@@ -544,58 +544,7 @@ class _Student360PageState extends State<Student360Page> {
             if (section == 'documents')
               Student360Documents(studentId: widget.id, officer: officer),
             if (section == 'placement-history')
-              Remote(
-                path: '$base/placement-history',
-                builder: (data, _) => Panel(
-                  'Placement journey',
-                  child: Column(
-                    children: [
-                      Wrap(
-                        spacing: 20,
-                        runSpacing: 20,
-                        children: (data['metrics'] as Map).entries
-                            .map<Widget>(
-                              (e) => Info(fieldLabel(e.key), '${e.value}'),
-                            )
-                            .toList(),
-                      ),
-                      if ((data['applications'] as List).isEmpty)
-                        const Empty(
-                          'No recruitment participation yet',
-                          'Counts are derived from persisted applications, attendance, offers and joining records.',
-                        ),
-                      for (final collection in [
-                        'applications',
-                        'interviews',
-                        'assessments',
-                        'offers',
-                      ])
-                        if ((data[collection] as List? ?? []).isNotEmpty)
-                          ExpansionTile(
-                            title: Text(fieldLabel(collection)),
-                            children: [
-                              for (final row in data[collection])
-                                ListTile(
-                                  title: Text(
-                                    '${row['company_name'] ?? row['title'] ?? fieldLabel(collection)} · ${row['job_title'] ?? ''}',
-                                  ),
-                                  subtitle: Text(
-                                    collection == 'applications'
-                                        ? '${row['drive_title']}\nApplied ${row['applied_at']} · ${row['status']}'
-                                        : collection == 'interviews'
-                                        ? '${row['scheduled_at']}\nAttendance: ${row['attendance']} · Result: ${row['result'] ?? 'Pending'}'
-                                        : collection == 'offers'
-                                        ? '${row['currency']} ${row['annual_ctc']} · ${row['offered_at']}\nDecision: ${row['decision']} · Joining: ${row['joining_status']}'
-                                        : 'Score: ${row['score'] ?? 'Pending'} / ${row['maximum_score']}',
-                                  ),
-                                  isThreeLine: collection != 'assessments',
-                                ),
-                            ],
-                          ),
-                    ],
-                  ),
-                ),
-              ),
+              PlacementTimeline(studentId: widget.id),
             if (section == 'backlogs')
               Remote(
                 path: '$base/backlogs',

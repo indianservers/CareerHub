@@ -73,6 +73,12 @@ class JobInput(Strict):
 class DriveInput(Strict):
     company_id:UUID
     title:str=Field(min_length=3,max_length=200)
+    description:str=Field(default='',max_length=15000)
+    academic_year:str=Field(default='',max_length=20)
+    eligible_batch_ids:list[UUID]=Field(default_factory=list,max_length=100)
+    meeting_url:str|None=Field(default=None,max_length=500)
+    internal_notes:str|None=Field(default=None,max_length=5000)
+    assistant_id:UUID|None=None
     hr_contact_id:UUID|None=None
     relationship_owner_id:UUID|None=None
     coordinator_id:UUID|None=None
@@ -85,6 +91,7 @@ class DriveInput(Strict):
 
     @model_validator(mode='after')
     def dates(self):
+        if self.meeting_url and not self.meeting_url.startswith('https://'):raise ValueError('Meeting links require HTTPS')
         if any(value.tzinfo is None for value in [self.application_start,self.application_end,self.scheduled_at]):
             raise ValueError('Drive timestamps require timezone offsets')
         if self.application_end<=self.application_start or self.scheduled_at<self.application_start:
@@ -146,6 +153,6 @@ class ShortlistInput(Strict):
 
 
 class DriveStatusInput(Strict):
-    status:Literal['scheduled','published','applications_open','applications_closed','in_progress','completed','cancelled','archived']
+    status:Literal['scheduled','approved','published','applications_open','applications_closed','in_progress','completed','cancelled','archived']
     expected_version:int=Field(ge=1)
     reason:str|None=Field(default=None,max_length=2000)

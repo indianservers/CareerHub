@@ -13,6 +13,7 @@ const eligibilityFieldTypes = {
   'degree_percentage': 'number',
   'active_backlogs': 'number',
   'historical_backlogs': 'number',
+  'backlog_attempts': 'number',
   'education_gap_months': 'number',
   'skills': 'list',
   'certifications': 'list',
@@ -20,6 +21,10 @@ const eligibilityFieldTypes = {
   'placed': 'bool',
   'previous_participation': 'number',
   'previous_rejections': 'number',
+  'existing_offers': 'number',
+  'accepted_offers': 'number',
+  'application_count': 'number',
+  'application_status': 'text',
 };
 const eligibilityOperators = {
   'eq': 'Equals',
@@ -353,7 +358,9 @@ class CriteriaDirectory extends StatelessWidget {
                   title: Text(row['name']),
                   subtitle: Text(
                     row['is_template']
-                        ? 'Reusable company / institution template'
+                        ? (row['archived_at'] != null
+                              ? 'Archived template · open to restore'
+                              : 'Reusable company / institution template')
                         : 'Recruitment job-role criteria',
                   ),
                   trailing: const Icon(Icons.chevron_right),
@@ -416,6 +423,9 @@ class _CriteriaPageState extends State<CriteriaPage> {
               runSpacing: 12,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                Text(
+                  'Author: ${current['author_name'] ?? 'Legacy record'} · ${current['created_at']}',
+                ),
                 SizedBox(
                   width: 250,
                   child: DropdownButtonFormField<String>(
@@ -509,6 +519,45 @@ class _CriteriaPageState extends State<CriteriaPage> {
                   onPressed: () => cloneTemplate(current),
                   child: const Text('Save as template'),
                 ),
+                if (data['rule_set']?['is_template'] == true)
+                  TextButton(
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                          title: const Text('Archive or restore template'),
+                          content: const Text(
+                            'Archiving hides reusable templates from pickers and locks new versions. Existing snapshots remain available.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(c, true),
+                              child: const Text('Archive'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(c, false),
+                              child: const Text('Restore'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok != null && context.mounted) {
+                        try {
+                          await api.request(
+                            '$operationsRoot/rule-sets/${widget.id}/archive',
+                            method: 'POST',
+                            data: {'archived': ok},
+                          );
+                          if (context.mounted) {
+                            toast(context, 'Template updated.');
+                          }
+                        } catch (e) {
+                          if (context.mounted) toast(context, errorText(e));
+                        }
+                      }
+                    },
+                    child: const Text('Archive / restore template'),
+                  ),
                 TextButton(
                   onPressed: loadTemplate,
                   child: const Text('Load template'),
@@ -517,7 +566,9 @@ class _CriteriaPageState extends State<CriteriaPage> {
             ),
           ),
           const SizedBox(height: 20),
-          EligibilityBuilder(
+          EligibilityStudio(
+            ruleSetId: widget.id,
+            baselineId: selected!,
             key: ValueKey('builder:$selected:$revision'),
             expression: expression!,
             onChanged: (v) => expression = v,
@@ -618,11 +669,11 @@ class _CriteriaPageState extends State<CriteriaPage> {
       const [FieldSpec('name', 'Template name', required: true)],
       {},
       (values) => api.request(
-        '$operationsRoot/rule-sets',
+        '$operationsRoot/rule-sets/${widget.id}/clone',
         method: 'POST',
         data: {
           'name': values['name'],
-          'is_template': true,
+          'version_id': current['id'],
           'expression': expression,
         },
       ),
@@ -641,7 +692,7 @@ class _CriteriaPageState extends State<CriteriaPage> {
           title: const Text('Choose template'),
           children: [
             for (final row in data['items'])
-              if (row['is_template'] == true)
+              if (row['is_template'] == true && row['archived_at'] == null)
                 SimpleDialogOption(
                   onPressed: () => Navigator.pop(c, row['id']),
                   child: Text(row['name']),
@@ -678,6 +729,19 @@ class EligibleStudentsPage extends StatefulWidget {
 }
 
 class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
+  bool advancedEnabled = false;
+  Map<String, dynamic> advancedExpression = {
+    'field': 'degree_cgpa',
+    'operator': 'exists',
+  };
+  final visibleColumns = <String>{
+    'department',
+    'class10_percentage',
+    'class12_percentage',
+    'degree_cgpa',
+    'active_backlogs',
+    'historical_backlogs',
+  };
   String outcome = 'eligible',
       q = '',
       department = '',
@@ -696,7 +760,7 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
   @override
   Widget build(BuildContext context) => Remote(
     path:
-        '$operationsRoot/rule-versions/${widget.id}/students?${Uri(queryParameters: {'outcome': outcome, 'q': q, 'department': department, 'batch': batch, 'sort': sort, 'page': '$page'}).query}',
+        '$operationsRoot/rule-versions/${widget.id}/students?${Uri(queryParameters: {'outcome': outcome, 'q': q, 'department': department, 'batch': batch, 'sort': sort, 'page': '$page', if (advancedEnabled) 'filter': jsonEncode(advancedExpression)}).query}',
     builder: (data, reload) => PageContent(
       children: [
         Heading(
@@ -773,7 +837,7 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
               SizedBox(
                 width: 180,
                 child: DropdownButtonFormField<String>(
-                  initialValue: sort,
+                  initialValue: sort.split(',').first.replaceFirst('-', ''),
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Sort'),
                   items: ['name', 'roll_number', 'department', 'degree_cgpa']
@@ -811,6 +875,8 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
                           'batch': batch,
                           'outcome': outcome,
                           'sort': sort,
+                          if (advancedEnabled) 'expression': advancedExpression,
+                          'columns': visibleColumns.toList(),
                         },
                       },
                     ),
@@ -840,6 +906,19 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
                                 batch = filters['batch'] ?? '';
                                 outcome = filters['outcome'] ?? 'eligible';
                                 sort = filters['sort'] ?? 'name';
+                                advancedEnabled = filters['expression'] != null;
+                                if (advancedEnabled) {
+                                  advancedExpression =
+                                      Map<String, dynamic>.from(
+                                        filters['expression'],
+                                      );
+                                }
+                                if (filters['columns'] != null) {
+                                  visibleColumns.clear();
+                                  visibleColumns.addAll(
+                                    List<String>.from(filters['columns']),
+                                  );
+                                }
                                 page = 1;
                                 selected.clear();
                                 allMatching = false;
@@ -868,6 +947,113 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
           ),
         ),
         const SizedBox(height: 20),
+        Panel(
+          'Advanced student filters & columns',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Use visual AND / OR filters'),
+                subtitle: const Text(
+                  'Filter persisted eligibility facts without loading the full student list.',
+                ),
+                value: advancedEnabled,
+                onChanged: (value) => setState(() {
+                  advancedEnabled = value;
+                  page = 1;
+                  selected.clear();
+                  allMatching = false;
+                }),
+              ),
+              if (advancedEnabled)
+                EligibilityBuilder(
+                  expression: advancedExpression,
+                  onChanged: (value) => setState(() {
+                    advancedExpression = value;
+                    page = 1;
+                    selected.clear();
+                    allMatching = false;
+                  }),
+                ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final field in [
+                    'department',
+                    'class10_percentage',
+                    'class12_percentage',
+                    'diploma_percentage',
+                    'degree_cgpa',
+                    'degree_percentage',
+                    'active_backlogs',
+                    'historical_backlogs',
+                    'skills',
+                    'certifications',
+                    'existing_offers',
+                    'application_status',
+                  ])
+                    FilterChip(
+                      label: Text(fieldLabel(field)),
+                      selected: visibleColumns.contains(field),
+                      onSelected: (value) => setState(() {
+                        value
+                            ? visibleColumns.add(field)
+                            : visibleColumns.remove(field);
+                      }),
+                    ),
+                  FilterChip(
+                    label: const Text('Primary sort descending'),
+                    selected: sort.startsWith('-'),
+                    onSelected: (value) => setState(
+                      () =>
+                          sort = value ? '-$sort' : sort.replaceFirst('-', ''),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: 260,
+                child: DropdownButtonFormField<String>(
+                  initialValue: sort.contains(',') ? sort.split(',').last : '',
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Secondary sort',
+                  ),
+                  items:
+                      [
+                            '',
+                            'name',
+                            'roll_number',
+                            'department',
+                            'degree_cgpa',
+                            'class10_percentage',
+                            'class12_percentage',
+                          ]
+                          .map(
+                            (field) => DropdownMenuItem(
+                              value: field,
+                              child: Text(
+                                field.isEmpty
+                                    ? 'No secondary sort'
+                                    : fieldLabel(field),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                  onChanged: (value) => setState(
+                    () => sort =
+                        '${sort.split(',').first}${value == '' ? '' : ',$value'}',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -885,7 +1071,7 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
             ),
             OutlinedButton.icon(
               onPressed: () => context.go(
-                '/exports?${Uri(queryParameters: {'rule': widget.id, 'students': allMatching ? '' : selected.join(','), 'q': q, 'department': department, 'batch': batch}).query}',
+                '/exports?${Uri(queryParameters: {'rule': widget.id, 'students': allMatching ? '' : selected.join(','), 'q': q, 'department': department, 'batch': batch, if (advancedEnabled) 'filter': jsonEncode(advancedExpression)}).query}',
               ),
               icon: const Icon(Icons.download),
               label: const Text('Export builder'),
@@ -902,72 +1088,96 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
                   'No matching evaluations',
                   'Calculate this rule version or adjust the filters.',
                 ),
-              for (final row in data['items'])
-                ExpansionTile(
-                  leading: Checkbox(
-                    value: selected.contains(row['student_id']),
-                    onChanged: row['outcome'] == 'eligible'
-                        ? (v) => setState(() {
-                            v == true
-                                ? selected.add(row['student_id'])
-                                : selected.remove(row['student_id']);
-                          })
-                        : null,
-                  ),
-                  title: Text(
-                    '${row['facts']['name']} · ${row['facts']['roll_number']}',
-                  ),
-                  subtitle: Text(
-                    '${row['facts']['department'] ?? 'Department unknown'} · CGPA ${row['facts']['degree_cgpa'] ?? 'Pending'} · Backlogs ${row['facts']['active_backlogs'] ?? 'Pending'}',
-                  ),
-                  trailing: Status(row['outcome']),
-                  childrenPadding: const EdgeInsets.all(18),
-                  children: [
-                    Wrap(
-                      spacing: 20,
-                      runSpacing: 16,
-                      children: [
-                        for (final field in [
-                          'graduation_year',
-                          'class10_percentage',
-                          'class12_percentage',
-                          'diploma_percentage',
-                          'degree_cgpa',
-                          'active_backlogs',
-                          'historical_backlogs',
-                        ])
-                          Info(
-                            fieldLabel(field),
-                            '${row['facts'][field] ?? 'Missing / unverified'}',
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    for (final reason in row['reasons'])
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          reason['outcome'] == 'eligible'
-                              ? Icons.check_circle_outline
-                              : Icons.info_outline,
-                          size: 18,
-                          color: reason['outcome'] == 'eligible'
-                              ? Colors.green
-                              : muted,
-                        ),
-                        title: Text(
-                          reason['explanation'],
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    TextButton(
-                      onPressed: () =>
-                          context.go('/students/${row['student_id']}'),
-                      child: const Text('Open Student 360'),
-                    ),
-                  ],
+              if (MediaQuery.sizeOf(context).width >= 1000)
+                EligibilityGrid(
+                  rows: List<dynamic>.from(data['items']),
+                  columns: visibleColumns.toList(),
+                  selected: selected,
+                  onSelect: (id, value) => setState(() {
+                    value ? selected.add(id) : selected.remove(id);
+                  }),
+                  onSort: (field) => setState(() {
+                    sort = sort == field ? '-$field' : field;
+                    page = 1;
+                  }),
                 ),
+              if (MediaQuery.sizeOf(context).width < 1000)
+                for (final row in data['items'])
+                  ExpansionTile(
+                    leading: Checkbox(
+                      value: selected.contains(row['student_id']),
+                      onChanged: row['outcome'] == 'eligible'
+                          ? (v) => setState(() {
+                              v == true
+                                  ? selected.add(row['student_id'])
+                                  : selected.remove(row['student_id']);
+                            })
+                          : null,
+                    ),
+                    title: Text(
+                      '${row['facts']['name']} · ${row['facts']['roll_number']}',
+                    ),
+                    subtitle: Text(
+                      '${row['facts']['department'] ?? 'Department unknown'} · CGPA ${row['facts']['degree_cgpa'] ?? 'Pending'} · Backlogs ${row['facts']['active_backlogs'] ?? 'Pending'}',
+                    ),
+                    trailing: Status(
+                      row['outcome'] == 'pending'
+                          ? 'Data incomplete'
+                          : row['outcome'],
+                    ),
+                    childrenPadding: const EdgeInsets.all(18),
+                    children: [
+                      Wrap(
+                        spacing: 20,
+                        runSpacing: 16,
+                        children: [
+                          for (final field in [
+                            'graduation_year',
+                            'class10_percentage',
+                            'class12_percentage',
+                            'diploma_percentage',
+                            'degree_cgpa',
+                            'active_backlogs',
+                            'historical_backlogs',
+                            'diploma_percentage',
+                            'degree_percentage',
+                            'skills',
+                            'certifications',
+                            'existing_offers',
+                            'application_status',
+                          ].where(visibleColumns.contains))
+                            Info(
+                              fieldLabel(field),
+                              '${row['facts'][field] ?? 'Missing / unverified'}',
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      for (final reason in row['reasons'])
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            reason['outcome'] == 'eligible'
+                                ? Icons.check_circle_outline
+                                : Icons.info_outline,
+                            size: 18,
+                            color: reason['outcome'] == 'eligible'
+                                ? Colors.green
+                                : muted,
+                          ),
+                          title: Text(
+                            reason['explanation'],
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      TextButton(
+                        onPressed: () =>
+                            context.go('/students/${row['student_id']}'),
+                        child: const Text('Open Student 360'),
+                      ),
+                    ],
+                  ),
               Row(
                 children: [
                   Expanded(child: Text('Page $page')),
@@ -1037,7 +1247,12 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
             'job_role_id': role,
             'rule_version_id': widget.id,
             if (!allMatching) 'student_ids': selected.toList(),
-            'filters': {'q': q, 'department': department, 'batch': batch},
+            'filters': {
+              'q': q,
+              'department': department,
+              'batch': batch,
+              if (advancedEnabled) 'expression': advancedExpression,
+            },
           },
         ),
       )) {
@@ -1120,11 +1335,19 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
   }
 }
 
-class ShortlistsPage extends StatelessWidget {
+class ShortlistsPage extends StatefulWidget {
   const ShortlistsPage({super.key});
   @override
+  State<ShortlistsPage> createState() => _ShortlistsPageState();
+}
+
+class _ShortlistsPageState extends State<ShortlistsPage> {
+  int page = 1;
+  final memberPages = <String, int>{};
+  @override
   Widget build(BuildContext context) => Remote(
-    path: '$operationsRoot/shortlists',
+    key: ValueKey('$page:$memberPages'),
+    path: '$operationsRoot/shortlists?page=$page',
     builder: (data, reload) => PageContent(
       children: [
         const Heading(
@@ -1146,9 +1369,16 @@ class ShortlistsPage extends StatelessWidget {
               row['name'],
               trailing: Status(row['finalized'] ? 'Finalized' : 'Draft'),
               child: Remote(
-                path: '$operationsRoot/shortlists/${row['id']}',
+                key: ValueKey('${row['id']}:${row['record_version']}'),
+                path:
+                    '$operationsRoot/shortlists/${row['id']}?page=${memberPages[row['id']] ?? 1}',
                 builder: (detail, _) => Column(
                   children: [
+                    ShortlistControls(
+                      row: detail,
+                      choices: List<dynamic>.from(data['items']),
+                      reload: reload,
+                    ),
                     for (final member in detail['members'])
                       ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -1185,6 +1415,11 @@ class ShortlistsPage extends StatelessWidget {
                                 child: const Text('Remove'),
                               ),
                       ),
+                    lifecyclePager(
+                      memberPages[row['id']] ?? 1,
+                      detail['member_total'] ?? 0,
+                      (value) => setState(() => memberPages[row['id']] = value),
+                    ),
                     const SizedBox(height: 12),
                     FilledButton.icon(
                       onPressed: () =>
@@ -1197,6 +1432,11 @@ class ShortlistsPage extends StatelessWidget {
               ),
             ),
           ),
+        lifecyclePager(
+          page,
+          data['total'] ?? 0,
+          (value) => setState(() => page = value),
+        ),
       ],
     ),
   );

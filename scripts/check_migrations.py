@@ -25,7 +25,7 @@ async def run():
         version = await check.fetchval('SELECT version_num FROM alembic_version')
         tables = await check.fetchval("SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")
         await check.close()
-        assert version == '0006' and tables >= 88
+        assert version == '0010' and tables >= 103
         print(f'Fresh migration chain passed: revision {version}, {tables} tables.')
     finally:
         await connection.execute('DROP DATABASE "' + name + '"')

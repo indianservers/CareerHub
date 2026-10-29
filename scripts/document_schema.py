@@ -6,7 +6,7 @@ from backend.app.main import app
 from backend.app.core import Base
 
 Path('docs/openapi.json').write_text(json.dumps(app.openapi(), indent=2), encoding='utf-8')
-lines = ['# Database reference', '', 'Generated from SQLAlchemy metadata. Migrations 0001–0006 define the deployed PostgreSQL schema.', '']
+lines = ['# Database reference', '', 'Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed PostgreSQL schema.', '']
 for table in sorted(Base.metadata.tables.values(), key=lambda row: row.name):
     lines.extend(['## ' + table.name, ''])
     for column in table.columns:

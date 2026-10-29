@@ -80,6 +80,7 @@ class SessionController extends ChangeNotifier {
     dynamic data,
     Map<String, dynamic>? query,
     ResponseType? responseType,
+    CancelToken? cancelToken,
   }) async {
     if (method != 'GET') {
       _references.clear();
@@ -101,6 +102,7 @@ class SessionController extends ChangeNotifier {
         data: data,
         query: query,
         responseType: responseType,
+        cancelToken: cancelToken,
       );
       _references[path] = (
         DateTime.now().add(const Duration(seconds: 30)),
@@ -119,6 +121,7 @@ class SessionController extends ChangeNotifier {
       data: data,
       query: query,
       responseType: responseType,
+      cancelToken: cancelToken,
     );
   }
 
@@ -128,12 +131,14 @@ class SessionController extends ChangeNotifier {
     dynamic data,
     Map<String, dynamic>? query,
     ResponseType? responseType,
+    CancelToken? cancelToken,
   }) async {
     try {
       return (await dio.request(
         path,
         data: data,
         queryParameters: query,
+        cancelToken: cancelToken,
         options: Options(method: method, responseType: responseType),
       )).data;
     } on DioException catch (error) {
@@ -149,6 +154,7 @@ class SessionController extends ChangeNotifier {
           path,
           data: data is FormData ? data.clone() : data,
           queryParameters: query,
+          cancelToken: cancelToken,
           options: Options(method: method, responseType: responseType),
         )).data;
       }

@@ -385,6 +385,9 @@ async def placement_history(session, actor, id):
     applications = (await session.scalars(select(Application).where(Application.student_id == id, Application.institution_id == actor.institution_id))).all()
     interviews = (await session.scalars(select(Interview).where(Interview.student_id == id, Interview.institution_id == actor.institution_id))).all()
     offers = (await session.scalars(select(Offer).where(Offer.student_id == id, Offer.institution_id == actor.institution_id))).all()
+    staff = 'companies.read' in await permissions(session, actor)
+    if not staff:
+        offers = [offer for offer in offers if offer.released_by and offer.status not in {'draft', 'approved', None}]
     decisions = (await session.scalars(select(OfferDecision).where(OfferDecision.student_id == id, OfferDecision.institution_id == actor.institution_id))).all()
     joins = (await session.scalars(select(JoiningStatus).where(JoiningStatus.student_id == id, JoiningStatus.institution_id == actor.institution_id))).all()
     company_ids, drive_ids, attended_companies = set(), set(), set()
@@ -397,7 +400,7 @@ async def placement_history(session, actor, id):
         company = await get(session, Company, drive.company_id, actor)
         application_context[application.id] = {'company_id': company.id, 'company_name': company.name, 'drive_id': drive.id, 'drive_title': drive.title, 'job_title': role.title}
         for interview in [i for i in interviews if i.application_id == application.id]:
-            attendance = await session.scalar(select(Attendance).where(Attendance.interview_id == interview.id, Attendance.status == 'attended'))
+            attendance = await session.scalar(select(Attendance).where(Attendance.interview_id == interview.id, Attendance.status.in_(['attended','present','late'])))
             if attendance:
                 attended_interviews += 1
                 attended_companies.add(drive.company_id)
@@ -422,4 +425,4 @@ async def placement_history(session, actor, id):
         'application_status_events': [{k: v for k, v in raw(event).items() if k != 'actor_id'} for event in events],
         'interviews': [{**{k: v for k, v in raw(i).items() if k != 'feedback'}, **application_context.get(i.application_id, {}), 'attendance': next((row.status for row in attendance_rows if row.interview_id == i.id), 'not_recorded')} for i in interviews],
         'assessments': [raw(row) for row in assessments],
-        'offers': [{**raw(o), **application_context.get(o.application_id, {}), 'decision': latest_decisions.get(o.id, 'pending'), 'joining_status': latest_joins[o.id].status if o.id in latest_joins else 'not_recorded'} for o in offers]}
+        'offers': [{**{key:value for key,value in raw(o).items() if staff or key not in {'authorized_notes','created_by','approved_by','released_by'}}, **application_context.get(o.application_id, {}), 'decision': latest_decisions.get(o.id, 'pending'), 'joining_status': latest_joins[o.id].status if o.id in latest_joins else 'not_recorded'} for o in offers]}

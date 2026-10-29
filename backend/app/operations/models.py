@@ -212,3 +212,20 @@ class CompanySavedFilter(Scoped, Base):
     user_id: Mapped[str]=mapped_column(ForeignKey('users.id'))
     name: Mapped[str]=mapped_column(String(160))
     filters: Mapped[dict]=mapped_column(JSON)
+
+# Phase 2.A additive selection governance.
+add_columns(RuleSet, {'archived_at': DateTime(timezone=True)})
+add_columns(Shortlist, {'record_version': __import__('sqlalchemy').Integer, 'approved_at': DateTime(timezone=True)})
+setattr(Shortlist, 'approved_by', fk('users.id'))
+add_columns(ShortlistMember, {'override_reason': String(1000)})
+setattr(ShortlistMember, 'override_by', fk('users.id'))
+class ShortlistEvent(Scoped, Base):
+    __tablename__='recruitment_shortlist_events'
+    shortlist_id: Mapped[str]=mapped_column(ForeignKey('recruitment_shortlists.id'),index=True)
+    actor_id: Mapped[str]=mapped_column(ForeignKey('users.id'))
+    action: Mapped[str]=mapped_column(String(40))
+    detail: Mapped[dict]=mapped_column(JSON)
+
+add_columns(Application, {'submission_key': String(128)})
+Index('uq_application_submission_key',Application.student_id,Application.submission_key,unique=True)
+add_columns(ExportJob, {'progress_count': __import__('sqlalchemy').Integer})

@@ -1,3 +1,4 @@
+import hashlib, json
 import csv
 import io
 import uuid
@@ -17,7 +18,7 @@ from .models import *
 from . import service as svc
 
 router=APIRouter(prefix='/api/v1/operations',tags=['Authorized placement exports'])
-COLUMNS={'name','roll_number','student_code','department','graduation_year','class10_percentage','class12_percentage','diploma_percentage','degree_cgpa','active_backlogs','historical_backlogs','skills','college_email','contact_number'}
+COLUMNS={'name','roll_number','student_code','department','graduation_year','class10_percentage','class12_percentage','diploma_percentage','degree_cgpa','active_backlogs','historical_backlogs','skills','eligibility_outcome','inclusion_status','override_reason','college_email','contact_number'}
 
 
 @router.get('/export-sources')
@@ -33,6 +34,9 @@ async def run_export(id,bind):
     async with factory()as session:
         job=await session.get(ExportJob,id)
         if not job or job.status!='queued':return
+        if job.request_data.get('grid_module'):
+            from ..grids.worker import run
+            return await run(id,bind)
         actor=await session.get(User,job.actor_id)
         if not actor or not actor.active or 'reports.read'not in await permissions(session,actor):
             job.status='failed';job.error='Export permission is no longer available';await session.commit();return
@@ -52,7 +56,10 @@ async def run_export(id,bind):
                 text=''if value is None else str(value)
                 return "'"+text if text.startswith(('=','+','-','@','\t','\r'))else text
             for row in evaluations:
-                facts={**row.facts,**contacts[row.student_id]};rows.append([safe(facts.get(field))for field in fields])
+                override=job.request_data.get('overrides',{}).get(row.student_id)
+                facts={**row.facts,**contacts[row.student_id],'eligibility_outcome':row.outcome,'inclusion_status':'officer_override'if override else'eligible','override_reason':override};rows.append([safe(facts.get(field))for field in fields])
+                if len(rows)%1000==0:
+                    job.progress_count=len(rows);await session.commit()
             folder=Path(settings().storage_path)/'exports';folder.mkdir(parents=True,exist_ok=True)
             key=str(uuid.uuid4())+'.'+job.request_data['format'];path=folder/key
             if job.request_data['format']=='csv':
@@ -64,7 +71,7 @@ async def run_export(id,bind):
                 meta=book.create_sheet('Export metadata')
                 for key_name,value in [('generated_at',now().isoformat()),('rule_version_id',job.request_data['rule_version_id']),('company_id',job.request_data['company_id']),('creator_id',actor.id),('student_count',len(rows))]:meta.append([key_name,str(value)])
                 book.save(path)
-            job.storage_key=key;job.row_count=len(rows);job.status='ready'
+            job.storage_key=key;job.row_count=len(rows);job.progress_count=len(rows);job.status='ready'
             session.add(ExportAudit(institution_id=job.institution_id,export_job_id=job.id,actor_id=actor.id,company_id=job.request_data['company_id'],rule_version_id=job.request_data['rule_version_id'],fields=fields,row_count=len(rows)))
             await session.commit()
         except Exception as error:
@@ -90,20 +97,26 @@ async def resume_exports():
 @router.post('/exports',status_code=202)
 async def create_export(data:dict,request:Request,tasks:BackgroundTasks,actor=Depends(require('reports.read')),session=Depends(db)):
     fields=data.get('fields',['name','roll_number','department','graduation_year','degree_cgpa','active_backlogs'])
-    if not isinstance(fields,list)or not fields or set(fields)-COLUMNS or len(set(fields))!=len(fields):raise HTTPException(422,'Invalid export columns')
+    if not isinstance(fields,list)or not fields or any(not isinstance(field,str)for field in fields) or set(fields)-COLUMNS or len(set(fields))!=len(fields):raise HTTPException(422,'Invalid export columns')
     if set(fields)&{'college_email','contact_number'}and not await students.is_officer(session,actor):raise HTTPException(403,'Contact exports require explicit officer authorization')
     if data.get('format','xlsx')not in {'csv','xlsx'}:raise HTTPException(422,'Export format must be CSV or XLSX')
+    overrides={}
     shortlist_id=data.get('shortlist_id');rule_id=data.get('rule_version_id')
     if shortlist_id:
         shortlist=await svc.get(session,Shortlist,shortlist_id,actor);rule_id=shortlist.rule_version_id
         members=(await session.scalars(select(ShortlistMember).where(ShortlistMember.shortlist_id==shortlist.id,ShortlistMember.removed==False))).all();evaluation_ids=[r.evaluation_id for r in members]
+        overrides={r.student_id:r.override_reason for r in members if r.override_by and r.override_reason}
+        if overrides:fields=list(dict.fromkeys(fields+['eligibility_outcome','inclusion_status','override_reason']))
     else:
         rule=await svc.get(session,EligibilityRule,rule_id,actor)
         ranked=select(Evaluation.id.label('id'),func.row_number().over(partition_by=Evaluation.student_id,order_by=Evaluation.evaluated_at.desc()).label('rank')).where(Evaluation.rule_id==rule.id,Evaluation.institution_id==actor.institution_id).subquery()
         evaluation_ids=(await session.scalars(select(Evaluation.id).join(ranked,Evaluation.id==ranked.c.id).where(ranked.c.rank==1,Evaluation.outcome=='eligible'))).all()
-    query=select(Evaluation).where(Evaluation.id.in_(evaluation_ids),Evaluation.institution_id==actor.institution_id,Evaluation.outcome=='eligible')
+    query=select(Evaluation).where(Evaluation.id.in_(evaluation_ids),Evaluation.institution_id==actor.institution_id,__import__('sqlalchemy').or_(Evaluation.outcome=='eligible',Evaluation.student_id.in_(list(overrides))))
     filters=data.get('filters',{})
-    if not isinstance(filters,dict)or set(filters)-{'q','department','batch'}or any(not isinstance(value,str)or len(value)>500 for value in filters.values()):raise HTTPException(422,'Invalid export filters')
+    if not isinstance(filters,dict)or set(filters)-{'q','department','batch','expression'}or any(not isinstance(value,str)or len(value)>500 for key,value in filters.items()if key!='expression'):raise HTTPException(422,'Invalid export filters')
+    if filters.get('expression'):
+        from ..lifecycle.filters import expression_filter
+        query=query.where(expression_filter(Evaluation.facts,filters['expression']))
     if filters.get('q'):
         from sqlalchemy import or_
         query=query.where(or_(Evaluation.facts['name'].as_string().ilike('%'+filters['q']+'%'),Evaluation.facts['roll_number'].as_string().ilike('%'+filters['q']+'%')))
@@ -114,8 +127,12 @@ async def create_export(data:dict,request:Request,tasks:BackgroundTasks,actor=De
     if not rows:raise HTTPException(422,'No eligible students match this export')
     rule=await svc.get(session,EligibilityRule,rule_id,actor);role=await svc.get(session,JobRole,rule.job_role_id,actor);drive=await svc.get(session,Drive,role.drive_id,actor)
     filename='eligible-students-'+now().strftime('%Y%m%d-%H%M%S')+'.'+data.get('format','xlsx')
+    fingerprint=hashlib.sha256(json.dumps({'evaluations':sorted(r.id for r in rows),'fields':fields,'format':data.get('format','xlsx'),'overrides':overrides},sort_keys=True).encode()).hexdigest()
+    if data.get('expected_fingerprint') and data['expected_fingerprint']!=fingerprint:raise HTTPException(409,'Export selection changed after preview; preview the current selection again')
+    if data.get('preview_only') is True:
+        return {'status':'preview','fingerprint':fingerprint,'row_count':len(rows),'filename':filename,'fields':fields,'preview':[{field:({**r.facts,'eligibility_outcome':r.outcome,'inclusion_status':'officer_override'if r.student_id in overrides else'eligible','override_reason':overrides.get(r.student_id)}).get(field)for field in fields}for r in rows[:5]]}
     row=ExportJob(institution_id=actor.institution_id,actor_id=actor.id,shortlist_id=shortlist_id,filename=filename,expires_at=now()+timedelta(hours=24),
-        request_data={'fields':fields,'format':data.get('format','xlsx'),'evaluation_ids':[r.id for r in rows],'rule_version_id':rule.id,'company_id':drive.company_id})
+        request_data={'fields':fields,'format':data.get('format','xlsx'),'evaluation_ids':[r.id for r in rows],'rule_version_id':rule.id,'company_id':drive.company_id,'overrides':overrides})
     session.add(row);await session.flush();svc.audit(session,request,actor,'export.queue',row,{'row_count':len(rows),'fields':fields});await session.commit()
     tasks.add_task(run_export,row.id,session.bind)
     return {'id':row.id,'status':'queued','row_count':len(rows),'filename':filename,'generated_at':row.created_at,'fields':fields,'preview':[{field:r.facts.get(field)for field in fields}for r in rows[:5]]}

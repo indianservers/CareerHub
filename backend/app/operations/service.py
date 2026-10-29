@@ -1,7 +1,7 @@
 import uuid
 from datetime import timezone
 from fastapi import HTTPException
-from sqlalchemy import select, func, update
+from sqlalchemy import select, func, update, insert
 from ..models import Audit, Student, Institution, User, Department, now
 from ..student360 import service as student_svc
 from ..student360.placement_models import *
@@ -23,12 +23,17 @@ def audit(session,request,actor,action,row,detail=None):
 
 
 async def links(session,actor,data,company_id=None):
-    for field,model in {'company_id':Company,'relationship_owner_id':User,'coordinator_id':User,'campus_id':__import__('backend.app.student360.models',fromlist=['Campus']).Campus,'hr_contact_id':HR}.items():
+    for field,model in {'company_id':Company,'relationship_owner_id':User,'coordinator_id':User,'assistant_id':User,'campus_id':__import__('backend.app.student360.models',fromlist=['Campus']).Campus,'hr_contact_id':HR}.items():
         if data.get(field):
             row=await get(session,model,data[field],actor)
             if model==User and not row.active:raise HTTPException(422,'An assigned staff account is disabled')
+            if model==User:
+                roles=await student_svc.role_names(session,row)
+                if not roles&{'officer','assistant'}:raise HTTPException(422,'Assign an authorized placement staff member')
+                if field=='assistant_id'and 'assistant'not in roles:raise HTTPException(422,'Assistant responsibility requires the assistant role')
             if field=='hr_contact_id' and company_id and row.company_id!=company_id:
                 raise HTTPException(422,'HR contact belongs to a different company')
+    for batch in data.get('eligible_batch_ids',[]):await get(session,__import__('backend.app.models',fromlist=['Batch']).Batch,batch,actor)
 
 
 async def version(session,row,expected):
@@ -54,6 +59,7 @@ def opening_rule(opening):
 
 
 async def save_rule(session,actor,rule_set,expression,draft=False,restored_from=None):
+    if rule_set.archived_at: raise HTTPException(409,'Restore the archived template before editing')
     institution=await session.get(Institution,actor.institution_id)
     expression=validate_rule(expression,institution.config.get('allow_previous_rejection_filter',False))
     await session.scalar(select(RuleSet).where(RuleSet.id==rule_set.id).with_for_update())
@@ -71,27 +77,43 @@ async def save_rule(session,actor,rule_set,expression,draft=False,restored_from=
     return rule
 
 
-async def run_evaluation(session,actor,rule,student_ids=None,persist=True):
+async def run_evaluation(session,actor,rule,student_ids=None,persist=True,facts_override=None,context=None):
     if rule.draft: raise HTTPException(409,'Finalize draft criteria before evaluating')
-    role=await get(session,JobRole,rule.job_role_id,actor) if rule.job_role_id else None
-    drive=await get(session,Drive,role.drive_id,actor) if role else None
-    facts=await bulk_facts(session,actor.institution_id,student_ids,drive.company_id if drive else None)
+    role=context[0]if context else await get(session,JobRole,rule.job_role_id,actor) if rule.job_role_id else None
+    drive=context[1]if context else await get(session,Drive,role.drive_id,actor) if role else None
+    facts=facts_override if facts_override is not None else await bulk_facts(session,actor.institution_id,student_ids,drive.company_id if drive else None)
+    from ..lifecycle.models import PlacementPolicy,PolicyException
+    from ..lifecycle.service import snapshot_policy_reasons
+    policy=context[2]if context else await session.scalar(select(PlacementPolicy).where(PlacementPolicy.institution_id==actor.institution_id).order_by(PlacementPolicy.version.desc()).limit(1))if role else None
+    exceptions=context[3]if context else (await session.scalars(select(PolicyException).where(PolicyException.policy_id==policy.id,PolicyException.student_id.in_(facts),PolicyException.institution_id==actor.institution_id,PolicyException.expires_at>now()))).all()if policy else []
     items=[]
     detail_rows=[]
+    evaluation_rows=[]
     for student_id,record in facts.items():
+        record['placement_policy_version']=policy.version if policy else None
         result,details=evaluate(rule.expression,record)
+        if drive and drive.eligible_batch_ids and record.get('academic_batch_id')not in drive.eligible_batch_ids:
+            missing=record.get('academic_batch_id')is None
+            result=(None if result is not False else False)if missing else False
+            details.append({'path':'drive.batches','outcome':'pending'if missing else'ineligible','explanation':'Academic batch is missing'if missing else'Student is outside the drive’s configured academic batches'})
+        if policy:
+            policy_failures=snapshot_policy_reasons(policy,role,drive,record,exceptions)
+            if policy_failures:
+                result=False
+                details.extend({'path':f'policy.{policy.version}.{failure["rule"]}','outcome':'ineligible','explanation':failure['message'],'policy_version':policy.version}for failure in policy_failures)
         outcome='eligible' if result is True else 'ineligible' if result is False else 'pending'
         if persist:
-            row=Evaluation(id=str(uuid.uuid4()),institution_id=actor.institution_id,student_id=student_id,rule_id=rule.id,outcome=outcome,reasons=details,
-                facts=jsonable(record),student_record_version=record['student_record_version'],evaluated_at=now())
-            session.add(row)
-            detail_rows.extend(EvaluationDetail(institution_id=actor.institution_id,evaluation_id=row.id,condition_path=detail['path'],outcome=detail['outcome'],explanation=detail['explanation']) for detail in details)
-            items.append({**jsonable(raw(row)),'name':record['name'],'roll_number':record['roll_number']})
+            stamp=now()
+            row={'id':str(uuid.uuid4()),'institution_id':actor.institution_id,'student_id':student_id,'rule_id':rule.id,'outcome':outcome,'reasons':details,'facts':jsonable(record),'student_record_version':record['student_record_version'],'evaluated_at':stamp,'created_at':stamp,'updated_at':stamp,'record_version':1}
+            evaluation_rows.append(row)
+            detail_rows.extend({'institution_id':actor.institution_id,'evaluation_id':row['id'],'condition_path':detail['path'],'outcome':detail['outcome'],'explanation':detail['explanation']}for detail in details)
+            items.append({**jsonable(row),'name':record['name'],'roll_number':record['roll_number']})
         else:
             items.append({'student_id':student_id,'outcome':outcome,'reasons':details,'facts':jsonable(record)})
-    await session.flush()
-    session.add_all(detail_rows)
-    await session.flush()
+    # Insert snapshots first, then their explanations in bounded batches. The caller
+    # owns the transaction, so failures still roll back the entire evaluation.
+    for offset in range(0,len(evaluation_rows),500):await session.execute(insert(Evaluation),evaluation_rows[offset:offset+500])
+    for offset in range(0,len(detail_rows),1000):await session.execute(insert(EvaluationDetail),detail_rows[offset:offset+1000])
     return items
 
 

@@ -41,6 +41,8 @@ class Dashboard extends StatelessWidget {
       ];
       return PageContent(
         children: [
+          const RecruitmentMetrics(),
+          const SizedBox(height: 24),
           Heading(
             'Placement office overview',
             'Your campus. Your students. Their next chapter.',
@@ -466,6 +468,21 @@ class StudentHome extends StatelessWidget {
                 onPressed: () => context.go('/applications'),
                 icon: const Icon(Icons.assignment_outlined),
                 label: const Text('My applications'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.go('/interviews'),
+                icon: const Icon(Icons.event_available_outlined),
+                label: const Text('Interview schedule'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.go('/offers'),
+                icon: const Icon(Icons.verified_outlined),
+                label: const Text('My offers'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.go('/timeline'),
+                icon: const Icon(Icons.timeline),
+                label: const Text('Placement timeline'),
               ),
             ],
           ),

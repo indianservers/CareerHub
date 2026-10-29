@@ -35,7 +35,8 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       department = '',
       status = '',
       eventType = '',
-      hr = '';
+      hr = '',
+      studentFilter = '';
   int revision = 0;
   @override
   Widget build(BuildContext context) => Remote(
@@ -44,7 +45,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
     builder: (catalog, _) => Remote(
       key: ValueKey(revision),
       path:
-          '$operationsRoot/calendar?${Uri(queryParameters: {'date_from': DateTime(anchor.year, anchor.month - 1, 1).toUtc().toIso8601String(), 'date_to': DateTime(anchor.year, anchor.month + 2, 1).toUtc().toIso8601String(), if (company.isNotEmpty) 'company_id': company, if (department.isNotEmpty) 'department_id': department, if (status.isNotEmpty) 'status': status, if (eventType.isNotEmpty) 'event_type': eventType, if (hr.isNotEmpty) 'hr_contact_id': hr}).query}',
+          '$operationsRoot/calendar?${Uri(queryParameters: {'date_from': DateTime(anchor.year, anchor.month - 1, 1).toUtc().toIso8601String(), 'date_to': DateTime(anchor.year, anchor.month + 2, 1).toUtc().toIso8601String(), if (company.isNotEmpty) 'company_id': company, if (department.isNotEmpty) 'department_id': department, if (status.isNotEmpty) 'status': status, if (eventType.isNotEmpty) 'event_type': eventType, if (hr.isNotEmpty) 'hr_contact_id': hr, if (studentFilter.isNotEmpty) 'student_id': studentFilter}).query}',
       builder: (data, reload) {
         final events = data['items'] as List;
         return PageContent(
@@ -186,6 +187,23 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                     icon: const Icon(Icons.tune),
                     label: const Text('More filters'),
                   ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final id = await selectCalendarStudent(context);
+                      if (id != null) setState(() => studentFilter = id);
+                    },
+                    icon: const Icon(Icons.person_search_outlined),
+                    label: Text(
+                      studentFilter.isEmpty
+                          ? 'Student-wise view'
+                          : 'Change student',
+                    ),
+                  ),
+                  if (studentFilter.isNotEmpty)
+                    TextButton(
+                      onPressed: () => setState(() => studentFilter = ''),
+                      child: const Text('All students'),
+                    ),
                 ],
               ),
             ),
@@ -638,13 +656,28 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
   }
 
   Future<void> filterEditor() async {
+    final reference = await api.request('/catalog');
+    final contacts = await api.request('$operationsRoot/contacts?size=100');
+    if (!mounted) return;
     await showEditor(
       context,
       'Calendar filters',
-      const [
-        FieldSpec('department', 'Department UUID'),
-        FieldSpec('hr', 'HR contact UUID'),
+      [
         FieldSpec(
+          'department',
+          'Department',
+          options: {
+            for (final row in reference['departments']) row['id']: row['name'],
+          },
+        ),
+        FieldSpec(
+          'hr',
+          'HR contact',
+          options: {
+            for (final row in contacts['items']) row['id']: row['full_name'],
+          },
+        ),
+        const FieldSpec(
           'status',
           'Drive status',
           options: {

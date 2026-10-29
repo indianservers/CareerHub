@@ -27,7 +27,7 @@ async def recruiting_setup(client):
     company=await post(client,ROOT+'/companies',{'name':'SYNTHETIC Acme Labs','website':'https://acme.example','industry':'Software','status':'active'})
     h1=await post(client,ROOT+'/companies/'+company['id']+'/contacts',{'full_name':'Synthetic Recruiter One','official_email':'hr1@acme.example','is_primary':True})
     h2=await post(client,ROOT+'/companies/'+company['id']+'/contacts',{'full_name':'Synthetic Recruiter Two','official_email':'hr2@acme.example'})
-    job=await post(client,ROOT+'/jobs',{'company_id':company['id'],'job_title':'Software Engineer','job_code':'SE-2026','description':'Build tested business software systems.',
+    job=await post(client,ROOT+'/jobs',{'company_id':company['id'],'job_title':'Software Engineer','job_code':'SE-2026','description':'Build tested business software systems.','recruitment_process':'Aptitude, technical and HR interviews',
         'fixed_compensation':'700000.00','variable_compensation':'50000.00','vacancies':10,'application_deadline':(now()+timedelta(days=10)).isoformat(),
         'minimum_class10_percentage':'70','minimum_class12_percentage':'70','minimum_degree_cgpa':'7','maximum_active_backlogs':0})
     drive=await post(client,ROOT+'/drives/wizard',{'drive':{'company_id':company['id'],'hr_contact_id':h1['id'],'title':'SYNTHETIC Recruitment Drive',

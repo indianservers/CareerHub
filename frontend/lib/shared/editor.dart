@@ -87,13 +87,18 @@ class _EditorState extends State<Editor> {
   final form = GlobalKey<FormState>();
   final Map<String, TextEditingController> controllers = {};
   final Map<String, String?> choices = {};
+  final Map<String, Set<String>> multiple = {};
   bool busy = false;
   String? error;
   @override
   void initState() {
     super.initState();
     for (final f in widget.fields) {
-      if (f.options != null) {
+      if (f.type == 'multiselect') {
+        multiple[f.key] = Set<String>.from(
+          widget.initial[f.key] as List? ?? [],
+        );
+      } else if (f.options != null) {
         choices[f.key] =
             widget.initial[f.key]?.toString() ??
             (f.key == 'status' ? 'prospect' : null);
@@ -127,7 +132,55 @@ class _EditorState extends State<Editor> {
               for (final field in widget.fields)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
-                  child: field.options != null
+                  child: field.type == 'multiselect'
+                      ? FormField<List<String>>(
+                          initialValue: multiple[field.key]!.toList(),
+                          validator: (value) =>
+                              field.required && (value == null || value.isEmpty)
+                              ? 'Select at least one'
+                              : null,
+                          builder: (state) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                field.label,
+                                style: const TextStyle(color: muted),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final entry in field.options!.entries)
+                                    FilterChip(
+                                      label: Text(entry.value),
+                                      selected: multiple[field.key]!.contains(
+                                        entry.key,
+                                      ),
+                                      onSelected: (value) => setState(() {
+                                        value
+                                            ? multiple[field.key]!.add(
+                                                entry.key,
+                                              )
+                                            : multiple[field.key]!.remove(
+                                                entry.key,
+                                              );
+                                        state.didChange(
+                                          multiple[field.key]!.toList(),
+                                        );
+                                      }),
+                                    ),
+                                ],
+                              ),
+                              if (state.errorText != null)
+                                Text(
+                                  state.errorText!,
+                                  style: const TextStyle(color: Colors.red),
+                                ),
+                            ],
+                          ),
+                        )
+                      : field.options != null
                       ? DropdownButtonFormField<String>(
                           initialValue: choices[field.key],
                           isExpanded: true,
@@ -198,7 +251,9 @@ class _EditorState extends State<Editor> {
                 final values = <String, dynamic>{};
                 for (final field in widget.fields) {
                   final value = controllers[field.key]?.text.trim();
-                  values[field.key] = field.options != null
+                  values[field.key] = field.type == 'multiselect'
+                      ? multiple[field.key]!.toList()
+                      : field.options != null
                       ? choices[field.key]
                       : field.type == 'number'
                       ? (value!.isEmpty ? null : num.parse(value))

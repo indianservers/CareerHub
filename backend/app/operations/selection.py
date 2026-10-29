@@ -1,0 +1,138 @@
+"""Version-bound live matching and auditable shortlist governance."""
+import hashlib, json
+from collections import Counter
+from types import SimpleNamespace
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from ..core import db
+from ..models import now, Institution, User
+from ..security import require
+from ..student360 import service as students
+from .models import RuleSet, EligibilityRule, Shortlist, ShortlistMember, ShortlistEvent, Evaluation
+from . import service as svc
+from .eligibility import validate_rule, evaluate
+
+router=APIRouter(prefix='/api/v1/operations',tags=['Advanced selection'])
+class Preview(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    expression:dict
+    baseline_version_id:UUID
+class SelectionAction(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    action:str
+    expected_version:int=Field(ge=1)
+    reason:str=Field(default='',max_length=1000)
+class Members(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    expected_version:int=Field(ge=1)
+    student_ids:list[UUID]=Field(min_length=1,max_length=20000)
+    override_reason:str=Field(default='',max_length=1000)
+
+def event(session,actor,row,action,detail):
+    session.add(ShortlistEvent(institution_id=actor.institution_id,shortlist_id=row.id,actor_id=actor.id,action=action,detail=detail))
+
+@router.post('/rule-sets/{id}/preview')
+async def preview(id:UUID,data:Preview,actor=Depends(require('companies.write')),session=Depends(db)):
+    rules=await svc.get(session,RuleSet,str(id),actor)
+    base=await svc.get(session,EligibilityRule,str(data.baseline_version_id),actor)
+    if base.rule_set_id!=rules.id:raise HTTPException(422,'Baseline must belong to this ruleset')
+    institution=await session.get(Institution,actor.institution_id)
+    expression=validate_rule(data.expression,institution.config.get('allow_previous_rejection_filter',False))
+    rule=SimpleNamespace(id=base.id,version=base.version,job_role_id=rules.job_role_id,draft=False,expression=expression)
+    rows=await svc.run_evaluation(session,actor,rule,persist=False)
+    counts=Counter(row['outcome']for row in rows);branches=Counter();changes=Counter()
+    for row in rows:
+        if row['outcome']=='eligible':branches[row['facts'].get('department')or 'Unassigned']+=1
+        old,_=evaluate(base.expression,row['facts'])
+        previous='eligible'if old is True else'ineligible'if old is False else'pending'
+        # Institutional/batch failures apply equally to both expressions.
+        enforced=[reason['outcome'] for reason in row['reasons'] if reason['path'].startswith(('policy.','drive.'))]
+        if 'ineligible'in enforced:previous='ineligible'
+        elif 'pending'in enforced and previous=='eligible':previous='pending'
+        if previous!=row['outcome']:changes[previous+' → '+row['outcome']]+=1
+    digest=hashlib.sha256(json.dumps([r['facts']for r in rows],sort_keys=True,default=str).encode()).hexdigest()
+    return {'counts':{key:counts[key]for key in ['eligible','ineligible','pending']},'total':len(rows),'eligible_percentage':round(100*counts['eligible']/len(rows),2)if rows else 0,'branches':dict(branches),'changes':dict(changes),'baseline_version_id':base.id,'baseline_version':base.version,'expression_hash':hashlib.sha256(json.dumps(expression,sort_keys=True).encode()).hexdigest(),'academic_snapshot_hash':digest,'evaluated_at':now(),'preview_only':True}
+
+@router.post('/rule-sets/{id}/archive')
+async def archive(id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    if not await students.is_officer(session,actor):raise HTTPException(403,'Only officers archive or restore templates')
+    row=await svc.get(session,RuleSet,str(id),actor,True)
+    if not row.is_template:raise HTTPException(409,'Only reusable templates may be archived')
+    if not isinstance(data.get('archived'),bool):raise HTTPException(422,'Supply archived true or false')
+    row.archived_at=now()if data['archived']else None
+    svc.audit(session,request,actor,'rules.archive'if row.archived_at else'rules.restore',row);await session.commit();return svc.raw(row)
+
+@router.post('/shortlists/{id}/action')
+async def shortlist_action(id:UUID,data:SelectionAction,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await svc.get(session,Shortlist,str(id),actor,True)
+    if data.action not in {'finalize','approve','reopen'}:raise HTTPException(422,'Choose finalize, approve or reopen')
+    officer=await students.is_officer(session,actor)
+    if data.action in {'approve','reopen'}and not officer:raise HTTPException(403,'Only officers approve or reopen shortlists')
+    if data.action=='reopen'and not data.reason.strip():raise HTTPException(422,'Reopening requires a reason')
+    if data.action in {'finalize','approve'}and row.finalized:raise HTTPException(409,'Shortlist is already finalized')
+    if data.action=='reopen'and not row.finalized:raise HTTPException(409,'Shortlist is already a draft')
+    await svc.version(session,row,data.expected_version)
+    row.finalized=data.action!='reopen'
+    row.approved_by=actor.id if data.action=='approve'else None;row.approved_at=now()if data.action=='approve'else None
+    event(session,actor,row,data.action,{'reason':data.reason,'record_version':row.record_version})
+    svc.audit(session,request,actor,'shortlist.'+data.action,row,{'reason':data.reason});await session.commit();return svc.raw(row)
+
+@router.post('/shortlists/{id}/add')
+async def add_members(id:UUID,data:Members,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await svc.get(session,Shortlist,str(id),actor,True)
+    if row.finalized:raise HTTPException(409,'Reopen a finalized shortlist before changing membership')
+    ids=list(dict.fromkeys(map(str,data.student_ids)))
+    rule=await svc.get(session,EligibilityRule,row.rule_version_id,actor)
+    results=await svc.run_evaluation(session,actor,rule,ids)
+    if len(results)!=len(ids):raise HTTPException(422,'Some students are unavailable or outside this institution')
+    exceptional=[r for r in results if r['outcome']!='eligible']
+    if exceptional and (not data.override_reason.strip()or not await students.is_officer(session,actor)):
+        raise HTTPException(403,'Ineligible/incomplete inclusion requires an officer and an explicit override reason')
+    await svc.version(session,row,data.expected_version)
+    existing={m.student_id:m for m in(await session.scalars(select(ShortlistMember).where(ShortlistMember.shortlist_id==row.id))).all()}
+    added=0
+    for result in results:
+        member=existing.get(result['student_id'])
+        if member and not member.removed:continue
+        if not member:
+            member=ShortlistMember(institution_id=actor.institution_id,shortlist_id=row.id,student_id=result['student_id'],evaluation_id=result['id']);session.add(member)
+        member.evaluation_id=result['id'];member.removed=False;member.removal_reason=None
+        member.override_reason=data.override_reason if result['outcome']!='eligible'else None
+        member.override_by=actor.id if member.override_reason else None
+        added+=1
+    event(session,actor,row,'add',{'added':added,'override_count':len(exceptional),'reason':data.override_reason})
+    svc.audit(session,request,actor,'shortlist.add',row,{'added':added,'overrides':len(exceptional)})
+    await session.commit();return {'added':added,'record_version':row.record_version}
+
+@router.get('/shortlists/{id}/history')
+async def shortlist_history(id:UUID,page:int=Query(1,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
+    await svc.get(session,Shortlist,str(id),actor)
+    events=(await session.scalars(select(ShortlistEvent).where(ShortlistEvent.shortlist_id==str(id),ShortlistEvent.institution_id==actor.institution_id).order_by(ShortlistEvent.created_at.desc()).offset((page-1)*20).limit(21))).all()
+    authors=dict((await session.execute(select(User.id,User.name).where(User.id.in_([e.actor_id for e in events]),User.institution_id==actor.institution_id))).all())
+    return {'items':[{**svc.raw(e),'actor_name':authors.get(e.actor_id,'Legacy record')}for e in events[:20]],'has_more':len(events)>20}
+
+@router.get('/shortlists/{id}/compare/{other}')
+async def compare(id:UUID,other:UUID,page:int=Query(1,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
+    left=await svc.get(session,Shortlist,str(id),actor);right=await svc.get(session,Shortlist,str(other),actor)
+    rows=(await session.execute(select(ShortlistMember.shortlist_id,ShortlistMember.student_id).where(ShortlistMember.shortlist_id.in_([left.id,right.id]),ShortlistMember.institution_id==actor.institution_id,ShortlistMember.removed==False))).all()
+    a={student for shortlist,student in rows if shortlist==left.id};b={student for shortlist,student in rows if shortlist==right.id}
+    differences=sorted([{'student_id':value,'membership':'left_only'}for value in a-b]+[{'student_id':value,'membership':'right_only'}for value in b-a],key=lambda r:r['student_id'])
+    return {'left':left.name,'right':right.name,'shared':len(a&b),'left_only':len(a-b),'right_only':len(b-a),'total':len(differences),'items':differences[(page-1)*20:page*20]}
+
+
+@router.post('/rule-sets/{id}/clone',status_code=201)
+async def clone(id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    source=await svc.get(session,RuleSet,str(id),actor)
+    if source.archived_at:raise HTTPException(409,'Restore the template before cloning')
+    version=await svc.get(session,EligibilityRule,data.get('version_id'),actor)
+    if version.rule_set_id!=source.id:raise HTTPException(422,'Version belongs to another template')
+    name=data.get('name','')
+    if not isinstance(name,str)or not name.strip()or len(name)>160:raise HTTPException(422,'Template name required')
+    row=RuleSet(institution_id=actor.institution_id,name=name,company_id=source.company_id,is_template=True,created_by=actor.id)
+    session.add(row);await session.flush()
+    expression=data.get('expression',version.expression)
+    new=await svc.save_rule(session,actor,row,expression)
+    svc.audit(session,request,actor,'rules.clone',row,{'source':source.id,'version_id':version.id});await session.commit()
+    return {'rule_set':svc.raw(row),'version':svc.raw(new)}
