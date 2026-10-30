@@ -143,88 +143,100 @@ class _PoolFormRendererState extends State<PoolFormRenderer> {
           ..sort();
     if (pages.isEmpty) pages.add(0);
     final current = pages[math.min(page, pages.length - 1)];
-    return ListView(
-      padding: const EdgeInsets.all(24),
+    return Column(
       children: [
-        LinearProgressIndicator(
-          value: (page + 1) / pages.length,
-          color: switch (widget.settings['theme']) {
-            'teal' => Colors.teal,
-            'violet' => Colors.deepPurple,
-            _ => blue,
-          },
-        ),
-        const SizedBox(height: 16),
-        Text('Page ${page + 1} of ${pages.length}'),
-        Form(
-          key: form,
-          child: Column(
+        Expanded(
+          child: ListView(
+            padding: UiLayout.pagePadding(context),
             children: [
-              for (final f in widget.fields)
-                if ((f['page'] ?? 0) == current && visible(f))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: question(f),
+              LinearProgressIndicator(
+                value: (page + 1) / pages.length,
+                color: switch (widget.settings['theme']) {
+                  'teal' => Colors.teal,
+                  'violet' => Colors.deepPurple,
+                  _ => blue,
+                },
+              ),
+              const SizedBox(height: 16),
+              Text('Page ${page + 1} of ${pages.length}'),
+              Form(
+                key: form,
+                child: Column(
+                  children: [
+                    for (final f in widget.fields)
+                      if ((f['page'] ?? 0) == current && visible(f))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: question(f),
+                        ),
+                  ],
+                ),
+              ),
+              if (page == pages.length - 1)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '${widget.settings['consent'] ?? 'I consent to processing this response.'}',
                   ),
+                  value: consent,
+                  onChanged: (v) => setState(() => consent = v == true),
+                ),
+              const SizedBox(height: 20),
             ],
           ),
         ),
-        if (page == pages.length - 1)
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              '${widget.settings['consent'] ?? 'I consent to processing this response.'}',
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (page > 0)
+                  TextButton(
+                    onPressed: busy ? null : () => setState(() => page--),
+                    child: const Text('Back'),
+                  ),
+                FilledButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          if (form.currentState?.validate() != true) return;
+                          if (page < pages.length - 1) {
+                            setState(() => page++);
+                            return;
+                          }
+                          if (widget.onSubmit == null) {
+                            toast(
+                              context,
+                              'Preview only. Save and publish to collect responses.',
+                            );
+                            return;
+                          }
+                          if (!consent) {
+                            toast(context, 'Consent is required');
+                            return;
+                          }
+                          setState(() => busy = true);
+                          try {
+                            await widget.onSubmit!(values);
+                          } catch (e) {
+                            if (context.mounted) toast(context, '$e');
+                          } finally {
+                            if (mounted) setState(() => busy = false);
+                          }
+                        },
+                  child: Text(
+                    page < pages.length - 1
+                        ? 'Continue'
+                        : widget.onSubmit == null
+                        ? 'Preview complete'
+                        : 'Submit',
+                  ),
+                ),
+              ],
             ),
-            value: consent,
-            onChanged: (v) => setState(() => consent = v == true),
           ),
-        const SizedBox(height: 20),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            if (page > 0)
-              TextButton(
-                onPressed: busy ? null : () => setState(() => page--),
-                child: const Text('Back'),
-              ),
-            FilledButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      if (form.currentState?.validate() != true) return;
-                      if (page < pages.length - 1) {
-                        setState(() => page++);
-                        return;
-                      }
-                      if (widget.onSubmit == null) {
-                        toast(
-                          context,
-                          'Preview only. Save and publish to collect responses.',
-                        );
-                        return;
-                      }
-                      if (!consent) {
-                        toast(context, 'Consent is required');
-                        return;
-                      }
-                      setState(() => busy = true);
-                      try {
-                        await widget.onSubmit!(values);
-                      } catch (e) {
-                        if (context.mounted) toast(context, '$e');
-                      } finally {
-                        if (mounted) setState(() => busy = false);
-                      }
-                    },
-              child: Text(
-                page < pages.length - 1
-                    ? 'Continue'
-                    : widget.onSubmit == null
-                    ? 'Preview complete'
-                    : 'Submit',
-              ),
-            ),
-          ],
         ),
       ],
     );
@@ -379,8 +391,9 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
                           ? null
                           : () {
                               if (registrationStep < 3) {
-                                if (form.currentState?.validate() == true)
+                                if (form.currentState?.validate() == true) {
                                   setState(() => registrationStep++);
+                                }
                               } else {
                                 requestVerification();
                               }

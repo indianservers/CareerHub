@@ -213,10 +213,9 @@ void main() {
       expect(adapter.requests.last['page'], 1);
       expect(tester.takeException(), isNull);
       {
-        final filterButton = find.widgetWithText(
-          OutlinedButton,
-          'Advanced filters (0)',
-        );
+        final filterButton = width < 700
+            ? find.byTooltip('Filters (0)')
+            : find.widgetWithText(OutlinedButton, 'Advanced filters (0)');
         await tester.ensureVisible(filterButton);
         await tester.tap(filterButton);
         await tester.pumpAndSettle();
@@ -339,9 +338,11 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      final details = find.text('2 projects · View details');
-      await t.ensureVisible(details);
-      await t.tap(details);
+      final more = find.byTooltip('More student actions').first;
+      await t.ensureVisible(more);
+      await t.tap(more);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Project details'));
       await t.pumpAndSettle();
       expect(find.text('Project Details'), findsOneWidget);
       expect(

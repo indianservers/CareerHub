@@ -109,6 +109,114 @@ class StudentProfileHeader extends StatelessWidget {
     final labels = overview['reference_labels'] ?? {};
     final completeness = (overview['profile_completeness'] as num? ?? 0)
         .toDouble();
+    if (UiLayout.mobile(context)) {
+      final primary = actions.whereType<OutlinedButton>().firstOrNull;
+      final secondary = actions
+          .where((w) => w != primary)
+          .whereType<ButtonStyleButton>()
+          .toList();
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StudentPhoto(
+                    name: student['full_name'] ?? '',
+                    studentId: studentId,
+                    version: student['record_version'] ?? 1,
+                    hasPhoto: student['profile_photo_reference'] != null,
+                    size: 44,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${student['full_name'] ?? 'Student'}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          [student['roll_number'], student['student_code']]
+                              .where((v) => v != null && '$v'.isNotEmpty)
+                              .toSet()
+                              .join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                [
+                  labels['course_id'],
+                  student['branch'] ?? labels['department_id'],
+                  student['expected_graduation_year'],
+                ].where((v) => v != null && '$v'.isNotEmpty).join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: muted),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  Status(student['student_status'] ?? 'Not recorded'),
+                  Status(student['profile_verification_status'] ?? 'pending'),
+                  Status(
+                    overview['placement_summary']?['status'] ??
+                        'Placement not recorded',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Semantics(
+                label: 'Profile completeness ${completeness.round()} percent',
+                child: LinearProgressIndicator(
+                  value: (completeness / 100).clamp(0, 1),
+                  minHeight: 3,
+                ),
+              ),
+              if (primary != null || secondary.isNotEmpty)
+                Row(
+                  children: [
+                    if (primary != null) Expanded(child: primary),
+                    if (secondary.isNotEmpty)
+                      PopupMenuButton<int>(
+                        tooltip: 'Profile actions',
+                        onSelected: (i) => secondary[i].onPressed?.call(),
+                        itemBuilder: (_) => [
+                          for (var i = 0; i < secondary.length; i++)
+                            PopupMenuItem(
+                              value: i,
+                              enabled: secondary[i].onPressed != null,
+                              child:
+                                  secondary[i].child ??
+                                  const Text('Profile action'),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),

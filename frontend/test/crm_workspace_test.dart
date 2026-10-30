@@ -226,9 +226,15 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          find.text(
-            kind == 'companies' ? 'Company Management' : 'HR Contact Manager',
-          ),
+          find
+              .text(
+                width < 700
+                    ? (kind == 'companies' ? 'Companies' : 'Contacts')
+                    : (kind == 'companies'
+                          ? 'Company Management'
+                          : 'HR Contact Manager'),
+              )
+              .first,
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

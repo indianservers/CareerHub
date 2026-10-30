@@ -625,7 +625,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
     ];
   }
 
-  Widget table(bool mobile) {
+  Widget table(bool mobile, {double? mobileHeight}) {
     final page = data!;
     final tokens =
         Theme.of(context).extension<PlacementDesignTokens>() ??
@@ -636,7 +636,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
     final ids = page.rows.map(widget.adapter.rowId).toList();
     if (mobile) {
       return SizedBox(
-        height: widget.embedded ? 440 : 520,
+        height: mobileHeight ?? (widget.embedded ? 440 : 520),
         child: ListView.separated(
           itemCount: page.rows.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
@@ -654,7 +654,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                       children: [
                         Checkbox(
                           semanticLabel:
-                              'Select ${values['name'] ?? values['title'] ?? ids[index]}',
+                              'Select ${values['name'] ?? values['full_name'] ?? values['title'] ?? ids[index]}',
                           value:
                               (selection.allMatching &&
                                   !selection.excluded.contains(ids[index])) ||
@@ -670,19 +670,48 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                           child: TextButton(
                             onPressed: () => previewRow(row),
                             child: Text(
-                              '${values['name'] ?? values['title'] ?? values['skill'] ?? page.title}',
+                              '${values['name'] ?? values['full_name'] ?? values['title'] ?? values['skill'] ?? page.title}',
                               maxLines: 2,
                             ),
                           ),
                         ),
-                        if (values['status'] != null)
-                          Status('${values['status']}'),
+                        PopupMenuButton<String>(
+                          tooltip: 'Record actions',
+                          onSelected: (value) {
+                            if (value == 'view') {
+                              previewRow(row);
+                            } else if (value == 'edit') {
+                              editMobile(row);
+                            } else {
+                              widget.actions[int.parse(value)].execute(row);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'view',
+                              child: Text('View details'),
+                            ),
+                            if (visible.any((c) => c.editable))
+                              const PopupMenuItem(
+                                value: 'edit',
+                                child: Text('Edit authorized fields'),
+                              ),
+                            for (var i = 0; i < widget.actions.length; i++)
+                              if (widget.actions[i].allowed?.call(row) ?? true)
+                                PopupMenuItem(
+                                  value: '$i',
+                                  child: Text(widget.actions[i].label),
+                                ),
+                          ],
+                        ),
                       ],
                     ),
                     Wrap(
                       spacing: 20,
                       runSpacing: 8,
                       children: [
+                        if (values['status'] != null)
+                          Status('${values['status']}'),
                         for (final col
                             in visible
                                 .where(
@@ -692,16 +721,16 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                                     'title',
                                   ].contains(c.field),
                                 )
-                                .take(4))
-                          Info(col.title, '${col.value(row) ?? '—'}'),
+                                .where((c) => c.field != 'full_name')
+                                .take(3))
+                          Text(
+                            '${col.title}: ${col.value(row) ?? '—'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, color: muted),
+                          ),
                       ],
                     ),
-                    if (visible.any((c) => c.editable))
-                      TextButton.icon(
-                        onPressed: () => editMobile(row),
-                        icon: const Icon(Icons.edit_outlined, size: 16),
-                        label: const Text('Edit authorized fields'),
-                      ),
                   ],
                 ),
               ),
@@ -1163,6 +1192,288 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
       },
     );
   }
+
+  Future<void> mobileGridCommand(String value) async {
+    if (value == 'filters') {
+      final result = await gridAdvancedFilters(
+        context,
+        columns,
+        query['filters'],
+        count: (expression, cancellation) async => (await widget.adapter.fetch({
+          ...query,
+          'filters': expression,
+          'page': 1,
+          'size': 1,
+        }, cancellation)).total,
+      );
+      if (result != null) await change(() => query['filters'] = result);
+    } else if (value == 'sort') {
+      final sorts = await gridSortBuilder(
+        context,
+        columns,
+        List<dynamic>.from(query['sorts'] ?? []),
+      );
+      if (sorts != null) await change(() => query['sorts'] = sorts);
+    } else if (value == 'columns') {
+      final changed = await gridColumnSettings(
+        context,
+        columns,
+        hidden,
+        widths,
+        pins,
+        order,
+      );
+      if (changed == true && mounted) setState(() => revision++);
+    } else if (value == 'save') {
+      await saveView(named: true);
+    } else if (value == 'layout') {
+      await saveView();
+    } else if (value == 'all') {
+      await selectAllMatching();
+    } else if (value == 'clear') {
+      selection.clear();
+    } else if (value == 'csv' || value == 'xlsx') {
+      await exportSelection(value);
+    } else if (value == 'status') {
+      await bulkStatus();
+    } else if (value == 'shortlist') {
+      await shortlist();
+    } else if (value == 'communicate') {
+      await communicate();
+    } else if (value.startsWith('view:')) {
+      restore(
+        Map<String, dynamic>.from(
+          views['items'][int.parse(value.substring(5))]['layout'],
+        ),
+      );
+    } else if (value.startsWith('size:')) {
+      await change(() => query['size'] = int.parse(value.substring(5)));
+    } else if (value.startsWith('group:')) {
+      await change(() {
+        query['group'] = value.substring(6).isEmpty ? null : value.substring(6);
+        query.remove('group_value');
+      });
+    }
+  }
+
+  Widget mobileManagementGrid() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (edits.isNotEmpty)
+          MaterialBanner(
+            content: Text('${edits.length} rows with unsaved changes'),
+            actions: [
+              TextButton(
+                onPressed: () => setState(() => edits.clear()),
+                child: const Text('Discard'),
+              ),
+              FilledButton(
+                onPressed: review,
+                child: const Text('Review & save'),
+              ),
+            ],
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                data?.title ?? fieldLabel(widget.adapter.module),
+                style: Theme.of(context).textTheme.headlineSmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (data?.workflow.isNotEmpty ?? false)
+              IconButton(
+                tooltip: 'Manage records',
+                onPressed: () => context.go(data!.workflow),
+                icon: const Icon(Icons.open_in_new),
+              ),
+            PopupMenuButton<String>(
+              tooltip: 'List tools',
+              onSelected: mobileGridCommand,
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'sort', child: Text('Sort')),
+                const PopupMenuItem(
+                  value: 'columns',
+                  child: Text('Columns / layout'),
+                ),
+                const PopupMenuItem(value: 'save', child: Text('Save view')),
+                const PopupMenuItem(
+                  value: 'layout',
+                  child: Text('Save layout'),
+                ),
+                for (
+                  var i = 0;
+                  i < (views?['items'] as List? ?? []).length;
+                  i++
+                )
+                  PopupMenuItem(
+                    value: 'view:$i',
+                    child: Text('View: ${views['items'][i]['name']}'),
+                  ),
+                for (final size in [25, 50, 100])
+                  PopupMenuItem(
+                    value: 'size:$size',
+                    child: Text('$size records per page'),
+                  ),
+                const PopupMenuItem(
+                  value: 'group:',
+                  child: Text('No grouping'),
+                ),
+                for (final c in columns.where(
+                  (c) => [
+                    'department',
+                    'batch',
+                    'company',
+                    'currency',
+                    'drive',
+                    'status',
+                    'verification',
+                    'result',
+                  ].contains(c.field),
+                ))
+                  PopupMenuItem(
+                    value: 'group:${c.field}',
+                    child: Text('Group by ${c.title}'),
+                  ),
+                const PopupMenuItem(
+                  value: 'all',
+                  child: Text('Select all matching'),
+                ),
+                if (selection.count > 0)
+                  const PopupMenuItem(
+                    value: 'clear',
+                    child: Text('Clear selection'),
+                  ),
+                if ((data?.exportAllowed ?? false) &&
+                    (widget.permissions?.canExport ?? true)) ...const [
+                  PopupMenuItem(value: 'csv', child: Text('Export CSV')),
+                  PopupMenuItem(value: 'xlsx', child: Text('Export Excel')),
+                ],
+                if (selection.count > 0 &&
+                    columns.any((c) => c.field == 'status' && c.editable))
+                  const PopupMenuItem(
+                    value: 'status',
+                    child: Text('Change selected status'),
+                  ),
+                if (selection.count > 0 && widget.adapter.module == 'eligible')
+                  const PopupMenuItem(
+                    value: 'shortlist',
+                    child: Text('Shortlist selected'),
+                  ),
+                if (selection.count > 0 &&
+                    columns.any((c) => c.field == 'drive_id') &&
+                    api.can('companies.write'))
+                  const PopupMenuItem(
+                    value: 'communicate',
+                    child: Text('Communicate with selected'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: search,
+                decoration: const InputDecoration(
+                  labelText: 'Search records',
+                  prefixIcon: Icon(Icons.search, size: 20),
+                ),
+                onChanged: (value) {
+                  debounce?.cancel();
+                  cancellation?.cancel();
+                  debounce = Timer(
+                    const Duration(milliseconds: 350),
+                    () => change(() => query['q'] = value),
+                  );
+                },
+              ),
+            ),
+            IconButton(
+              tooltip: 'Filters',
+              onPressed: () => mobileGridCommand('filters'),
+              icon: Badge(
+                isLabelVisible: query['filters'] != null,
+                child: const Icon(Icons.tune),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: () => fetch(force: true),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        if (query['filters'] != null)
+          gridActiveFilterChips(
+            query['filters'],
+            (value) => change(() {
+              if (value == null) {
+                query.remove('filters');
+              } else {
+                query['filters'] = value;
+              }
+            }),
+          ),
+        if (selection.count > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              '${selection.count} records selected',
+              style: const TextStyle(fontSize: 12, color: blue),
+            ),
+          ),
+        if (loading) const LinearProgressIndicator(minHeight: 2),
+        Expanded(
+          child: error != null
+              ? Center(child: Text(error!))
+              : data == null
+              ? const ContentSkeleton()
+              : data!.rows.isEmpty
+              ? const Empty(
+                  'No matching records',
+                  'Try another search or filter.',
+                )
+              : LayoutBuilder(
+                  builder: (_, box) => table(true, mobileHeight: box.maxHeight),
+                ),
+        ),
+        SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${data?.total ?? 0} records · Page ${query['page']}',
+                  style: const TextStyle(fontSize: 12, color: muted),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Previous page',
+                onPressed: query['page'] > 1
+                    ? () => change(() => query['page']--, resetPage: false)
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              IconButton(
+                tooltip: 'Next page',
+                onPressed:
+                    data != null && query['page'] * query['size'] < data!.total
+                    ? () => change(() => query['page']++, resetPage: false)
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1705,6 +2016,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
         ),
       ],
     );
+    if (mobile && !widget.embedded) return mobileManagementGrid();
     return widget.embedded
         ? content
         : ListView(

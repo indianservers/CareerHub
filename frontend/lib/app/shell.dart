@@ -105,6 +105,7 @@ class _AppShellState extends State<AppShell> {
 
   String get mobileTitle {
     if (path == '/') return 'Home';
+    if (path == '/students/add') return 'Add student';
     if (path.startsWith('/students/')) return 'Student profile';
     if (path.startsWith('/drives/')) return 'Drive';
     if (path.startsWith('/forms')) return 'Forms';

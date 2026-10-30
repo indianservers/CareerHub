@@ -1888,6 +1888,14 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
         final desktop = screen.maxWidth >= 1100;
         return Scaffold(
           key: scaffold,
+          bottomNavigationBar:
+              UiLayout.mobile(context) &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0
+              ? MobileWorkspaceNavigation(
+                  path: '/criteria',
+                  onMore: () => scaffold.currentState?.openDrawer(),
+                )
+              : null,
           drawer: desktop ? null : Drawer(child: sidebar()),
           body: SafeArea(
             child: Row(
@@ -1987,7 +1995,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                             ? const Center(child: CircularProgressIndicator())
                             : SingleChildScrollView(
                                 padding: EdgeInsets.all(
-                                  screen.maxWidth < 600 ? 16 : 24,
+                                  screen.maxWidth < 600 ? 12 : 20,
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2007,7 +2015,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                                             children: [
                                               title(
                                                 'Find the right students',
-                                                size: 34,
+                                                size: UiLayout.title(context),
                                               ),
                                               const SizedBox(height: 5),
                                               const Text(
@@ -2015,7 +2023,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                                                 style: TextStyle(
                                                   fontFamily: 'Segoe UI',
                                                   color: matchMuted,
-                                                  fontSize: 15,
+                                                  fontSize: 13,
                                                 ),
                                               ),
                                             ],

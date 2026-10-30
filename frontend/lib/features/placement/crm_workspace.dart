@@ -377,7 +377,75 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
       }
       state['page'] = 1;
     });
+    if (configuringFilters) {
+      refreshFilterPanel?.call(() {});
+      return;
+    }
     fetch();
+  }
+
+  bool configuringFilters = false;
+  StateSetter? refreshFilterPanel;
+  Future<void> openPhoneFilters() async {
+    final original = Map<String, dynamic>.from(jsonDecode(jsonEncode(state)));
+    final originalSearch = search.text;
+    debounce?.cancel();
+    configuringFilters = true;
+    final applied = await showResponsivePanel<bool>(
+      context: context,
+      title: company ? 'Company filters' : 'Contact filters',
+      body: (_) => StatefulBuilder(
+        builder: (panel, refresh) {
+          refreshFilterPanel = refresh;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(12),
+            child: filters(full: true),
+          );
+        },
+      ),
+      actions: (panel) => [
+        TextButton(
+          onPressed: () {
+            setState(() {
+              state = {
+                'page': 1,
+                'size': original['size'] ?? 25,
+                'sort': original['sort'] ?? 'name',
+                'view': original['view'] ?? 'list',
+              };
+              search.clear();
+            });
+            refreshFilterPanel?.call(() {});
+          },
+          child: const Text('Clear'),
+        ),
+        FilledButton(
+          onPressed: () {
+            debounce?.cancel();
+            if (search.text.isEmpty) {
+              state.remove('q');
+            } else {
+              state['q'] = search.text;
+            }
+            Navigator.pop(panel, true);
+          },
+          child: const Text('Apply filters'),
+        ),
+      ],
+    );
+    configuringFilters = false;
+    refreshFilterPanel = null;
+    debounce?.cancel();
+    if (!mounted) return;
+    if (applied == true) {
+      state['page'] = 1;
+      await fetch();
+    } else {
+      setState(() {
+        state = original;
+        search.text = originalSearch;
+      });
+    }
   }
 
   Future<void> selectRow(String id, {bool show = true}) async {
@@ -950,56 +1018,13 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
               const Color(0xFFDE2036),
             ),
           ];
-    final columns = width < 700 ? 2 : 4;
-    final cardWidth = (width - (columns - 1) * 14) / columns;
-    return Wrap(
-      spacing: 14,
-      runSpacing: 12,
+    return ResponsiveKpiGrid(
       children: [
         for (final item in items)
-          SizedBox(
-            width: cardWidth,
-            child: crmBox(
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: item.$4.withValues(alpha: .09),
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: Icon(item.$3, color: item.$4, size: 29),
-                  ),
-                  const SizedBox(width: 20),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.$1,
-                          style: const TextStyle(
-                            fontFamily: 'Segoe UI',
-                            fontSize: 12,
-                            color: crmInk,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          summary == null ? '—' : '${summary[item.$2]}',
-                          style: const TextStyle(
-                            fontFamily: 'Segoe UI',
-                            fontSize: 24,
-                            height: 1.0,
-                            fontWeight: FontWeight.w800,
-                            color: crmInk,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          CompactKpiCard(
+            label: item.$1,
+            value: summary == null ? '—' : '${summary[item.$2]}',
+            icon: item.$3,
           ),
       ],
     );
@@ -2853,7 +2878,13 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            title,
+                                            area.maxWidth < 700
+                                                ? (company
+                                                      ? 'Companies'
+                                                      : followPage
+                                                      ? 'Follow-ups'
+                                                      : 'Contacts')
+                                                : title,
                                             style: const TextStyle(
                                               fontFamily: 'Segoe UI',
                                               fontSize: 20,
@@ -2863,70 +2894,138 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                                             ),
                                           ),
                                           const SizedBox(height: 3),
-                                          Text(
-                                            company
-                                                ? 'Build stronger recruiter relationships and campus opportunities.'
-                                                : 'Every conversation. Every follow-up. Stronger hiring relationships.',
-                                            style: const TextStyle(
-                                              fontFamily: 'Segoe UI',
-                                              fontSize: 12,
-                                              color: crmMuted,
+                                          if (area.maxWidth >= 700)
+                                            Text(
+                                              company
+                                                  ? 'Build stronger recruiter relationships and campus opportunities.'
+                                                  : 'Every conversation. Every follow-up. Stronger hiring relationships.',
+                                              style: const TextStyle(
+                                                fontFamily: 'Segoe UI',
+                                                fontSize: 12,
+                                                color: crmMuted,
+                                              ),
                                             ),
-                                          ),
                                         ],
                                       ),
                                     ),
                                   ],
                                 ),
-                                Wrap(
-                                  spacing: 10,
-                                  runSpacing: 8,
-                                  children: [
-                                    if (api.can('companies.write'))
-                                      crmButton(
-                                        'Import',
-                                        Icons.file_upload_outlined,
-                                        importRecords,
-                                      ),
-                                    if (api.can('reports.read'))
-                                      crmButton(
-                                        'Export',
-                                        Icons.file_download_outlined,
-                                        exportRecords,
-                                      ),
-                                    if (api.can('companies.read'))
-                                      crmButton(
-                                        company
-                                            ? 'Discover Recruiters'
-                                            : 'Discover Contacts',
-                                        Icons.person_search_outlined,
-                                        () => context.go(
-                                          '/companies/recruiters/discover',
+                                if (area.maxWidth < 700)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (api.can('companies.write'))
+                                        IconButton(
+                                          tooltip: company
+                                              ? 'Add company'
+                                              : 'Add HR contact',
+                                          onPressed: () => company
+                                              ? editCompany()
+                                              : editContact(),
+                                          icon: const Icon(
+                                            Icons.add_circle_outline,
+                                          ),
                                         ),
+                                      PopupMenuButton<String>(
+                                        tooltip: 'Workspace actions',
+                                        onSelected: (v) {
+                                          if (v == 'import') {
+                                            importRecords();
+                                          } else if (v == 'export') {
+                                            exportRecords();
+                                          } else {
+                                            context.go(
+                                              v == 'recruiters'
+                                                  ? '/companies/recruiters/discover'
+                                                  : '/companies/discover',
+                                            );
+                                          }
+                                        },
+                                        itemBuilder: (_) => [
+                                          if (api.can('companies.write'))
+                                            const PopupMenuItem(
+                                              value: 'import',
+                                              child: Text('Import'),
+                                            ),
+                                          if (api.can('reports.read'))
+                                            const PopupMenuItem(
+                                              value: 'export',
+                                              child: Text('Export'),
+                                            ),
+                                          if (api.can('companies.read'))
+                                            const PopupMenuItem(
+                                              value: 'recruiters',
+                                              child: Text(
+                                                'Discover recruiters',
+                                              ),
+                                            ),
+                                          if (company &&
+                                              api.can('companies.read'))
+                                            const PopupMenuItem(
+                                              value: 'companies',
+                                              child: Text('Discover companies'),
+                                            ),
+                                        ],
                                       ),
-                                    if (company && api.can('companies.read'))
-                                      crmButton(
-                                        'Discover Companies',
-                                        Icons.travel_explore,
-                                        () => context.go('/companies/discover'),
-                                      ),
-                                    if (api.can('companies.write'))
-                                      crmButton(
-                                        company
-                                            ? 'Add Company'
-                                            : 'Add HR Contact',
-                                        Icons.add,
-                                        () => company
-                                            ? editCompany()
-                                            : editContact(),
-                                        primary: true,
-                                      ),
-                                  ],
-                                ),
+                                    ],
+                                  )
+                                else
+                                  Wrap(
+                                    spacing: 10,
+                                    runSpacing: 8,
+                                    children: [
+                                      if (api.can('companies.write'))
+                                        crmButton(
+                                          'Import',
+                                          Icons.file_upload_outlined,
+                                          importRecords,
+                                        ),
+                                      if (api.can('reports.read'))
+                                        crmButton(
+                                          'Export',
+                                          Icons.file_download_outlined,
+                                          exportRecords,
+                                        ),
+                                      if (api.can('companies.read'))
+                                        crmButton(
+                                          company
+                                              ? 'Discover Recruiters'
+                                              : 'Discover Contacts',
+                                          Icons.person_search_outlined,
+                                          () => context.go(
+                                            '/companies/recruiters/discover',
+                                          ),
+                                        ),
+                                      if (company && api.can('companies.read'))
+                                        crmButton(
+                                          'Discover Companies',
+                                          Icons.travel_explore,
+                                          () =>
+                                              context.go('/companies/discover'),
+                                        ),
+                                      if (api.can('companies.write'))
+                                        crmButton(
+                                          company
+                                              ? 'Add Company'
+                                              : 'Add HR Contact',
+                                          Icons.add,
+                                          () => company
+                                              ? editCompany()
+                                              : editContact(),
+                                          primary: true,
+                                        ),
+                                    ],
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 14),
-                            summaries(area.maxWidth),
+                            if (area.maxWidth < 700)
+                              ExpansionTile(
+                                title: const Text('Workspace summary'),
+                                children: [summaries(area.maxWidth)],
+                              )
+                            else
+                              summaries(area.maxWidth),
                             const SizedBox(height: 16),
                             if (!company && !followPage) ...[
                               crmTabs(
@@ -2960,14 +3059,35 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                                 if (desktop)
                                   filters()
                                 else
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: crmButton(
-                                      'Search & filters',
-                                      Icons.tune,
-                                      () => scaffold.currentState
-                                          ?.openEndDrawer(),
-                                    ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextField(
+                                          controller: search,
+                                          decoration: InputDecoration(
+                                            labelText: company
+                                                ? 'Search companies'
+                                                : 'Search contacts',
+                                            prefixIcon: const Icon(
+                                              Icons.search,
+                                              size: 20,
+                                            ),
+                                          ),
+                                          onChanged: (value) {
+                                            debounce?.cancel();
+                                            debounce = Timer(
+                                              const Duration(milliseconds: 300),
+                                              () => filter('q', value),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Search & filters',
+                                        onPressed: openPhoneFilters,
+                                        icon: const Icon(Icons.tune),
+                                      ),
+                                    ],
                                   ),
                                 const SizedBox(height: 8),
                                 filterChips(),

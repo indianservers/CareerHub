@@ -85,7 +85,11 @@ async def test_all_nonpublic_api_operations_require_authentication(client):
                   '/api/v1/pool/public/drives/{token}/register',
                   '/api/v1/pool/public/verify',
                   '/api/v1/pool/public/forms/{token}',
-                  '/api/v1/pool/public/forms/{token}/responses'}
+                  '/api/v1/pool/public/forms/{token}/responses',
+                  # Calendar invitations use expiring hashed capabilities;
+                  # provider redirects use an initiating-session OAuth state.
+                  '/api/v1/operations/calendar-workspace/booking/public/{token}',
+                  '/api/v1/operations/calendar-connections/{provider}/callback'}
     client.headers.pop('Authorization',None)
     # New FastAPI versions can defer included routers; OpenAPI expands them.
     for original,operations in app.openapi()['paths'].items():

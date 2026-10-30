@@ -50,7 +50,8 @@ ThemeData productivityTheme(ThemeData base, double width) {
     ),
     inputDecorationTheme: base.inputDecorationTheme.copyWith(
       labelStyle: text(13),
-      floatingLabelStyle: text(12),
+      // InputDecorator scales floating labels to 75%; keep rendered text at 12px.
+      floatingLabelStyle: text(16),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     ),
     tabBarTheme: base.tabBarTheme.copyWith(
@@ -181,10 +182,12 @@ class MobileWorkspaceNavigation extends StatelessWidget {
           ? path == '/'
           : path == e.$3 || path.startsWith('${e.$3}/'),
     );
-    if (path.startsWith('/pool-'))
+    if (path.startsWith('/pool-')) {
       selected = entries.indexWhere((e) => e.$1 == 'Drives');
-    if (path == '/external-students')
+    }
+    if (path == '/external-students') {
       selected = entries.indexWhere((e) => e.$1 == 'Students');
+    }
     if (selected < 0) selected = entries.length - 1;
     return NavigationBar(
       selectedIndex: selected,
@@ -250,7 +253,7 @@ Future<T?> showResponsivePanel<T>({
       ),
     ),
   );
-  if (MediaQuery.sizeOf(context).width < 700)
+  if (MediaQuery.sizeOf(context).width < 700) {
     return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
@@ -258,6 +261,7 @@ Future<T?> showResponsivePanel<T>({
       showDragHandle: true,
       builder: content,
     );
+  }
   return showDialog<T>(
     context: context,
     builder: (panel) =>

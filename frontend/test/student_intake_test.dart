@@ -128,14 +128,41 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      Future<void> openSection(String label, int group) async {
+        if (width < 600) {
+          final menu = find.byTooltip('Registration steps');
+          await tester.ensureVisible(menu);
+          await tester.tap(menu);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.text(
+              '${group + 1}. ${['Basic details', 'Academic details', 'Skills & documents', 'Review & submit'][group]}',
+            ),
+          );
+          await tester.pumpAndSettle();
+          final select = find.byWidgetPredicate(
+            (w) =>
+                w is DropdownButtonFormField<int> &&
+                '${w.key}'.contains('mobile-section-'),
+          );
+          await tester.ensureVisible(select);
+          await tester.tap(select);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(label).last);
+          await tester.pumpAndSettle();
+        } else {
+          final button = find.widgetWithText(TextButton, label);
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+      }
+
       final firstName = find.widgetWithText(TextFormField, 'First Name *');
       await tester.ensureVisible(firstName);
       await tester.enterText(firstName, 'Test Student');
       await tester.pumpAndSettle();
-      final contacts = find.widgetWithText(TextButton, 'Contact & Address');
-      await tester.ensureVisible(contacts);
-      await tester.tap(contacts);
-      await tester.pumpAndSettle();
+      await openSection('Contact & Address', 0);
       expect(find.text('Permanent Address'), findsOneWidget);
       expect(find.text('Correspondence Address'), findsOneWidget);
       final mobile = find.widgetWithText(TextFormField, 'Student mobile');
@@ -160,10 +187,7 @@ void main() {
       await tester.tap(copy);
       await tester.pumpAndSettle();
       expect(find.text('Example Street'), findsNWidgets(2));
-      final parents = find.widgetWithText(TextButton, 'Parents & Guardian');
-      await tester.ensureVisible(parents);
-      await tester.tap(parents);
-      await tester.pumpAndSettle();
+      await openSection('Parents & Guardian', 0);
       final father = find.widgetWithText(TextFormField, 'Father name');
       await tester.ensureVisible(father);
       await tester.enterText(father, 'Example Father');
@@ -171,20 +195,14 @@ void main() {
       expect(find.text('Mother'), findsOneWidget);
       expect(find.text('Guardian'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      final education = find.widgetWithText(TextButton, '10th, 12th & Diploma');
-      await tester.ensureVisible(education);
-      await tester.tap(education);
-      await tester.pumpAndSettle();
+      await openSection('10th, 12th & Diploma', 1);
       expect(find.text('Xth Class / SSC'), findsOneWidget);
       expect(find.text('XIIth Class / Intermediate'), findsOneWidget);
       final school = find.widgetWithText(TextFormField, 'School name *');
       await tester.ensureVisible(school);
       await tester.enterText(school, 'Example School');
       await tester.pumpAndSettle();
-      final semesters = find.widgetWithText(TextButton, 'Semester Academics');
-      await tester.ensureVisible(semesters);
-      await tester.tap(semesters);
-      await tester.pumpAndSettle();
+      await openSection('Semester Academics', 1);
       expect(find.text('Semester I'), findsOneWidget);
       expect(find.text('Semester VIII'), findsOneWidget);
       expect(find.widgetWithText(TextFormField, 'Number'), findsNothing);
@@ -193,10 +211,7 @@ void main() {
       await tester.enterText(sgpa, '8.5');
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      final skills = find.widgetWithText(TextButton, 'Skills & Languages');
-      await tester.ensureVisible(skills);
-      await tester.tap(skills);
-      await tester.pumpAndSettle();
+      await openSection('Skills & Languages', 2);
       expect(tester.takeException(), isNull);
       final next = find.widgetWithText(FilledButton, 'Save & Next');
       await tester.tap(next);
@@ -225,10 +240,7 @@ void main() {
         'Example Street',
       );
       expect(tester.takeException(), isNull);
-      final personal = find.widgetWithText(TextButton, 'Personal Details');
-      await tester.ensureVisible(personal);
-      await tester.tap(personal);
-      await tester.pumpAndSettle();
+      await openSection('Personal Details', 0);
       await tester.ensureVisible(firstName);
       expect(find.text('Test Student'), findsOneWidget);
       expect(tester.takeException(), isNull);

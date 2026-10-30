@@ -93,22 +93,31 @@ class _LoginPageState extends State<LoginPage> {
     ),
   );
 
+  bool get compact => MediaQuery.sizeOf(context).width < 600;
+
   InputDecoration input(String hint, IconData icon, {Widget? suffix}) =>
       InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: loginMuted, fontSize: 19),
+        hintStyle: const TextStyle(color: loginMuted, fontSize: 14),
         prefixIcon: Padding(
-          padding: const EdgeInsets.only(left: 17, right: 15),
-          child: Icon(icon, size: 23, color: const Color(0xFF596482)),
+          padding: EdgeInsets.only(
+            left: compact ? 12 : 17,
+            right: compact ? 10 : 15,
+          ),
+          child: Icon(
+            icon,
+            size: compact ? 20 : 23,
+            color: const Color(0xFF596482),
+          ),
         ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 62),
+        prefixIconConstraints: BoxConstraints(minWidth: compact ? 44 : 62),
         suffixIcon: suffix,
         filled: true,
-        constraints: const BoxConstraints(minHeight: 58),
+        constraints: BoxConstraints(minHeight: compact ? 48 : 58),
         fillColor: const Color(0xFFFBFCFF),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 14,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: compact ? 14 : 20,
+          vertical: compact ? 12 : 14,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -131,104 +140,118 @@ class _LoginPageState extends State<LoginPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 52,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: const Color(0xFFDCE3F2)),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.school_rounded,
-                  size: 32,
-                  color: loginBlue,
-                ),
-              ),
-              const SizedBox(width: 18),
-              const Flexible(
-                child: Text(
-                  'Institution workspace',
-                  style: TextStyle(
-                    fontSize: 18,
-                    color: loginMuted,
-                    fontWeight: FontWeight.w500,
+          if (!compact) ...[
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: const Color(0xFFDCE3F2)),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.school_rounded,
+                    size: 24,
+                    color: loginBlue,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 29),
+                const SizedBox(width: 18),
+                const Flexible(
+                  child: Text(
+                    'Institution workspace',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: loginMuted,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           Text(
             'Welcome back',
             style: TextStyle(
-              fontSize: width < 390 ? 36 : 44,
+              fontSize: width < 600 ? 20 : 24,
               height: 1.13,
               fontWeight: FontWeight.w700,
-              letterSpacing: -1.7,
+              letterSpacing: -.3,
               color: loginInk,
             ),
           ),
           const SizedBox(height: 8),
           const Text(
             'Sign in to your CampusHub account.',
-            style: TextStyle(fontSize: 20, height: 1.4, color: loginMuted),
+            style: TextStyle(fontSize: 14, height: 1.4, color: loginMuted),
           ),
-          const SizedBox(height: 31),
-          const Text(
-            'Institution email',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF182850),
+          SizedBox(height: compact ? 12 : 16),
+          if (!compact) ...[
+            const Text(
+              'Institution email',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF182850),
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 10),
+          ],
           TextFormField(
             key: const ValueKey('login-email'),
             controller: email,
             keyboardType: TextInputType.emailAddress,
             autofillHints: const [AutofillHints.username],
             textInputAction: TextInputAction.next,
-            style: const TextStyle(fontSize: 19, color: loginInk),
-            decoration: input('you@college.edu', Icons.mail_outline_rounded),
+            style: const TextStyle(fontSize: 14, color: loginInk),
+            decoration: input('you@college.edu', Icons.mail_outline_rounded)
+                .copyWith(
+                  labelText: compact ? 'Institution email' : null,
+                  labelStyle: const TextStyle(fontSize: 13),
+                ),
             validator: (value) => value == null || !value.contains('@')
                 ? 'Enter your institution email address'
                 : null,
           ),
-          const SizedBox(height: 22),
-          const Text(
-            'Password',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF182850),
+          const SizedBox(height: 12),
+          if (!compact) ...[
+            const Text(
+              'Password',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF182850),
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 10),
+          ],
           TextFormField(
             key: const ValueKey('login-password'),
             controller: password,
             obscureText: obscure,
             autofillHints: const [AutofillHints.password],
-            style: const TextStyle(fontSize: 19, color: loginInk),
-            decoration: input(
-              '••••••••',
-              Icons.lock_outline_rounded,
-              suffix: IconButton(
-                tooltip: obscure ? 'Show password' : 'Hide password',
-                onPressed: () => setState(() => obscure = !obscure),
-                icon: Icon(
-                  obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  color: const Color(0xFF596482),
-                  size: 24,
+            style: const TextStyle(fontSize: 14, color: loginInk),
+            decoration:
+                input(
+                  '••••••••',
+                  Icons.lock_outline_rounded,
+                  suffix: IconButton(
+                    tooltip: obscure ? 'Show password' : 'Hide password',
+                    onPressed: () => setState(() => obscure = !obscure),
+                    icon: Icon(
+                      obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: const Color(0xFF596482),
+                      size: 24,
+                    ),
+                  ),
+                ).copyWith(
+                  labelText: compact ? 'Password' : null,
+                  labelStyle: const TextStyle(fontSize: 13),
                 ),
-              ),
-            ),
             onFieldSubmitted: (_) {
               if (!busy) submit();
             },
@@ -302,10 +325,10 @@ class _LoginPageState extends State<LoginPage> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(error!, style: const TextStyle(color: Colors.red)),
             ),
-          const SizedBox(height: 29),
+          const SizedBox(height: 16),
           Container(
             width: double.infinity,
-            height: 62,
+            height: 48,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
@@ -345,7 +368,7 @@ class _LoginPageState extends State<LoginPage> {
                       child: Text(
                         busy ? 'Signing in…' : 'Sign in to CampusHub',
                         style: const TextStyle(
-                          fontSize: 18,
+                          fontSize: 14,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -357,65 +380,75 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
-          const SizedBox(height: 26),
-          const Row(
-            children: [
-              Expanded(child: Divider(color: Color(0xFFDCE3F2))),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  'OR',
-                  style: TextStyle(color: loginMuted, fontSize: 13),
-                ),
-              ),
-              Expanded(child: Divider(color: Color(0xFFDCE3F2))),
-            ],
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              onPressed: busy ? null : useResetToken,
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 17,
-                ),
-                foregroundColor: loginInk,
-                side: const BorderSide(color: Color(0xFFDCE3F2)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.key_outlined, color: loginBlue, size: 29),
-                  SizedBox(width: 25),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Have a reset token?',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        SizedBox(height: 5),
-                        Text(
-                          'Reset your password',
-                          style: TextStyle(fontSize: 14, color: loginMuted),
-                        ),
-                      ],
-                    ),
+          if (!compact) ...[
+            const SizedBox(height: 26),
+            const Row(
+              children: [
+                Expanded(child: Divider(color: Color(0xFFDCE3F2))),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                    'OR',
+                    style: TextStyle(color: loginMuted, fontSize: 13),
                   ),
-                  Icon(Icons.arrow_forward, color: loginBlue, size: 22),
-                ],
+                ),
+                Expanded(child: Divider(color: Color(0xFFDCE3F2))),
+              ],
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: busy ? null : useResetToken,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 17,
+                  ),
+                  foregroundColor: loginInk,
+                  side: const BorderSide(color: Color(0xFFDCE3F2)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.key_outlined, color: loginBlue, size: 29),
+                    SizedBox(width: 25),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Have a reset token?',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          SizedBox(height: 5),
+                          Text(
+                            'Reset your password',
+                            style: TextStyle(fontSize: 14, color: loginMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.arrow_forward, color: loginBlue, size: 22),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 29),
+            const SizedBox(height: 16),
+          ] else
+            TextButton.icon(
+              onPressed: busy ? null : useResetToken,
+              icon: const Icon(Icons.key_outlined, size: 18),
+              label: const Text(
+                'Use a reset token',
+                style: TextStyle(fontSize: 13),
+              ),
+            ),
           const Text(
             'Need access? Contact your placement administrator.',
             style: TextStyle(fontSize: 14, height: 1.5, color: loginMuted),
@@ -510,30 +543,36 @@ class _LoginPageState extends State<LoginPage> {
                       child: ConstrainedBox(
                         constraints: BoxConstraints(minHeight: right.maxHeight),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          mainAxisAlignment: compact
+                              ? MainAxisAlignment.start
+                              : MainAxisAlignment.spaceBetween,
                           children: [
                             SizedBox(
-                              height: 88,
+                              height: compact ? 52 : 88,
                               child: Padding(
                                 padding: EdgeInsets.only(
-                                  left: 24,
-                                  right: wide ? 48 : 24,
-                                  top: 26,
+                                  left: compact ? 20 : 24,
+                                  right: wide
+                                      ? 48
+                                      : compact
+                                      ? 20
+                                      : 24,
+                                  top: compact ? 8 : 26,
                                 ),
                                 child: Row(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     if (!wide)
-                                      const Flexible(
+                                      Flexible(
                                         child: Row(
                                           children: [
                                             Icon(
                                               Icons.school_rounded,
                                               color: loginBlue,
-                                              size: 28,
+                                              size: compact ? 22 : 28,
                                             ),
-                                            SizedBox(width: 9),
+                                            const SizedBox(width: 8),
                                             Flexible(
                                               child: FittedBox(
                                                 fit: BoxFit.scaleDown,
@@ -541,7 +580,7 @@ class _LoginPageState extends State<LoginPage> {
                                                   'CampusHub',
                                                   style: TextStyle(
                                                     color: loginInk,
-                                                    fontSize: 22,
+                                                    fontSize: compact ? 18 : 22,
                                                     fontWeight: FontWeight.w700,
                                                   ),
                                                 ),
@@ -560,7 +599,7 @@ class _LoginPageState extends State<LoginPage> {
                                       icon: const Icon(
                                         Icons.help_outline_rounded,
                                         color: Color(0xFF344D80),
-                                        size: 22,
+                                        size: 20,
                                       ),
                                       label: Text(
                                         rightWidth < 360
@@ -578,10 +617,18 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             Padding(
                               padding: EdgeInsets.only(
-                                top: 40,
-                                bottom: 40,
-                                left: wide ? rightWidth * .14 : 24,
-                                right: wide ? rightWidth * .094 : 24,
+                                top: compact ? 8 : 20,
+                                bottom: compact ? 12 : 20,
+                                left: wide
+                                    ? rightWidth * .14
+                                    : compact
+                                    ? 20
+                                    : 24,
+                                right: wide
+                                    ? rightWidth * .094
+                                    : compact
+                                    ? 20
+                                    : 24,
                               ),
                               child: Center(
                                 child: ConstrainedBox(
@@ -592,7 +639,10 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                             ),
-                            SizedBox(height: 88, child: footer(rightWidth)),
+                            SizedBox(
+                              height: compact ? 64 : 88,
+                              child: footer(rightWidth),
+                            ),
                           ],
                         ),
                       ),

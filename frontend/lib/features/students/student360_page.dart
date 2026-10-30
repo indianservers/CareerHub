@@ -1165,12 +1165,14 @@ class StudentPhoto extends StatefulWidget {
   final String studentId, name;
   final int version;
   final bool hasPhoto;
+  final double size;
   const StudentPhoto({
     super.key,
     required this.studentId,
     required this.version,
     required this.hasPhoto,
     this.name = '',
+    this.size = 80,
   });
   @override
   State<StudentPhoto> createState() => _StudentPhotoState();
@@ -1206,8 +1208,8 @@ class _StudentPhotoState extends State<StudentPhoto> {
   Widget initials() {
     final parts = widget.name.trim().split(RegExp(r'\s+'));
     return Container(
-      height: 80,
-      width: 80,
+      height: widget.size,
+      width: widget.size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: const Color(0xFFE8EFFF),
@@ -1220,8 +1222,8 @@ class _StudentPhotoState extends State<StudentPhoto> {
             .map((p) => p[0])
             .join()
             .toUpperCase(),
-        style: const TextStyle(
-          fontSize: 26,
+        style: TextStyle(
+          fontSize: widget.size * .325,
           color: blue,
           fontWeight: FontWeight.w700,
         ),
@@ -1241,13 +1243,13 @@ class _StudentPhotoState extends State<StudentPhoto> {
                   child: data.hasData
                       ? Image.memory(
                           Uint8List.fromList(List<int>.from(data.data)),
-                          height: 80,
-                          width: 80,
+                          height: widget.size,
+                          width: widget.size,
                           fit: BoxFit.cover,
                         )
-                      : const SizedBox(
-                          height: 80,
-                          width: 80,
+                      : SizedBox(
+                          height: widget.size,
+                          width: widget.size,
                           child: Center(child: CircularProgressIndicator()),
                         ),
                 ),

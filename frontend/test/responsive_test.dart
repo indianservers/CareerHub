@@ -78,7 +78,7 @@ void main() {
         const MaterialApp(home: Scaffold(body: app.Dashboard())),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Placement office overview'), findsOneWidget);
+      expect(find.text('Overview'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(
         const MaterialApp(

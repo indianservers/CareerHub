@@ -108,7 +108,13 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
         error = null;
       });
     } catch (e) {
-      if (mounted && ticket == generation) setState(() => error = '$e');
+      if (mounted && ticket == generation) {
+        setState(
+          () => error = e is DioException && e.response?.statusCode == 403
+              ? 'You do not have permission to view this workspace.'
+              : errorText(e),
+        );
+      }
     }
   }
 
@@ -119,7 +125,7 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
       await task();
       await load();
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -176,6 +182,70 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
     }
   }
 
+  Widget formAnalytics() {
+    final values = data!;
+    final byForm = Map<String, dynamic>.from(
+      values['responses_by_form'] as Map? ?? {},
+    );
+    final seconds = values['average_completion_seconds'] as num?;
+    return ListView(
+      padding: UiLayout.pagePadding(context),
+      children: [
+        ResponsiveKpiGrid(
+          children: [
+            for (final key in [
+              'total_forms',
+              'published_forms',
+              'draft_forms',
+              'responses',
+            ])
+              CompactKpiCard(
+                label: fieldLabel(key),
+                value: '${values[key] ?? 0}',
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Panel(
+          'Completion',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                seconds == null
+                    ? 'No timed responses yet'
+                    : 'Average completion: ${seconds.round()} seconds',
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Completion rate is unavailable until form starts are measured.',
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Panel(
+          'Responses by form',
+          child: Column(
+            children: [
+              if (byForm.isEmpty) const Text('No responses yet.'),
+              for (final entry in byForm.entries)
+                ListTile(
+                  title: Text(
+                    'Form ${entry.key}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Text('${entry.value}'),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> mobileRecordAction(String value, Map row) async {
     if (value == 'stage') {
       await advance(row);
@@ -219,8 +289,9 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
           '$poolRoot/${formMode ? 'forms' : 'drives'}/${row['id']}/$value',
           method: 'POST',
         );
-        if (mounted && result['public_path'] != null)
+        if (mounted && result['public_path'] != null) {
           await poolShare(context, '${result['public_path']}');
+        }
       }
     });
   }
@@ -1128,8 +1199,9 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
       'published',
       'responses',
     ].contains(widget.mode);
-    if (UiLayout.mobile(context) && !endpoint.endsWith('analytics'))
+    if (UiLayout.mobile(context) && !endpoint.endsWith('analytics')) {
       return ColoredBox(color: workspaceSurface, child: mobileWorkspace(items));
+    }
     return ColoredBox(
       color: workspaceSurface,
       child: Column(
@@ -1368,7 +1440,7 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
                 : data == null
                 ? const Center(child: CircularProgressIndicator())
                 : widget.mode == 'form-analytics'
-                ? poolDetails(data!)
+                ? formAnalytics()
                 : endpoint == 'analytics'
                 ? ListView(
                     padding: const EdgeInsets.all(24),
@@ -1751,18 +1823,20 @@ Future<void> poolShare(BuildContext context, String path) async {
             FutureBuilder<dynamic>(
               future: qr,
               builder: (context, snapshot) {
-                if (snapshot.hasError)
+                if (snapshot.hasError) {
                   return const Padding(
                     padding: EdgeInsets.all(16),
                     child: Text(
                       'QR unavailable. You can still copy the registration link.',
                     ),
                   );
-                if (!snapshot.hasData)
+                }
+                if (!snapshot.hasData) {
                   return const SizedBox(
                     height: 180,
                     child: Center(child: CircularProgressIndicator()),
                   );
+                }
                 return Image.memory(
                   Uint8List.fromList(List<int>.from(snapshot.data)),
                   width: 220,

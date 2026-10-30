@@ -384,32 +384,66 @@ class _PoolDriveWizardState extends State<PoolDriveWizard> {
       }
     },
     child: Scaffold(
-      appBar: AppBar(title: const Text('Create Pool Campus Drive')),
+      appBar: AppBar(title: const Text('Pool drive')),
       body: Column(
         children: [
           if (busy) const LinearProgressIndicator(),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < tabs.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: ChoiceChip(
-                      label: Text('${i + 1}. ${tabs[i]}'),
-                      selected: step == i,
-                      onSelected: (_) => setState(() => step = i),
-                    ),
+          if (UiLayout.mobile(context))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${step + 1}/6 · ${tabs[step]}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      PopupMenuButton<int>(
+                        tooltip: 'Go to step',
+                        onSelected: (i) => setState(() => step = i),
+                        itemBuilder: (_) => [
+                          for (var i = 0; i < tabs.length; i++)
+                            PopupMenuItem(
+                              value: i,
+                              child: Text('${i + 1}. ${tabs[i]}'),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
-              ],
+                  LinearProgressIndicator(value: (step + 1) / 6),
+                ],
+              ),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: ChoiceChip(
+                        label: Text('${i + 1}. ${tabs[i]}'),
+                        selected: step == i,
+                        onSelected: (_) => setState(() => step = i),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
           Expanded(
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 850),
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
+                  padding: UiLayout.pagePadding(context),
                   child: Form(key: form, child: body()),
                 ),
               ),

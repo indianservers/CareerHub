@@ -247,54 +247,63 @@ class _PoolFormBuilderState extends State<PoolFormBuilder> {
     }
   }
 
-  Widget palette() => ListView(
-    children: [
-      const Padding(
-        padding: EdgeInsets.all(16),
-        child: Text(
-          'QUESTION COMPONENTS',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
-      for (final type
-          in (widget.catalog['field_types'] as List? ??
-              ['short_text', 'email', 'number', 'consent']))
-        ListTile(
-          dense: true,
-          leading: Icon(
-            type == 'consent'
-                ? Icons.verified_user_outlined
-                : Icons.add_circle_outline,
-            size: 20,
+  Widget palette() {
+    var search = '';
+    return StatefulBuilder(
+      builder: (panel, refresh) => ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          TextField(
+            decoration: const InputDecoration(
+              labelText: 'Find question type',
+              prefixIcon: Icon(Icons.search, size: 20),
+            ),
+            onChanged: (value) => refresh(() => search = value.toLowerCase()),
           ),
-          title: Text(fieldLabel('$type')),
-          onTap: () => edit(() {
-            fields.add({
-              'id':
-                  'field_${DateTime.now().microsecondsSinceEpoch}_${sequence++}',
-              'type': type,
-              'label': fieldLabel('$type'),
-              'required': false,
-              'page': 0,
-              if ([
-                'dropdown',
-                'radio',
-                'checkboxes',
-                'multi_select',
-              ].contains(type))
-                'options': ['Option 1', 'Option 2'],
-            });
-            selected = fields.length - 1;
-          }),
-        ),
-      const Padding(
-        padding: EdgeInsets.all(16),
-        child: Text(
-          'Private file uploads will be available after document integration.',
-        ),
+          const SizedBox(height: 8),
+          for (final type
+              in (widget.catalog['field_types'] as List? ??
+                      ['short_text', 'email', 'number', 'consent'])
+                  .where(
+                    (type) =>
+                        fieldLabel('$type').toLowerCase().contains(search),
+                  ))
+            ListTile(
+              dense: true,
+              leading: Icon(
+                type == 'consent'
+                    ? Icons.verified_user_outlined
+                    : Icons.add_circle_outline,
+                size: 20,
+              ),
+              title: Text(fieldLabel('$type')),
+              onTap: () {
+                edit(() {
+                  fields.add({
+                    'id':
+                        'field_${DateTime.now().microsecondsSinceEpoch}_${sequence++}',
+                    'type': type,
+                    'label': fieldLabel('$type'),
+                    'required': false,
+                    'page': 0,
+                    if ([
+                      'dropdown',
+                      'radio',
+                      'checkboxes',
+                      'multi_select',
+                    ].contains(type))
+                      'options': ['Option 1', 'Option 2'],
+                  });
+                  selected = fields.length - 1;
+                });
+                if (UiLayout.mobile(panel)) Navigator.pop(panel);
+              },
+            ),
+        ],
       ),
-    ],
-  );
+    );
+  }
+
   Widget properties() {
     if (selected < 0 || selected >= fields.length) {
       return const Center(

@@ -1,0 +1,26 @@
+[
+  {
+    "workflow": "student-search-filters-back",
+    "status": "passed"
+  },
+  {
+    "workflow": "form-builder-question-rules-preview",
+    "status": "passed"
+  },
+  {
+    "workflow": "pool-drive-wizard",
+    "status": "passed"
+  },
+  {
+    "workflow": "assistant-role-navigation",
+    "status": "passed",
+    "duplicate_actions": 1,
+    "publish_actions": 0
+  },
+  {
+    "workflow": "student-role-navigation",
+    "status": "passed",
+    "permission_messages": 1,
+    "create_actions": 0
+  }
+]

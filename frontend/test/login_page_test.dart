@@ -37,6 +37,26 @@ class LoginAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  for (final size in [const Size(390, 720), const Size(500, 396)]) {
+    testWidgets('Compact login keeps sign-in visible at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      app.api = SessionController();
+      app.api.dio.interceptors.clear();
+      app.api.dio.httpClientAdapter = LoginAdapter();
+      await tester.pumpWidget(const MaterialApp(home: app.LoginPage()));
+      await tester.pumpAndSettle();
+      final submit = find.widgetWithText(FilledButton, 'Sign in to CampusHub');
+      expect(tester.getRect(submit).bottom, lessThanOrEqualTo(size.height));
+      expect(
+        tester.getRect(find.byKey(const ValueKey('login-email'))).top,
+        lessThan(180),
+      );
+      expect(find.text('Institution workspace'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets(
     'Phone login respects system bars and remains usable with keyboard',
     (tester) async {
@@ -135,7 +155,8 @@ void main() {
         width >= 1100 ? findsOneWidget : findsNothing,
       );
       expect(tester.takeException(), isNull);
-      if (width == 1586 && Platform.environment['LOGIN_PREVIEW_PATH'] != null) {
+      if ((width == 1586 || width == 390) &&
+          Platform.environment['LOGIN_PREVIEW_PATH'] != null) {
         await tester.runAsync(() async {
           final boundary = tester.renderObject<RenderRepaintBoundary>(
             find.byKey(const ValueKey('login-proof')),
@@ -144,8 +165,10 @@ void main() {
           final bytes = await snapshot.toByteData(
             format: ui.ImageByteFormat.png,
           );
-          await File(Platform.environment['LOGIN_PREVIEW_PATH']!)
-              .writeAsBytes(bytes!.buffer.asUint8List());
+          final path = Platform.environment['LOGIN_PREVIEW_PATH']!;
+          await File(
+            width == 390 ? path.replaceAll('.png', '-mobile.png') : path,
+          ).writeAsBytes(bytes!.buffer.asUint8List());
         });
       }
     });

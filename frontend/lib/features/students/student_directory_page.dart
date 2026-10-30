@@ -994,14 +994,14 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       children: [
         Text(
           labels[key]!,
-          style: const TextStyle(fontSize: 11, color: directoryInk),
+          style: const TextStyle(fontSize: 13, color: directoryInk),
         ),
         const SizedBox(height: 5),
         InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: () => chooseMany(key),
           child: Container(
-            height: 33,
+            height: 44,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -1018,7 +1018,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 13,
                       color: values.isEmpty ? muted : directoryInk,
                     ),
                   ),
@@ -1032,47 +1032,43 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     );
   }
 
-  Widget numeric(String key) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        labels[key]!,
-        style: const TextStyle(fontSize: 11, color: directoryInk),
-      ),
-      const SizedBox(height: 5),
-      SizedBox(
-        height: 33,
-        child: TextFormField(
-          key: ValueKey('$key:$controlRevision'),
-          initialValue: state[key]?.toString(),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: const TextStyle(fontSize: 11),
-          decoration: const InputDecoration(
-            hintText: 'Any',
-            isDense: true,
-            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-          ),
-          onChanged: (v) => change(key, v),
-          onFieldSubmitted: (_) => fetch(),
+  Widget numeric(String key) => SizedBox(
+    height: 56,
+    child: TextFormField(
+      key: ValueKey('$key:$controlRevision'),
+      initialValue: state[key]?.toString(),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      style: const TextStyle(fontSize: 13),
+      decoration: InputDecoration(
+        labelText: labels[key],
+        hintText: 'Any',
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 12,
         ),
       ),
-    ],
+      onChanged: (v) => change(key, v),
+      onFieldSubmitted: (_) {
+        if (!editingFilters) fetch();
+      },
+    ),
   );
   Widget single(String key) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
         labels[key]!,
-        style: const TextStyle(fontSize: 11, color: directoryInk),
+        style: const TextStyle(fontSize: 13, color: directoryInk),
       ),
       const SizedBox(height: 5),
       SizedBox(
-        height: 33,
+        height: 44,
         child: DropdownButtonFormField<String>(
           key: ValueKey('$key:${state[key]}'),
           initialValue: state[key] ?? 'any',
           isExpanded: true,
-          style: const TextStyle(fontSize: 11, color: directoryInk),
+          style: const TextStyle(fontSize: 13, color: directoryInk),
           decoration: const InputDecoration(
             isDense: true,
             contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 7),
@@ -1774,7 +1770,9 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     children: [
       IconButton(
         tooltip: 'View student profile',
-        visualDensity: VisualDensity.compact,
+        visualDensity: UiLayout.mobile(context)
+            ? VisualDensity.standard
+            : VisualDensity.compact,
         icon: const Icon(
           Icons.visibility_outlined,
           size: 18,
@@ -1787,7 +1785,9 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           tooltip: row['shortlisted'] == true
               ? 'Add to another shortlist'
               : 'Add to shortlist',
-          visualDensity: VisualDensity.compact,
+          visualDensity: UiLayout.mobile(context)
+              ? VisualDensity.standard
+              : VisualDensity.compact,
           icon: Icon(
             row['shortlisted'] == true ? Icons.star : Icons.star_outline,
             size: 20,
@@ -1798,8 +1798,28 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       PopupMenuButton<String>(
         tooltip: 'More student actions',
         icon: const Icon(Icons.more_horiz, size: 20, color: directoryInk),
-        onSelected: (v) => profile(row['id'], v),
-        itemBuilder: (_) => const [
+        onSelected: (v) {
+          if (v == 'projects') {
+            final details = projectDetailsCell(row);
+            if (details is InkWell) details.onTap?.call();
+          } else if (v == 'linkedin') {
+            discoveryOpenUrl(context, '${row['linkedin_url']}');
+          } else {
+            profile(row['id'], v);
+          }
+        },
+        itemBuilder: (_) => [
+          if ((row['project_count'] as num? ?? 0) > 0)
+            const PopupMenuItem(
+              value: 'projects',
+              child: Text('Project details'),
+            ),
+          if (row['linkedin_restricted'] != true &&
+              (row['linkedin_url'] ?? '').toString().startsWith('https://'))
+            const PopupMenuItem(
+              value: 'linkedin',
+              child: Text('Open LinkedIn'),
+            ),
           PopupMenuItem(
             value: 'academic-overview',
             child: Text('View academics'),
@@ -2146,73 +2166,153 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     );
   }
 
-  Widget resultsCards(double width) => Column(
-    children: [
-      if (data['total'] > rows.length)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: actionBusy ? null : selectMatching,
-            child: Text('Select all ${data['total']} matching students'),
-          ),
-        ),
-      Wrap(
-        spacing: 12,
-        runSpacing: 4,
-        children: [
-          for (final row in rows)
-            SizedBox(
-              width: width > 720 ? (width - 12) / 2 : width,
-              child: ProfileListCard(
-                title: row['name'],
-                avatar: avatar(row),
-                location: [
-                  row['department'],
-                  row['graduation_year'] ?? row['batch'],
-                ].where((v) => v != null && '$v'.isNotEmpty).join(' · '),
-                subtitle: text(
-                  row['student_code'],
-                  missing: row['roll_number'],
-                ),
-                selected: rowSelected(row['id']),
-                selection: Checkbox(
-                  semanticLabel:
-                      'Select ${row['name'] ?? row['roll_number'] ?? 'student'}',
+  Widget mobileStudentRecord(dynamic row) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: InkWell(
+      onTap: () => previewStudent(row['id']),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Checkbox(
+                  semanticLabel: 'Select ${row['name']}',
                   value: rowSelected(row['id']),
                   onChanged: (v) => selectRow(row['id'], v == true),
                 ),
-                onTap: () => previewStudent(row['id']),
-                tags: [
-                  if (columns.contains('linkedin')) linkedInCell(row),
-                  ProfileTag('Open profile', onTap: () => profile(row['id'])),
-                  if (columns.contains('skills'))
-                    for (final skill in (row['skills'] as List? ?? []).take(3))
-                      ProfileTag('$skill'),
-                  if (columns.contains('skills') &&
-                      (row['skills'] as List? ?? []).length > 3)
-                    ProfileTag('+${(row['skills'] as List).length - 3} skills'),
-                ],
-                details: [
-                  if (columns.contains('projects')) projectDetailsCell(row),
-                  if (columns.contains('academics') ||
-                      columns.contains('placement'))
-                    Wrap(
-                      spacing: 18,
-                      runSpacing: 10,
-                      children: [
-                        if (columns.contains('academics')) academics(row),
-                        if (columns.contains('placement')) status(row),
-                      ],
+                Expanded(
+                  child: Text(
+                    '${row['name']}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
-                ],
-                trailing: rowActions(row),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                '${text(row['department'])} · ${text(row['graduation_year'], missing: text(row['batch']))} · ${text(row['roll_number'])}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: muted),
               ),
             ),
-        ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'CGPA ${score(row['cgpa'])}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    'Backlogs ${row['active_backlogs'] ?? 'Unknown'}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  status(row),
+                ],
+              ),
+            ),
+            Align(alignment: Alignment.centerRight, child: rowActions(row)),
+          ],
+        ),
       ),
-      pagination(),
-    ],
+    ),
   );
+  Widget resultsCards(double width) => width < 700
+      ? Column(
+          children: [
+            for (final row in rows) mobileStudentRecord(row),
+            pagination(),
+          ],
+        )
+      : Column(
+          children: [
+            if (data['total'] > rows.length)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: actionBusy ? null : selectMatching,
+                  child: Text('Select all ${data['total']} matching students'),
+                ),
+              ),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                for (final row in rows)
+                  SizedBox(
+                    width: width > 720 ? (width - 12) / 2 : width,
+                    child: ProfileListCard(
+                      title: row['name'],
+                      avatar: avatar(row),
+                      location: [
+                        row['department'],
+                        row['graduation_year'] ?? row['batch'],
+                      ].where((v) => v != null && '$v'.isNotEmpty).join(' · '),
+                      subtitle: text(
+                        row['student_code'],
+                        missing: row['roll_number'],
+                      ),
+                      selected: rowSelected(row['id']),
+                      selection: Checkbox(
+                        semanticLabel:
+                            'Select ${row['name'] ?? row['roll_number'] ?? 'student'}',
+                        value: rowSelected(row['id']),
+                        onChanged: (v) => selectRow(row['id'], v == true),
+                      ),
+                      onTap: () => previewStudent(row['id']),
+                      tags: [
+                        if (columns.contains('linkedin')) linkedInCell(row),
+                        ProfileTag(
+                          'Open profile',
+                          onTap: () => profile(row['id']),
+                        ),
+                        if (columns.contains('skills'))
+                          for (final skill
+                              in (row['skills'] as List? ?? []).take(3))
+                            ProfileTag('$skill'),
+                        if (columns.contains('skills') &&
+                            (row['skills'] as List? ?? []).length > 3)
+                          ProfileTag(
+                            '+${(row['skills'] as List).length - 3} skills',
+                          ),
+                      ],
+                      details: [
+                        if (columns.contains('projects'))
+                          projectDetailsCell(row),
+                        if (columns.contains('academics') ||
+                            columns.contains('placement'))
+                          Wrap(
+                            spacing: 18,
+                            runSpacing: 10,
+                            children: [
+                              if (columns.contains('academics')) academics(row),
+                              if (columns.contains('placement')) status(row),
+                            ],
+                          ),
+                      ],
+                      trailing: rowActions(row),
+                    ),
+                  ),
+              ],
+            ),
+            pagination(),
+          ],
+        );
   Widget pagination() {
     final total = data?['total'] ?? 0;
     final pages = math.max(1, (total / pageSize).ceil());

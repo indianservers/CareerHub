@@ -19,7 +19,7 @@ class ProfileTag extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 12,
             color: onTap == null
                 ? const Color(0xFF536581)
                 : const Color(0xFF245DFF),
@@ -426,37 +426,48 @@ class Heading extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: LayoutBuilder(
-      builder: (context, box) => Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: box.maxWidth < 600 ? box.maxWidth : box.maxWidth * .65,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                if (subtitle.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: muted, fontSize: 12),
-                  ),
-                ],
-              ],
+      builder: (context, box) {
+        final text = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.headlineMedium,
             ),
-          ),
-          ?action,
-        ],
-      ),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: muted, fontSize: 12),
+              ),
+            ],
+          ],
+        );
+        if (box.maxWidth < 600 && (action == null || action is IconButton)) {
+          return Row(
+            children: [
+              Expanded(child: text),
+              ?action,
+            ],
+          );
+        }
+        return Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: box.maxWidth < 600 ? box.maxWidth : box.maxWidth * .65,
+              child: text,
+            ),
+            ?action,
+          ],
+        );
+      },
     ),
   );
 }
@@ -467,32 +478,49 @@ class Panel extends StatelessWidget {
   final Widget? trailing;
   const Panel(this.title, {super.key, required this.child, this.trailing});
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: EdgeInsets.all(UiLayout.mobile(context) ? 12 : 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+  Widget build(BuildContext context) {
+    if (UiLayout.mobile(context) &&
+        (title == 'Report & filters' || title == 'File storage')) {
+      return Card(
+        child: ExpansionTile(
+          title: Text(
+            title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          trailing: trailing,
+          maintainState: true,
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          children: [child],
+        ),
+      );
+    }
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(UiLayout.mobile(context) ? 12 : 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-              ?trailing,
-            ],
-          ),
-          const SizedBox(height: 12),
-          child,
-        ],
+                ?trailing,
+              ],
+            ),
+            const SizedBox(height: 12),
+            child,
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class Empty extends StatelessWidget {
@@ -587,7 +615,7 @@ class Status extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             color: color,
           ),

@@ -1052,7 +1052,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
 
   Widget card(String title, Widget child, {Widget? action}) => Container(
     margin: const EdgeInsets.only(bottom: 18),
-    padding: const EdgeInsets.all(24),
+    padding: EdgeInsets.all(UiLayout.mobile(context) ? 12 : 20),
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(12),
@@ -1070,22 +1070,23 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: navy,
+          if (title.isNotEmpty || action != null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: navy,
+                    ),
                   ),
                 ),
-              ),
-              ?action,
-            ],
-          ),
-          const SizedBox(height: 20),
+                ?action,
+              ],
+            ),
+          if (title.isNotEmpty || action != null) const SizedBox(height: 12),
           child,
         ],
       ),
@@ -2360,6 +2361,62 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
       ],
     ),
   );
+  Widget mobileSectionSelector() {
+    const groups = [
+      [0, 1, 2, 3, 4],
+      [5, 6, 7],
+      [8, 9, 10, 11, 12, 13],
+      [14],
+    ];
+    const names = [
+      'Basic details',
+      'Academic details',
+      'Skills & documents',
+      'Review & submit',
+    ];
+    final group = groups.indexWhere((items) => items.contains(tab));
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${group + 1}/4 · ${names[group]}',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            PopupMenuButton<int>(
+              tooltip: 'Registration steps',
+              onSelected: (i) => setState(() => tab = groups[i].first),
+              itemBuilder: (_) => [
+                for (var i = 0; i < names.length; i++)
+                  PopupMenuItem(value: i, child: Text('${i + 1}. ${names[i]}')),
+              ],
+            ),
+          ],
+        ),
+        DropdownButtonFormField<int>(
+          key: ValueKey('mobile-section-$tab'),
+          initialValue: tab,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Section'),
+          items: [
+            for (final i in groups[group])
+              DropdownMenuItem(
+                value: i,
+                child: Text(schema['tabs'][i]['title']),
+              ),
+          ],
+          onChanged: busy ? null : (i) => setState(() => tab = i!),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
   Widget readiness() {
     final count = List.generate(15, tabHasData).where((v) => v).length;
     return card(
@@ -2533,120 +2590,159 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(28),
+                  padding: UiLayout.pagePadding(context),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        spacing: 24,
-                        runSpacing: 16,
-                        children: [
-                          const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Students  /  Add Student',
-                                style: TextStyle(color: muted),
-                              ),
-                              SizedBox(height: 18),
-                              Text(
-                                'Add Student',
+                      if (UiLayout.mobile(context))
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Add student',
                                 style: TextStyle(
                                   fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF080F24),
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              SizedBox(height: 6),
-                              Text(
-                                'Build a complete student profile for better placement matches.',
-                                style: TextStyle(color: muted),
-                              ),
-                            ],
-                          ),
-                          Wrap(
-                            spacing: 10,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: busy
-                                    ? null
-                                    : () => context.go('/settings/student360'),
-                                icon: const Icon(Icons.file_upload_outlined),
-                                label: const Text('Import Students'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: busy || studentId != null
-                                    ? null
-                                    : () => act(),
-                                icon: const Icon(Icons.save_outlined),
-                                label: const Text('Save Draft'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      entryTools(),
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: LayoutBuilder(
-                          builder: (_, c) {
-                            final columns = c.maxWidth > 1100
-                                ? 8
-                                : c.maxWidth > 740
-                                ? 5
-                                : c.maxWidth > 450
-                                ? 3
-                                : 2;
-                            return Wrap(
+                            ),
+                            IconButton(
+                              tooltip: 'Save draft',
+                              onPressed: busy || studentId != null
+                                  ? null
+                                  : () => act(),
+                              icon: const Icon(Icons.save_outlined),
+                            ),
+                            IconButton(
+                              tooltip: 'Import students',
+                              onPressed: busy
+                                  ? null
+                                  : () => context.go('/settings/student360'),
+                              icon: const Icon(Icons.upload_file_outlined),
+                            ),
+                          ],
+                        )
+                      else
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 24,
+                          runSpacing: 16,
+                          children: [
+                            const Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                for (var i = 0; i < 15; i++)
-                                  SizedBox(
-                                    width: c.maxWidth / columns,
-                                    child: TextButton.icon(
-                                      style: TextButton.styleFrom(
-                                        backgroundColor: i == tab
-                                            ? const Color(0xFFEEF1FF)
-                                            : Colors.white,
-                                        foregroundColor: i == tab
-                                            ? const Color(0xFF3135EE)
-                                            : navy,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 16,
-                                          horizontal: 6,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            5,
+                                Text(
+                                  'Students  /  Add Student',
+                                  style: TextStyle(color: muted),
+                                ),
+                                SizedBox(height: 18),
+                                Text(
+                                  'Add Student',
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF080F24),
+                                  ),
+                                ),
+                                SizedBox(height: 6),
+                                Text(
+                                  'Build a complete student profile for better placement matches.',
+                                  style: TextStyle(color: muted),
+                                ),
+                              ],
+                            ),
+                            Wrap(
+                              spacing: 10,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: busy
+                                      ? null
+                                      : () =>
+                                            context.go('/settings/student360'),
+                                  icon: const Icon(Icons.file_upload_outlined),
+                                  label: const Text('Import Students'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: busy || studentId != null
+                                      ? null
+                                      : () => act(),
+                                  icon: const Icon(Icons.save_outlined),
+                                  label: const Text('Save Draft'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      const SizedBox(height: 16),
+                      if (UiLayout.mobile(context))
+                        ExpansionTile(
+                          title: const Text('Entry tools'),
+                          children: [entryTools()],
+                        )
+                      else
+                        entryTools(),
+                      const SizedBox(height: 16),
+                      if (UiLayout.mobile(context))
+                        mobileSectionSelector()
+                      else
+                        Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: LayoutBuilder(
+                            builder: (_, c) {
+                              final columns = c.maxWidth > 1100
+                                  ? 8
+                                  : c.maxWidth > 740
+                                  ? 5
+                                  : c.maxWidth > 450
+                                  ? 3
+                                  : 2;
+                              return Wrap(
+                                children: [
+                                  for (var i = 0; i < 15; i++)
+                                    SizedBox(
+                                      width: c.maxWidth / columns,
+                                      child: TextButton.icon(
+                                        style: TextButton.styleFrom(
+                                          backgroundColor: i == tab
+                                              ? const Color(0xFFEEF1FF)
+                                              : Colors.white,
+                                          foregroundColor: i == tab
+                                              ? const Color(0xFF3135EE)
+                                              : navy,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 16,
+                                            horizontal: 6,
                                           ),
-                                          side: BorderSide(
-                                            color: i == tab
-                                                ? const Color(0xFF4845FF)
-                                                : Colors.transparent,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              5,
+                                            ),
+                                            side: BorderSide(
+                                              color: i == tab
+                                                  ? const Color(0xFF4845FF)
+                                                  : Colors.transparent,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      onPressed: busy
-                                          ? null
-                                          : () => setState(() => tab = i),
-                                      icon: Icon(icons[i], size: 20),
-                                      label: Text(
-                                        schema['tabs'][i]['title'],
-                                        style: const TextStyle(fontSize: 11),
+                                        onPressed: busy
+                                            ? null
+                                            : () => setState(() => tab = i),
+                                        icon: Icon(icons[i], size: 20),
+                                        label: Text(
+                                          schema['tabs'][i]['title'],
+                                          style: const TextStyle(fontSize: 11),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
-                            );
-                          },
+                                ],
+                              );
+                            },
+                          ),
                         ),
-                      ),
                       const SizedBox(height: 20),
                       if (error != null)
                         Container(
@@ -2669,7 +2765,15 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                                   SizedBox(width: 300, child: readiness()),
                                 ],
                               )
-                            : Column(children: [tabContent(), readiness()]),
+                            : Column(
+                                children: [
+                                  tabContent(),
+                                  ExpansionTile(
+                                    title: const Text('Progress & photo'),
+                                    children: [readiness()],
+                                  ),
+                                ],
+                              ),
                       ),
                     ],
                   ),
@@ -2678,8 +2782,8 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 28,
-                  vertical: 14,
+                  horizontal: 12,
+                  vertical: 10,
                 ),
                 decoration: const BoxDecoration(
                   color: Colors.white,

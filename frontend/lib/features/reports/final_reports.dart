@@ -608,16 +608,15 @@ class _PlacementAnalyticsPageState extends State<PlacementAnalyticsPage> {
                 }),
                 child: const Text('Clear cohort filters'),
               ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ResponsiveKpiGrid(
+          children: [
             for (final e in (data['metrics'] as Map).entries)
-              SizedBox(
-                width: 190,
-                child: Panel(
-                  fieldLabel(e.key),
-                  child: Text(
-                    '${e.value ?? '—'}',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ),
+              CompactKpiCard(
+                label: fieldLabel(e.key),
+                value: '${e.value ?? '—'}',
               ),
           ],
         ),
