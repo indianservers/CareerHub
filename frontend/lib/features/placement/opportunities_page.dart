@@ -9,6 +9,7 @@ class OpportunitiesPage extends StatefulWidget {
 class _OpportunitiesPageState extends State<OpportunitiesPage> {
   int page = 1;
   String view = 'all', query = '';
+  final submitting = <String>{};
   @override
   Widget build(BuildContext context) => Remote(
     key: ValueKey('$page:$view:$query'),
@@ -50,11 +51,29 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
         ),
         const SizedBox(height: 20),
         if ((data['items'] as List).isEmpty)
-          const Panel(
+          Panel(
             'Recruitment opportunities',
-            child: Empty(
-              'No published opportunities yet',
-              'Published drives will appear here with your eligibility explanation.',
+            child: Column(
+              children: [
+                Empty(
+                  query.isNotEmpty || view != 'all'
+                      ? 'No matching opportunities'
+                      : 'No published opportunities yet',
+                  query.isNotEmpty || view != 'all'
+                      ? 'Try another search or reset your filters.'
+                      : 'Published drives will appear here with your eligibility explanation.',
+                ),
+                if (query.isNotEmpty || view != 'all')
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() {
+                      query = '';
+                      view = 'all';
+                      page = 1;
+                    }),
+                    icon: const Icon(Icons.filter_alt_off_outlined),
+                    label: const Text('Reset filters'),
+                  ),
+              ],
             ),
           ),
         for (final item in data['items'])
@@ -151,7 +170,8 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
                   const SizedBox(height: 12),
                   FilledButton.icon(
                     onPressed:
-                        item['eligibility']['outcome'] == 'eligible' &&
+                        !submitting.contains(item['job_role']['id']) &&
+                            item['eligibility']['outcome'] == 'eligible' &&
                             item['application_status'] == null &&
                             [
                               'published',
@@ -166,6 +186,9 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
                               DateTime.parse(item['drive']['application_end']),
                             )
                         ? () async {
+                            final roleId = '${item['job_role']['id']}';
+                            if (submitting.contains(roleId)) return;
+                            setState(() => submitting.add(roleId));
                             final confirm = await showDialog<bool>(
                               context: context,
                               builder: (c) => AlertDialog(
@@ -205,11 +228,16 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
                                 }
                               }
                             }
+                            if (mounted) {
+                              setState(() => submitting.remove(roleId));
+                            }
                           }
                         : null,
                     icon: const Icon(Icons.send_outlined),
                     label: Text(
-                      item['application_status'] != null
+                      submitting.contains(item['job_role']['id'])
+                          ? 'Submitting…'
+                          : item['application_status'] != null
                           ? 'Applied · ${fieldLabel(item['application_status'])}'
                           : 'Apply for this role',
                     ),

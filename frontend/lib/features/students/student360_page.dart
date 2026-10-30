@@ -128,12 +128,15 @@ String fieldLabel(String key) => key
     .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
     .join(' ');
 const studentGroups = {
-  'Profile': [
+  'Overview': ['overview'],
+  'Personal': [
     'master',
     'contacts',
     'guardians',
     'emergency-contacts',
     'addresses',
+    'identity-details',
+    'profile-consent',
   ],
   'Academics': [
     'academic-overview',
@@ -145,7 +148,7 @@ const studentGroups = {
     'backlogs',
     'academic-gaps',
   ],
-  'Professional': [
+  'Skills & Projects': [
     'skills',
     'certifications',
     'projects',
@@ -158,10 +161,16 @@ const studentGroups = {
     'training',
   ],
   'Documents': ['documents'],
-  'Identity & consent': ['identity-details', 'profile-consent'],
-  'Placement': ['placement-preferences', 'placement-history'],
-  'Activity': ['activity'],
-  'Corrections': ['correction-requests'],
+  'Placements': [
+    'placement-history',
+    'placement-applications',
+    'eligibility-results',
+    'shortlisted-applications',
+    'placement-interviews',
+    'placement-offers',
+    'placement-preferences',
+  ],
+  'Activity': ['activity', 'correction-requests'],
 };
 
 class Student360Page extends StatefulWidget {
@@ -171,7 +180,7 @@ class Student360Page extends StatefulWidget {
   const Student360Page({
     super.key,
     required this.id,
-    this.initialSection = 'master',
+    this.initialSection = 'overview',
     this.returnTo,
   });
   @override
@@ -179,20 +188,91 @@ class Student360Page extends StatefulWidget {
 }
 
 class _Student360PageState extends State<Student360Page> {
-  String group = 'Profile', section = 'master';
+  String group = 'Overview', section = 'overview';
+  final sectionState =
+      <String, ({int page, String query, String sort, String verification})>{};
+  final lastSection = <String, String>{};
+  bool uploadingPhoto = false;
   int page = 1, revision = 0;
   String sectionQuery = '', sectionSort = 'created_at', verificationFilter = '';
   String get base => '/v1/students/${widget.id}';
   @override
   void initState() {
     super.initState();
+    syncSection();
+  }
+
+  void syncSection() {
+    final requested = widget.initialSection;
     for (final entry in studentGroups.entries) {
-      if (entry.value.contains(widget.initialSection)) {
+      if (entry.value.contains(requested)) {
         group = entry.key;
-        section = widget.initialSection;
-        break;
+        section = requested;
+        final saved = sectionState[section];
+        page = saved?.page ?? 1;
+        sectionQuery = saved?.query ?? '';
+        sectionSort = saved?.sort ?? 'created_at';
+        verificationFilter = saved?.verification ?? '';
+        return;
       }
     }
+    group = 'Overview';
+    section = 'overview';
+  }
+
+  @override
+  void didUpdateWidget(Student360Page old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id || old.initialSection != widget.initialSection) {
+      sectionState[section] = (
+        page: page,
+        query: sectionQuery,
+        sort: sectionSort,
+        verification: verificationFilter,
+      );
+      if (old.id != widget.id) {
+        sectionState.clear();
+        lastSection.clear();
+      }
+      syncSection();
+    }
+  }
+
+  void selectSection(String next) {
+    sectionState[section] = (
+      page: page,
+      query: sectionQuery,
+      sort: sectionSort,
+      verification: verificationFilter,
+    );
+    lastSection[group] = section;
+    final target = studentGroups.entries
+        .firstWhere((e) => e.value.contains(next))
+        .key;
+    if (GoRouter.maybeOf(context) == null) {
+      setState(() {
+        group = target;
+        section = next;
+        final saved = sectionState[next];
+        page = saved?.page ?? 1;
+        sectionQuery = saved?.query ?? '';
+        sectionSort = saved?.sort ?? 'created_at';
+        verificationFilter = saved?.verification ?? '';
+      });
+      return;
+    }
+    final uri = GoRouterState.of(context).uri;
+    context.go(
+      uri
+          .replace(
+            queryParameters: {
+              ...uri.queryParameters,
+              'tab': detailTabId(target),
+              'section': next,
+            },
+          )
+          .toString(),
+    );
   }
 
   void reload() => setState(() {
@@ -206,13 +286,17 @@ class _Student360PageState extends State<Student360Page> {
       path: '/v1/student-schema',
       builder: (schema, _) {
         final student = overview['student'];
-        final summaries = overview['academic_summaries'] as List;
-        final allowed = List<String>.from(
-          overview['permissions'][section] ?? [],
-        );
+        final allowed = api.can('students.read')
+            ? List<String>.from(overview['permissions'][section] ?? [])
+            : <String>[];
         final officer = overview['is_officer'] == true;
-        return PageContent(
-          children: [
+        return DetailTabbedPage(
+          cacheVersion: revision,
+          retainPanels: false,
+          selected: group,
+          onSelected: (label) =>
+              selectSection(lastSection[label] ?? studentGroups[label]!.first),
+          header: [
             Wrap(
               spacing: 12,
               children: [
@@ -237,765 +321,763 @@ class _Student360PageState extends State<Student360Page> {
                   ),
               ],
             ),
-            const SizedBox(height: 14),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Wrap(
-                  spacing: 24,
-                  runSpacing: 20,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    StudentPhoto(
-                      studentId: widget.id,
-                      version: student['record_version'],
-                      hasPhoto: student['profile_photo_reference'] != null,
-                    ),
-                    SizedBox(
-                      width: 300,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            student['full_name'],
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          const SizedBox(height: 9),
-                          SelectableText(
-                            '${student['student_code']}  ·  ${student['roll_number']}',
-                            style: const TextStyle(color: muted),
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              Status(student['student_status']),
-                              Status(
-                                student['profile_verification_status'] ??
-                                    'pending',
-                              ),
-                              if (!officer) const Status('Protected records'),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Info(
-                      'Profile completeness',
-                      '${overview['profile_completeness']}%',
-                    ),
-                    Info(
-                      'Computed CGPA',
-                      summaries.isEmpty || summaries.first['cgpa'] == null
-                          ? 'Not computed'
-                          : '${summaries.first['cgpa']} / ${summaries.first['scale']}',
-                    ),
-                    Info(
-                      'Active / historical backlogs',
-                      summaries.isEmpty
-                          ? 'Not recorded'
-                          : '${summaries.first['active_backlogs']} / ${summaries.first['historical_backlogs']}',
-                    ),
-                    if (officer)
-                      TextButton.icon(
-                        onPressed: () async {
-                          final picked = await FilePicker.pickFile(
-                            type: FileType.custom,
-                            allowedExtensions: ['png', 'jpg', 'jpeg'],
-                          );
-                          if (picked == null) {
-                            return;
-                          }
-                          final bytes = await picked.readAsBytes();
-                          try {
-                            await api.request(
-                              '$base/photo',
-                              method: 'POST',
-                              data: FormData.fromMap({
-                                'expected_version': student['record_version'],
-                                'file': MultipartFile.fromBytes(
-                                  bytes,
-                                  filename: picked.name,
-                                  contentType: DioMediaType.parse(
-                                    picked.extension == 'png'
-                                        ? 'image/png'
-                                        : 'image/jpeg',
-                                  ),
-                                ),
-                              }),
-                            );
-                            reload();
-                          } catch (e) {
-                            if (context.mounted) {
-                              toast(context, errorText(e));
-                            }
-                          }
-                        },
-                        icon: const Icon(Icons.add_a_photo_outlined),
-                        label: const Text('Photo'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 48,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: studentGroups.keys
-                    .map(
-                      (key) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(key),
-                          selected: group == key,
-                          showCheckmark: false,
-                          onSelected: (_) => setState(() {
-                            group = key;
-                            section = studentGroups[key]!.first;
-                            page = 1;
-                            sectionQuery = '';
-                            sectionSort = 'created_at';
-                            verificationFilter = '';
-                          }),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-            if (studentGroups[group]!.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: studentGroups[group]!
-                      .map(
-                        (key) => ActionChip(
-                          backgroundColor: section == key
-                              ? const Color(0xFFE5EDFF)
-                              : Colors.white,
-                          label: Text(
-                            '${fieldLabel(key)}${overview['section_counts'][key] != null ? ' · ${overview['section_counts'][key]}' : ''}',
-                            style: TextStyle(
-                              color: section == key ? blue : muted,
-                            ),
-                          ),
-                          onPressed: () => setState(() {
-                            section = key;
-                            page = 1;
-                            sectionQuery = '';
-                            sectionSort = 'created_at';
-                            verificationFilter = '';
-                          }),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            const SizedBox(height: 20),
-            if (section == 'master')
-              Panel(
-                'Identity & admissions',
-                trailing: allowed.isNotEmpty
-                    ? TextButton.icon(
-                        onPressed: () async {
-                          if (await editStudentRecord(
-                            context,
-                            widget.id,
-                            'master',
-                            schema,
-                            student,
-                            allowed,
-                          )) {
-                            reload();
-                          }
-                        },
-                        icon: const Icon(Icons.edit_outlined, size: 16),
-                        label: const Text('Edit'),
-                      )
-                    : null,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 24,
-                      runSpacing: 20,
-                      children:
-                          (schema['sections']['master']['schema']['properties']
-                                  as Map)
-                              .keys
-                              .where((k) => student[k] != null)
-                              .map<Widget>(
-                                (key) => Info(
-                                  fieldLabel(key),
-                                  '${overview['reference_labels']?[key] ?? student[key]}',
-                                ),
-                              )
-                              .toList(),
-                    ),
-                    const SizedBox(height: 20),
-                    if (officer &&
-                        student['profile_verification_status'] != 'verified')
-                      FilledButton.icon(
-                        onPressed: () => action(
-                          '$base/master/${widget.id}/verify?expected_version=${student['record_version']}',
-                        ),
-                        icon: const Icon(Icons.verified_outlined),
-                        label: const Text('Verify identity'),
-                      ),
-                    if (!officer)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 14),
-                        child: TextButton.icon(
-                          onPressed: () =>
-                              correction(schema, 'master', student),
-                          icon: const Icon(Icons.edit_note),
-                          label: const Text('Request a correction'),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            if (section == 'academic-overview')
-              Remote(
-                path: '$base/academics',
-                builder: (data, _) => Column(
-                  children: [
-                    if ((data['summaries'] as List).isEmpty)
-                      const Panel(
-                        'Academic progress',
-                        child: Empty(
-                          'No degree enrollment recorded',
-                          'Create an enrollment with an approved grading scheme before entering semester subjects.',
-                        ),
-                      ),
-                    for (final summary in data['summaries'])
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Panel(
-                          summary['university'],
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                spacing: 24,
-                                runSpacing: 20,
-                                children: [
-                                  Info(
-                                    'CGPA',
-                                    '${summary['cgpa'] ?? 'Unknown'} / ${summary['scale']}',
-                                  ),
-                                  Info(
-                                    'Percentage',
-                                    '${summary['percentage'] ?? 'No conversion policy'}',
-                                  ),
-                                  Info(
-                                    'Credits earned / attempted',
-                                    '${summary['earned_credits']} / ${summary['attempted_credits']}',
-                                  ),
-                                  Info(
-                                    'Semesters recorded',
-                                    '${summary['recorded_semesters']} / ${summary['expected_semesters']}',
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 18),
-                              Text(
-                                summary['calculation'],
-                                style: const TextStyle(
-                                  color: muted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              for (final semester
-                                  in summary['semester_summaries'] ?? [])
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    'Semester ${semester['number']} · Computed SGPA ${semester['sgpa'] ?? 'Not computed'}',
-                                  ),
-                                  subtitle: Text(
-                                    '${semester['earned_credits']} / ${semester['credits']} credits · ${semester['subjects_with_results']} of ${semester['subjects_recorded']} subjects have results',
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    Panel(
-                      'Semester progress',
-                      child: Column(
-                        children: (data['semesters'] as List)
-                            .map<Widget>(
-                              (s) => ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: CircleAvatar(
-                                  child: Text('${s['number']}'),
-                                ),
-                                title: Text(
-                                  'Semester ${s['number']} · ${s['academic_year']}',
-                                ),
-                                subtitle: Text(
-                                  'SGPA ${s['sgpa'] ?? 'Unknown'} · ${s['earned_credits']} credits',
-                                ),
-                                trailing: Status(s['verification']),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (section == 'documents')
-              Student360Documents(studentId: widget.id, officer: officer),
-            if (section == 'placement-history')
-              PlacementTimeline(studentId: widget.id),
-            if (section == 'backlogs')
-              Remote(
-                path: '$base/backlogs',
-                builder: (data, _) => Panel(
-                  'Subject-wise backlog timeline',
-                  child: (data['items'] as List).isEmpty
-                      ? const Empty(
-                          'No backlog history recorded',
-                          'Failed attempts are preserved after supplementary clearance.',
-                        )
-                      : Column(
-                          children: (data['items'] as List)
-                              .map<Widget>(
-                                (row) => ExpansionTile(
-                                  title: Text(
-                                    '${row['subject_code']} · ${row['subject_name']}',
-                                  ),
-                                  subtitle: Text(
-                                    '${row['number_of_attempts']} attempts · ${row['active'] ? 'Active' : 'Cleared ${row['clearance_date']}'}',
-                                  ),
-                                  children: (row['attempts'] as List)
-                                      .map<Widget>(
-                                        (a) => ListTile(
-                                          title: Text(
-                                            'Attempt ${a['attempt_number']} · ${a['exam_date']}',
-                                          ),
-                                          trailing: Status(a['result_status']),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                              )
-                              .toList(),
-                        ),
-                ),
-              ),
-            if (section == 'activity')
-              Remote(
-                path: '$base/activity?page=$page',
-                builder: (data, _) => Panel(
-                  'Student change history',
-                  child: Column(
-                    children: [
-                      for (final row in data['items'])
-                        ExpansionTile(
-                          title: Text(
-                            '${fieldLabel(row['section'])} · ${row['action']}',
-                          ),
-                          subtitle: Text('${row['created_at']}'),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: SelectableText(
-                                const JsonEncoder.withIndent('  ').convert(
-                                  row['after_values'] ??
-                                      {'changed_fields': row['changed_fields']},
-                                ),
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ],
-                        ),
-                      pager(data['total']),
-                    ],
+            StudentProfileHeader(
+              overview: overview,
+              studentId: widget.id,
+              actions: [
+                if (api.can('students.read') &&
+                    (overview['permissions']['master'] as List? ?? [])
+                        .isNotEmpty)
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      if (await editStudentRecord(
+                        context,
+                        widget.id,
+                        'master',
+                        schema,
+                        student,
+                        List<String>.from(overview['permissions']['master']),
+                      )) {
+                        reload();
+                      }
+                    },
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('Edit personal details'),
                   ),
-                ),
-              ),
-            if (section == 'correction-requests')
-              Remote(
-                path: '$base/correction-requests',
-                builder: (data, _) => Panel(
-                  'Correction requests',
-                  child: (data['items'] as List).isEmpty
-                      ? const Empty(
-                          'No correction requests',
-                          'Use Request a correction on an inaccurate protected record.',
-                        )
-                      : Column(
-                          children: (data['items'] as List)
-                              .map<Widget>(
-                                (row) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    '${fieldLabel(row['section'])} · ${fieldLabel(row['field'])}',
-                                  ),
-                                  subtitle: Text(
-                                    '${row['reason']}\nProposed: ${row['proposed_value']['value']}',
-                                  ),
-                                  isThreeLine: true,
-                                  trailing:
-                                      officer && row['status'] == 'pending'
-                                      ? TextButton(
-                                          onPressed: () async {
-                                            if (await showEditor(
-                                              context,
-                                              'Review correction',
-                                              const [
-                                                FieldSpec(
-                                                  'decision',
-                                                  'Decision',
-                                                  required: true,
-                                                  options: {
-                                                    'approved':
-                                                        'Approve and apply',
-                                                    'rejected': 'Reject',
-                                                  },
-                                                ),
-                                                FieldSpec(
-                                                  'notes',
-                                                  'Review notes',
-                                                  required: true,
-                                                  type: 'multiline',
-                                                ),
-                                              ],
-                                              {},
-                                              (values) => api.request(
-                                                '/v1/correction-requests/${row['id']}/review',
-                                                method: 'POST',
-                                                data: values,
-                                              ),
-                                            )) {
-                                              reload();
-                                            }
-                                          },
-                                          child: const Text('Review'),
-                                        )
-                                      : Status(row['status']),
-                                ),
-                              )
-                              .toList(),
-                        ),
-                ),
-              ),
-            if (schema['sections'].containsKey(section) && section != 'master')
-              Remote(
-                key: ValueKey(
-                  '$section:$page:$sectionQuery:$sectionSort:$verificationFilter',
-                ),
-                path:
-                    '$base/$section?${Uri(queryParameters: {'page': '$page', 'q': sectionQuery, 'sort': sectionSort, 'verification': verificationFilter}).query}',
-                builder: (data, _) => Panel(
-                  fieldLabel(section),
-                  trailing: allowed.isNotEmpty
-                      ? TextButton.icon(
-                          onPressed: () async {
-                            if (await editStudentRecord(
-                              context,
-                              widget.id,
-                              section,
-                              schema,
-                              null,
-                              allowed,
-                            )) {
-                              reload();
-                            }
-                          },
-                          icon: const Icon(Icons.add, size: 16),
-                          label: const Text('Add record'),
-                        )
-                      : null,
-                  child: Column(
-                    children: [
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          SizedBox(
-                            width: 260,
-                            child: TextFormField(
-                              key: ValueKey('search-$section-$sectionQuery'),
-                              initialValue: sectionQuery,
-                              decoration: const InputDecoration(
-                                labelText: 'Search this section',
-                                prefixIcon: Icon(Icons.search),
-                              ),
-                              onFieldSubmitted: (value) => setState(() {
-                                sectionQuery = value;
-                                page = 1;
-                              }),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 220,
-                            child: DropdownButtonFormField<String>(
-                              isExpanded: true,
-                              initialValue: sectionSort,
-                              decoration: const InputDecoration(
-                                labelText: 'Sort records',
-                              ),
-                              items:
-                                  <String>{
-                                        'created_at',
-                                        '-created_at',
-                                        ...((schema['sections'][section]['schema']['properties']
-                                                as Map)
-                                            .keys
-                                            .cast<String>()
-                                            .where(
-                                              (key) => !key.endsWith('_id'),
-                                            )),
-                                      }
-                                      .map(
-                                        (key) => DropdownMenuItem(
-                                          value: key,
-                                          child: Text(
-                                            key == '-created_at'
-                                                ? 'Newest first'
-                                                : fieldLabel(key),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                              onChanged: (value) => setState(() {
-                                sectionSort = value!;
-                                page = 1;
-                              }),
-                            ),
-                          ),
-                          if (![
-                            'contacts',
-                            'guardians',
-                            'addresses',
-                            'emergency-contacts',
-                            'subjects',
-                            'project-members',
-                          ].contains(section))
-                            SizedBox(
-                              width: 180,
-                              child: DropdownButtonFormField<String>(
-                                isExpanded: true,
-                                initialValue: verificationFilter,
-                                decoration: const InputDecoration(
-                                  labelText: 'Verification',
-                                ),
-                                items: ['', 'pending', 'verified', 'rejected']
-                                    .map(
-                                      (value) => DropdownMenuItem(
-                                        value: value,
-                                        child: Text(
-                                          value.isEmpty
-                                              ? 'All statuses'
-                                              : fieldLabel(value),
+                if (officer)
+                  TextButton.icon(
+                    onPressed: uploadingPhoto
+                        ? null
+                        : () => uploadPhoto(student),
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+                    label: Text(uploadingPhoto ? 'Uploading…' : 'Photo'),
+                  ),
+              ],
+            ),
+          ],
+          panes: [
+            for (final label in studentGroups.keys)
+              DetailPane(
+                label,
+                studentTabIcons[label]!,
+                label == group
+                    ? [
+                        if (studentGroups[group]!.length > 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: studentGroups[group]!
+                                  .map(
+                                    (key) => ActionChip(
+                                      backgroundColor: section == key
+                                          ? const Color(0xFFE5EDFF)
+                                          : Colors.white,
+                                      label: Text(
+                                        '${fieldLabel(key)}${overview['section_counts'][key] != null ? ' · ${overview['section_counts'][key]}' : ''}',
+                                        style: TextStyle(
+                                          color: section == key ? blue : muted,
                                         ),
                                       ),
-                                    )
-                                    .toList(),
-                                onChanged: (value) => setState(() {
-                                  verificationFilter = value!;
-                                  page = 1;
-                                }),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      if ((data['items'] as List).isEmpty)
-                        const Empty(
-                          'No records yet',
-                          'Unknown information remains blank until it is recorded.',
-                        ),
-                      for (final row in data['items'])
-                        Card(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          child: ExpansionTile(
-                            title: Text(
-                              '${row['title'] ?? row['name'] ?? row['institution_name'] ?? row['subject_name'] ?? row['employer'] ?? row['member_name'] ?? row['language'] ?? row['value'] ?? row['university'] ?? row['line1'] ?? row['reason'] ?? (row['number'] != null ? 'Semester ${row['number']}' : 'Attempt ${row['attempt_number']}')}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            subtitle: row['verification'] != null
-                                ? Text(
-                                    'Verification: ${row['verification']}',
-                                    style: const TextStyle(
-                                      color: muted,
-                                      fontSize: 12,
+                                      onPressed: () => selectSection(key),
                                     ),
                                   )
+                                  .toList(),
+                            ),
+                          ),
+                        const SizedBox(height: 20),
+                        if (section == 'overview')
+                          StudentProfileOverview(
+                            overview: overview,
+                            studentId: widget.id,
+                            onOpen: selectSection,
+                          ),
+                        if (section == 'master')
+                          Panel(
+                            'Identity & admissions',
+                            trailing: allowed.isNotEmpty
+                                ? TextButton.icon(
+                                    onPressed: () async {
+                                      if (await editStudentRecord(
+                                        context,
+                                        widget.id,
+                                        'master',
+                                        schema,
+                                        student,
+                                        allowed,
+                                      )) {
+                                        reload();
+                                      }
+                                    },
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Edit'),
+                                  )
                                 : null,
-                            childrenPadding: const EdgeInsets.all(16),
-                            children: [
-                              Wrap(
-                                spacing: 20,
-                                runSpacing: 18,
-                                children:
-                                    (schema['sections'][section]['schema']['properties']
-                                            as Map)
-                                        .keys
-                                        .where(
-                                          (key) =>
-                                              row[key] != null &&
-                                              '${row[key]}'.isNotEmpty,
-                                        )
-                                        .map<Widget>(
-                                          (key) => Info(
-                                            fieldLabel(
-                                              key.toString().replaceAll(
-                                                '_id',
-                                                '',
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 24,
+                                  runSpacing: 20,
+                                  children:
+                                      (schema['sections']['master']['schema']['properties']
+                                              as Map)
+                                          .keys
+                                          .where((k) => student[k] != null)
+                                          .map<Widget>(
+                                            (key) => Info(
+                                              fieldLabel(key),
+                                              '${overview['reference_labels']?[key] ?? student[key]}',
+                                            ),
+                                          )
+                                          .toList(),
+                                ),
+                                const SizedBox(height: 20),
+                                if (officer &&
+                                    student['profile_verification_status'] !=
+                                        'verified')
+                                  FilledButton.icon(
+                                    onPressed: () => action(
+                                      '$base/master/${widget.id}/verify?expected_version=${student['record_version']}',
+                                    ),
+                                    icon: const Icon(Icons.verified_outlined),
+                                    label: const Text('Verify identity'),
+                                  ),
+                                if (!officer && api.can('students.read'))
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 14),
+                                    child: TextButton.icon(
+                                      onPressed: () =>
+                                          correction(schema, 'master', student),
+                                      icon: const Icon(Icons.edit_note),
+                                      label: const Text('Request a correction'),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        if (section == 'academic-overview')
+                          Remote(
+                            path: '$base/academics',
+                            builder: (data, _) => Column(
+                              children: [
+                                if ((data['summaries'] as List).isEmpty)
+                                  const Panel(
+                                    'Academic progress',
+                                    child: Empty(
+                                      'No degree enrollment recorded',
+                                      'Create an enrollment with an approved grading scheme before entering semester subjects.',
+                                    ),
+                                  ),
+                                for (final summary in data['summaries'])
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 16),
+                                    child: Panel(
+                                      summary['university'],
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Wrap(
+                                            spacing: 24,
+                                            runSpacing: 20,
+                                            children: [
+                                              Info(
+                                                'CGPA',
+                                                '${summary['cgpa'] ?? 'Unknown'} / ${summary['scale']}',
+                                              ),
+                                              Info(
+                                                'Percentage',
+                                                '${summary['percentage'] ?? 'No conversion policy'}',
+                                              ),
+                                              Info(
+                                                'Credits earned / attempted',
+                                                '${summary['earned_credits']} / ${summary['attempted_credits']}',
+                                              ),
+                                              Info(
+                                                'Semesters recorded',
+                                                '${summary['recorded_semesters']} / ${summary['expected_semesters']}',
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 18),
+                                          Text(
+                                            summary['calculation'],
+                                            style: const TextStyle(
+                                              color: muted,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          for (final semester
+                                              in summary['semester_summaries'] ??
+                                                  [])
+                                            ListTile(
+                                              contentPadding: EdgeInsets.zero,
+                                              title: Text(
+                                                'Semester ${semester['number']} · Computed SGPA ${semester['sgpa'] ?? 'Not computed'}',
+                                              ),
+                                              subtitle: Text(
+                                                '${semester['earned_credits']} / ${semester['credits']} credits · ${semester['subjects_with_results']} of ${semester['subjects_recorded']} subjects have results',
                                               ),
                                             ),
-                                            '${row['reference_labels']?[key] ?? row[key]}',
-                                          ),
-                                        )
-                                        .toList(),
-                              ),
-                              if (section == 'subjects')
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 16),
-                                  child: Wrap(
-                                    spacing: 20,
-                                    runSpacing: 16,
-                                    children: [
-                                      Info(
-                                        'Attempts',
-                                        '${row['attempt_count'] ?? 0}',
+                                        ],
                                       ),
-                                      if (row['latest_attempt'] != null) ...[
-                                        Info(
-                                          'Latest internal / external marks',
-                                          '${row['latest_attempt']['internal_marks']} / ${row['latest_attempt']['external_marks']}',
-                                        ),
-                                        Info(
-                                          'Grade / points',
-                                          '${row['latest_attempt']['grade']} / ${row['latest_attempt']['grade_points']}',
-                                        ),
-                                        Info(
-                                          'Result',
-                                          '${row['latest_attempt']['result_status']}',
+                                    ),
+                                  ),
+                                StudentSemesterMarks(data: data),
+                              ],
+                            ),
+                          ),
+                        if (section == 'documents')
+                          Student360Documents(
+                            studentId: widget.id,
+                            officer: officer,
+                          ),
+                        if (studentRecruitmentKinds.containsKey(section))
+                          StudentRecruitmentRecords(
+                            studentId: widget.id,
+                            section: section,
+                            page: page,
+                            onPage: (value) => setState(() => page = value),
+                          ),
+                        if (section == 'placement-history')
+                          PlacementTimeline(studentId: widget.id),
+                        if (section == 'backlogs')
+                          Remote(
+                            path: '$base/backlogs',
+                            builder: (data, _) => Panel(
+                              'Subject-wise backlog timeline',
+                              child: (data['items'] as List).isEmpty
+                                  ? const Empty(
+                                      'No backlog history recorded',
+                                      'Failed attempts are preserved after supplementary clearance.',
+                                    )
+                                  : Column(
+                                      children: (data['items'] as List)
+                                          .map<Widget>(
+                                            (row) => ExpansionTile(
+                                              title: Text(
+                                                '${row['subject_code']} · ${row['subject_name']}',
+                                              ),
+                                              subtitle: Text(
+                                                '${row['number_of_attempts']} attempts · ${row['active'] ? 'Active' : 'Cleared ${row['clearance_date']}'}',
+                                              ),
+                                              children: (row['attempts'] as List)
+                                                  .map<Widget>(
+                                                    (a) => ListTile(
+                                                      title: Text(
+                                                        'Attempt ${a['attempt_number']} · ${a['exam_date']}',
+                                                      ),
+                                                      trailing: Status(
+                                                        a['result_status'],
+                                                      ),
+                                                    ),
+                                                  )
+                                                  .toList(),
+                                            ),
+                                          )
+                                          .toList(),
+                                    ),
+                            ),
+                          ),
+                        if (section == 'activity')
+                          Remote(
+                            path: '$base/activity?page=$page',
+                            builder: (data, _) => Panel(
+                              'Student change history',
+                              child: Column(
+                                children: [
+                                  for (final row in data['items'])
+                                    ExpansionTile(
+                                      title: Text(
+                                        '${fieldLabel(row['section'])} · ${row['action']}',
+                                      ),
+                                      subtitle: Text('${row['created_at']}'),
+                                      children: [
+                                        Padding(
+                                          padding: const EdgeInsets.all(12),
+                                          child: SelectableText(
+                                            const JsonEncoder.withIndent(
+                                              '  ',
+                                            ).convert(
+                                              row['after_values'] ??
+                                                  {
+                                                    'changed_fields':
+                                                        row['changed_fields'],
+                                                  },
+                                            ),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          ),
                                         ),
                                       ],
-                                    ],
-                                  ),
-                                ),
-                              const SizedBox(height: 16),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: [
-                                  if (allowed.isNotEmpty &&
-                                      section != 'attempts')
-                                    TextButton.icon(
+                                    ),
+                                  pager(data['total']),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (section == 'correction-requests')
+                          Remote(
+                            path: '$base/correction-requests',
+                            builder: (data, _) => Panel(
+                              'Correction requests',
+                              child: (data['items'] as List).isEmpty
+                                  ? const Empty(
+                                      'No correction requests',
+                                      'Use Request a correction on an inaccurate protected record.',
+                                    )
+                                  : Column(
+                                      children: (data['items'] as List)
+                                          .map<Widget>(
+                                            (row) => ListTile(
+                                              contentPadding: EdgeInsets.zero,
+                                              title: Text(
+                                                '${fieldLabel(row['section'])} · ${fieldLabel(row['field'])}',
+                                              ),
+                                              subtitle: Text(
+                                                '${row['reason']}\nProposed: ${row['proposed_value']['value']}',
+                                              ),
+                                              isThreeLine: true,
+                                              trailing:
+                                                  officer &&
+                                                      row['status'] == 'pending'
+                                                  ? TextButton(
+                                                      onPressed: () async {
+                                                        if (await showEditor(
+                                                          context,
+                                                          'Review correction',
+                                                          const [
+                                                            FieldSpec(
+                                                              'decision',
+                                                              'Decision',
+                                                              required: true,
+                                                              options: {
+                                                                'approved': 'Approve and apply',
+                                                                'rejected':
+                                                                    'Reject',
+                                                              },
+                                                            ),
+                                                            FieldSpec(
+                                                              'notes',
+                                                              'Review notes',
+                                                              required: true,
+                                                              type: 'multiline',
+                                                            ),
+                                                          ],
+                                                          {},
+                                                          (
+                                                            values,
+                                                          ) => api.request(
+                                                            '/v1/correction-requests/${row['id']}/review',
+                                                            method: 'POST',
+                                                            data: values,
+                                                          ),
+                                                        )) {
+                                                          reload();
+                                                        }
+                                                      },
+                                                      child: const Text(
+                                                        'Review',
+                                                      ),
+                                                    )
+                                                  : Status(row['status']),
+                                            ),
+                                          )
+                                          .toList(),
+                                    ),
+                            ),
+                          ),
+                        if (schema['sections'].containsKey(section) &&
+                            section != 'master')
+                          Remote(
+                            key: ValueKey(
+                              '$section:$page:$sectionQuery:$sectionSort:$verificationFilter',
+                            ),
+                            path:
+                                '$base/$section?${Uri(queryParameters: {'page': '$page', 'q': sectionQuery, 'sort': sectionSort, 'verification': verificationFilter}).query}',
+                            builder: (data, _) => Panel(
+                              fieldLabel(section),
+                              trailing: allowed.isNotEmpty
+                                  ? TextButton.icon(
                                       onPressed: () async {
                                         if (await editStudentRecord(
                                           context,
                                           widget.id,
                                           section,
                                           schema,
-                                          row,
+                                          null,
                                           allowed,
                                         )) {
                                           reload();
                                         }
                                       },
-                                      icon: const Icon(
-                                        Icons.edit_outlined,
-                                        size: 16,
+                                      icon: const Icon(Icons.add, size: 16),
+                                      label: const Text('Add record'),
+                                    )
+                                  : null,
+                              child: Column(
+                                children: [
+                                  Wrap(
+                                    spacing: 12,
+                                    runSpacing: 12,
+                                    children: [
+                                      SizedBox(
+                                        width: 260,
+                                        child: TextFormField(
+                                          key: ValueKey(
+                                            'search-$section-$sectionQuery',
+                                          ),
+                                          initialValue: sectionQuery,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Search this section',
+                                            prefixIcon: Icon(Icons.search),
+                                          ),
+                                          onFieldSubmitted: (value) =>
+                                              setState(() {
+                                                sectionQuery = value;
+                                                page = 1;
+                                              }),
+                                        ),
                                       ),
-                                      label: const Text('Edit'),
-                                    ),
-                                  if (officer &&
-                                      row['verification'] != null &&
-                                      row['verification'] != 'verified')
-                                    TextButton.icon(
-                                      onPressed: () => action(
-                                        '$base/$section/${row['id']}/verify?expected_version=${row['record_version']}',
-                                      ),
-                                      icon: const Icon(
-                                        Icons.verified_outlined,
-                                        size: 16,
-                                      ),
-                                      label: const Text('Verify'),
-                                    ),
-                                  if (!officer)
-                                    TextButton(
-                                      onPressed: () =>
-                                          correction(schema, section, row),
-                                      child: const Text('Request a correction'),
-                                    ),
-                                  if (allowed.isNotEmpty &&
-                                      ![
-                                        'qualifications',
-                                        'degrees',
-                                        'semesters',
-                                        'subjects',
-                                        'attempts',
-                                        'academic-gaps',
-                                      ].contains(section))
-                                    TextButton(
-                                      onPressed: () async {
-                                        final confirmed =
-                                            await showDialog<bool>(
-                                              context: context,
-                                              builder: (c) => AlertDialog(
-                                                title: const Text(
-                                                  'Archive this record?',
-                                                ),
-                                                content: const Text(
-                                                  'The record remains in the audit history.',
-                                                ),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(c, false),
-                                                    child: const Text('Cancel'),
-                                                  ),
-                                                  FilledButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(c, true),
-                                                    child: const Text(
-                                                      'Archive',
+                                      SizedBox(
+                                        width: 220,
+                                        child: DropdownButtonFormField<String>(
+                                          isExpanded: true,
+                                          initialValue: sectionSort,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Sort records',
+                                          ),
+                                          items:
+                                              <String>{
+                                                    'created_at',
+                                                    '-created_at',
+                                                    ...((schema['sections'][section]['schema']['properties']
+                                                            as Map)
+                                                        .keys
+                                                        .cast<String>()
+                                                        .where(
+                                                          (key) => !key
+                                                              .endsWith('_id'),
+                                                        )),
+                                                  }
+                                                  .map(
+                                                    (key) => DropdownMenuItem(
+                                                      value: key,
+                                                      child: Text(
+                                                        key == '-created_at'
+                                                            ? 'Newest first'
+                                                            : fieldLabel(key),
+                                                      ),
                                                     ),
+                                                  )
+                                                  .toList(),
+                                          onChanged: (value) => setState(() {
+                                            sectionSort = value!;
+                                            page = 1;
+                                          }),
+                                        ),
+                                      ),
+                                      if (![
+                                        'contacts',
+                                        'guardians',
+                                        'addresses',
+                                        'emergency-contacts',
+                                        'subjects',
+                                        'project-members',
+                                      ].contains(section))
+                                        SizedBox(
+                                          width: 180,
+                                          child: DropdownButtonFormField<String>(
+                                            isExpanded: true,
+                                            initialValue: verificationFilter,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Verification',
+                                            ),
+                                            items:
+                                                [
+                                                      '',
+                                                      'pending',
+                                                      'verified',
+                                                      'rejected',
+                                                    ]
+                                                    .map(
+                                                      (
+                                                        value,
+                                                      ) => DropdownMenuItem(
+                                                        value: value,
+                                                        child: Text(
+                                                          value.isEmpty
+                                                              ? 'All statuses'
+                                                              : fieldLabel(
+                                                                  value,
+                                                                ),
+                                                        ),
+                                                      ),
+                                                    )
+                                                    .toList(),
+                                            onChanged: (value) => setState(() {
+                                              verificationFilter = value!;
+                                              page = 1;
+                                            }),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  if ((data['items'] as List).isEmpty)
+                                    const Empty(
+                                      'No records yet',
+                                      'Unknown information remains blank until it is recorded.',
+                                    ),
+                                  for (final row in data['items'])
+                                    Card(
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      child: ExpansionTile(
+                                        title: Text(
+                                          '${row['title'] ?? row['name'] ?? row['institution_name'] ?? row['subject_name'] ?? row['employer'] ?? row['member_name'] ?? row['language'] ?? row['value'] ?? row['university'] ?? row['line1'] ?? row['reason'] ?? (row['number'] != null ? 'Semester ${row['number']}' : 'Attempt ${row['attempt_number']}')}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        subtitle: row['verification'] != null
+                                            ? Text(
+                                                'Verification: ${row['verification']}',
+                                                style: const TextStyle(
+                                                  color: muted,
+                                                  fontSize: 12,
+                                                ),
+                                              )
+                                            : null,
+                                        childrenPadding: const EdgeInsets.all(
+                                          16,
+                                        ),
+                                        children: [
+                                          Wrap(
+                                            spacing: 20,
+                                            runSpacing: 18,
+                                            children:
+                                                (schema['sections'][section]['schema']['properties']
+                                                        as Map)
+                                                    .keys
+                                                    .where(
+                                                      (key) =>
+                                                          row[key] != null &&
+                                                          '${row[key]}'
+                                                              .isNotEmpty,
+                                                    )
+                                                    .map<Widget>(
+                                                      (key) => Info(
+                                                        fieldLabel(
+                                                          key
+                                                              .toString()
+                                                              .replaceAll(
+                                                                '_id',
+                                                                '',
+                                                              ),
+                                                        ),
+                                                        '${row['reference_labels']?[key] ?? row[key]}',
+                                                      ),
+                                                    )
+                                                    .toList(),
+                                          ),
+                                          if (section == 'subjects')
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 16,
+                                              ),
+                                              child: Wrap(
+                                                spacing: 20,
+                                                runSpacing: 16,
+                                                children: [
+                                                  Info(
+                                                    'Attempts',
+                                                    '${row['attempt_count'] ?? 0}',
                                                   ),
+                                                  if (row['latest_attempt'] !=
+                                                      null) ...[
+                                                    Info(
+                                                      'Latest internal / external marks',
+                                                      '${row['latest_attempt']['internal_marks']} / ${row['latest_attempt']['external_marks']}',
+                                                    ),
+                                                    Info(
+                                                      'Grade / points',
+                                                      '${row['latest_attempt']['grade']} / ${row['latest_attempt']['grade_points']}',
+                                                    ),
+                                                    Info(
+                                                      'Result',
+                                                      '${row['latest_attempt']['result_status']}',
+                                                    ),
+                                                  ],
                                                 ],
                                               ),
-                                            );
-                                        if (confirmed == true) {
-                                          await action(
-                                            '$base/$section/${row['id']}?expected_version=${row['record_version']}',
-                                            method: 'DELETE',
-                                          );
-                                        }
-                                      },
-                                      child: const Text('Archive'),
+                                            ),
+                                          const SizedBox(height: 16),
+                                          Wrap(
+                                            spacing: 10,
+                                            runSpacing: 10,
+                                            children: [
+                                              if (allowed.isNotEmpty &&
+                                                  section != 'attempts')
+                                                TextButton.icon(
+                                                  onPressed: () async {
+                                                    if (await editStudentRecord(
+                                                      context,
+                                                      widget.id,
+                                                      section,
+                                                      schema,
+                                                      row,
+                                                      allowed,
+                                                    )) {
+                                                      reload();
+                                                    }
+                                                  },
+                                                  icon: const Icon(
+                                                    Icons.edit_outlined,
+                                                    size: 16,
+                                                  ),
+                                                  label: const Text('Edit'),
+                                                ),
+                                              if (officer &&
+                                                  row['verification'] != null &&
+                                                  row['verification'] !=
+                                                      'verified')
+                                                TextButton.icon(
+                                                  onPressed: () => action(
+                                                    '$base/$section/${row['id']}/verify?expected_version=${row['record_version']}',
+                                                  ),
+                                                  icon: const Icon(
+                                                    Icons.verified_outlined,
+                                                    size: 16,
+                                                  ),
+                                                  label: const Text('Verify'),
+                                                ),
+                                              if (!officer &&
+                                                  api.can('students.read'))
+                                                TextButton(
+                                                  onPressed: () => correction(
+                                                    schema,
+                                                    section,
+                                                    row,
+                                                  ),
+                                                  child: const Text(
+                                                    'Request a correction',
+                                                  ),
+                                                ),
+                                              if (allowed.isNotEmpty &&
+                                                  ![
+                                                    'qualifications',
+                                                    'degrees',
+                                                    'semesters',
+                                                    'subjects',
+                                                    'attempts',
+                                                    'academic-gaps',
+                                                  ].contains(section))
+                                                TextButton(
+                                                  onPressed: () async {
+                                                    final confirmed =
+                                                        await showDialog<bool>(
+                                                          context: context,
+                                                          builder: (c) => AlertDialog(
+                                                            title: const Text(
+                                                              'Archive this record?',
+                                                            ),
+                                                            content: const Text(
+                                                              'The record remains in the audit history.',
+                                                            ),
+                                                            actions: [
+                                                              TextButton(
+                                                                onPressed: () =>
+                                                                    Navigator.pop(
+                                                                      c,
+                                                                      false,
+                                                                    ),
+                                                                child:
+                                                                    const Text(
+                                                                      'Cancel',
+                                                                    ),
+                                                              ),
+                                                              FilledButton(
+                                                                onPressed: () =>
+                                                                    Navigator.pop(
+                                                                      c,
+                                                                      true,
+                                                                    ),
+                                                                child:
+                                                                    const Text(
+                                                                      'Archive',
+                                                                    ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        );
+                                                    if (confirmed == true) {
+                                                      await action(
+                                                        '$base/$section/${row['id']}?expected_version=${row['record_version']}',
+                                                        method: 'DELETE',
+                                                      );
+                                                    }
+                                                  },
+                                                  child: const Text('Archive'),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
+                                  pager(data['total']),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      pager(data['total']),
-                    ],
-                  ),
-                ),
+                      ]
+                    : [],
               ),
           ],
         );
       },
     ),
   );
+  Future<void> uploadPhoto(dynamic student) async {
+    if (uploadingPhoto) return;
+    final picked = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['png', 'jpg', 'jpeg'],
+    );
+    if (picked == null || !mounted) return;
+    setState(() => uploadingPhoto = true);
+    try {
+      await api.request(
+        '$base/photo',
+        method: 'POST',
+        data: FormData.fromMap({
+          'expected_version': student['record_version'],
+          'file': MultipartFile.fromBytes(
+            await picked.readAsBytes(),
+            filename: picked.name,
+            contentType: DioMediaType.parse(
+              picked.extension == 'png' ? 'image/png' : 'image/jpeg',
+            ),
+          ),
+        }),
+      );
+      if (mounted) {
+        toast(context, 'Profile photo saved');
+        reload();
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => uploadingPhoto = false);
+    }
+  }
+
   Widget pager(dynamic total) => Row(
     children: [
       Expanded(
@@ -1072,8 +1154,8 @@ class _Student360PageState extends State<Student360Page> {
   }
 }
 
-class StudentPhoto extends StatelessWidget {
-  final String studentId;
+class StudentPhoto extends StatefulWidget {
+  final String studentId, name;
   final int version;
   final bool hasPhoto;
   const StudentPhoto({
@@ -1081,42 +1163,87 @@ class StudentPhoto extends StatelessWidget {
     required this.studentId,
     required this.version,
     required this.hasPhoto,
+    this.name = '',
   });
   @override
-  Widget build(BuildContext context) => hasPhoto
-      ? FutureBuilder(
-          future: api.request(
-            '/v1/students/$studentId/photo',
+  State<StudentPhoto> createState() => _StudentPhotoState();
+}
+
+class _StudentPhotoState extends State<StudentPhoto> {
+  Future<dynamic>? photo;
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  void load() {
+    photo = widget.hasPhoto
+        ? api.request(
+            '/v1/students/${widget.studentId}/photo',
             responseType: ResponseType.bytes,
-          ),
-          builder: (_, data) => ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: data.hasData
-                ? Image.memory(
-                    Uint8List.fromList(List<int>.from(data.data)),
-                    height: 92,
-                    width: 92,
-                    fit: BoxFit.cover,
-                  )
-                : const SizedBox(
-                    height: 92,
-                    width: 92,
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-          ),
-        )
-      : Container(
-          height: 92,
-          width: 92,
-          decoration: BoxDecoration(
-            color: const Color(0xFFE8EFFF),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Icon(
-            Icons.person_outline_rounded,
-            size: 48,
-            color: blue,
-          ),
+          )
+        : null;
+  }
+
+  @override
+  void didUpdateWidget(StudentPhoto old) {
+    super.didUpdateWidget(old);
+    if (old.studentId != widget.studentId ||
+        old.version != widget.version ||
+        old.hasPhoto != widget.hasPhoto) {
+      load();
+    }
+  }
+
+  Widget initials() {
+    final parts = widget.name.trim().split(RegExp(r'\s+'));
+    return Container(
+      height: 80,
+      width: 80,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFFE8EFFF),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        parts
+            .where((p) => p.isNotEmpty)
+            .take(2)
+            .map((p) => p[0])
+            .join()
+            .toUpperCase(),
+        style: const TextStyle(
+          fontSize: 26,
+          color: blue,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => photo == null
+      ? initials()
+      : FutureBuilder(
+          future: photo,
+          builder: (_, data) => data.hasError
+              ? Tooltip(message: 'Profile photo unavailable', child: initials())
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: data.hasData
+                      ? Image.memory(
+                          Uint8List.fromList(List<int>.from(data.data)),
+                          height: 80,
+                          width: 80,
+                          fit: BoxFit.cover,
+                        )
+                      : const SizedBox(
+                          height: 80,
+                          width: 80,
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                ),
         );
 }
 
@@ -1170,6 +1297,12 @@ Future<bool> editStudentRecord(
   );
   final fields = <FieldSpec>[];
   for (final key in props.keys.where((key) => allowed.contains(key))) {
+    if (section == 'skills' &&
+        schema['master_hub'] != null &&
+        masterRecords(schema, 'skills').isNotEmpty &&
+        ['name', 'category'].contains(key)) {
+      continue;
+    }
     final prop = props[key] as Map;
     final types = prop['anyOf'] as List? ?? [prop];
     final typed = types.firstWhere(
@@ -1180,7 +1313,22 @@ Future<bool> editStudentRecord(
       schema,
       key,
       Map.from(row ?? {}),
+      section: section,
     );
+    if (key == 'skill_catalog_id' && schema['master_hub'] != null) {
+      options = {
+        for (final r in masterRecords(schema, 'skills'))
+          r['id']: '${r['name']} · ${r['category']}',
+        if (row?[key] != null) '${row![key]}': '${row['name']} (existing)',
+      };
+    }
+    if (key == 'technologies' &&
+        section == 'projects' &&
+        masterRecords(schema, 'skills').isNotEmpty) {
+      options = {
+        for (final r in masterRecords(schema, 'skills')) r['name']: r['name'],
+      };
+    }
     if (options != null) {
       // Shared institution master data takes precedence over free text.
     } else if (refs.containsKey(key)) {
@@ -1204,8 +1352,32 @@ Future<bool> editStudentRecord(
       FieldSpec(
         key,
         '${fieldLabel(key)}${typed['format'] == 'date' ? ' (YYYY-MM-DD)' : ''}',
-        required: row == null && required.contains(key),
-        type: typed['type'] == 'integer'
+        required:
+            row == null &&
+            (required.contains(key) ||
+                section == 'skills' &&
+                    key == 'skill_catalog_id' &&
+                    masterRecords(schema, 'skills').isNotEmpty),
+        selectionValues: section == 'certifications' && key == 'title'
+            ? {
+                for (final r in masterRecords(schema, 'certifications'))
+                  r['name']: {'issuer': '${r['issuer']}'},
+              }
+            : section == 'training' && key == 'title'
+            ? {
+                for (final r in masterRecords(schema, 'training'))
+                  r['name']: {'provider': '${r['provider']}'},
+              }
+            : null,
+        type:
+            options != null &&
+                [
+                  'technologies',
+                  'preferred_roles',
+                  'preferred_locations',
+                ].contains(key)
+            ? 'tags'
+            : typed['type'] == 'integer'
             ? 'number'
             : [
                 'description',
@@ -1217,7 +1389,31 @@ Future<bool> editStudentRecord(
             ? 'multiline'
             : 'text',
         options: options,
-        dependsOn: key == 'state' ? 'country' : null,
+        dependsOn: {
+          'state': 'country',
+          'district': 'state',
+          'city': 'district',
+          'hostel_block': 'hostel_name',
+          'hostel_room': 'hostel_block',
+          'boarding_point': 'transport_route',
+          'programme': 'college_name',
+          'branch': 'programme',
+        }[key],
+        choicesBuilder:
+            options != null &&
+                [
+                  'district',
+                  'city',
+                  'hostel_block',
+                  'hostel_room',
+                  'boarding_point',
+                  'programme',
+                  'branch',
+                ].contains(key)
+            ? (values) =>
+                  studentMasterOptions(schema, key, values, section: section) ??
+                  {}
+            : null,
         optionGroups: key == 'state' && schema['entry_choices'] != null
             ? {
                 for (final entry
@@ -1332,21 +1528,29 @@ class _Student360DocumentsState extends State<Student360Documents> {
       path: '/v1/students/${widget.studentId}/documents',
       builder: (data, reload) => Panel(
         'Documents & certificate evidence',
-        trailing: PopupMenuButton<String>(
-          tooltip: 'Upload document',
-          icon: const Icon(Icons.upload_file_outlined),
-          itemBuilder: (_) => (types['items'] as List)
-              .where(
-                (r) =>
-                    widget.officer ||
-                    ['resume', 'certification_evidence'].contains(r['code']),
+        trailing: api.can('students.read')
+            ? PopupMenuButton<String>(
+                tooltip: 'Upload document',
+                icon: const Icon(Icons.upload_file_outlined),
+                itemBuilder: (_) => (types['items'] as List)
+                    .where(
+                      (r) =>
+                          widget.officer ||
+                          [
+                            'resume',
+                            'certification_evidence',
+                          ].contains(r['code']),
+                    )
+                    .map<PopupMenuEntry<String>>(
+                      (r) => PopupMenuItem(
+                        value: r['code'],
+                        child: Text(r['name']),
+                      ),
+                    )
+                    .toList(),
+                onSelected: (code) => upload(code, null),
               )
-              .map<PopupMenuEntry<String>>(
-                (r) => PopupMenuItem(value: r['code'], child: Text(r['name'])),
-              )
-              .toList(),
-          onSelected: (code) => upload(code, null),
-        ),
+            : null,
         child: Column(
           children: [
             if ((data['items'] as List).isEmpty)
@@ -1401,11 +1605,12 @@ class _Student360DocumentsState extends State<Student360Documents> {
                             icon: const Icon(Icons.download_outlined),
                             label: const Text('Download'),
                           ),
-                        TextButton(
-                          onPressed: () =>
-                              upload(row['document_type_code'], row),
-                          child: const Text('Submit new version'),
-                        ),
+                        if (api.can('students.read'))
+                          TextButton(
+                            onPressed: () =>
+                                upload(row['document_type_code'], row),
+                            child: const Text('Submit new version'),
+                          ),
                         if (widget.officer)
                           TextButton(
                             onPressed: () async {
@@ -1470,4 +1675,116 @@ class _Student360DocumentsState extends State<Student360Documents> {
       ),
     ),
   );
+}
+
+class StudentSemesterMarks extends StatelessWidget {
+  final Map<String, dynamic> data;
+  const StudentSemesterMarks({super.key, required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    final semesters = List<Map<String, dynamic>>.from(data['semesters'] ?? [])
+      ..sort(
+        (a, b) =>
+            ((a['number'] as num?) ?? 0).compareTo((b['number'] as num?) ?? 0),
+      );
+    final subjects = List<Map<String, dynamic>>.from(data['subjects'] ?? []);
+    final attempts = List<Map<String, dynamic>>.from(data['attempts'] ?? []);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (semesters.isEmpty)
+          const Panel(
+            'Semester marks',
+            child: Text('No semester records yet.'),
+          ),
+        for (final semester in semesters)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Panel(
+              'Semester ${semester['number']} · ${semester['academic_year'] ?? ''}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 24,
+                    runSpacing: 12,
+                    children: [
+                      Info('SGPA', '${semester['sgpa'] ?? 'Not recorded'}'),
+                      Info('CGPA', '${semester['cgpa'] ?? 'Not recorded'}'),
+                      Info(
+                        'Credits earned',
+                        '${semester['earned_credits'] ?? 'Not recorded'}',
+                      ),
+                      Status('${semester['verification'] ?? 'pending'}'),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (!subjects.any((s) => s['semester_id'] == semester['id']))
+                    const Text('No subjects recorded for this semester.'),
+                  for (final subject in subjects.where(
+                    (s) => s['semester_id'] == semester['id'],
+                  ))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${subject['subject_code'] ?? ''} · ${subject['subject_name'] ?? 'Subject'}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            'Credits: ${subject['credits'] ?? 'Not recorded'}',
+                          ),
+                          if (!attempts.any(
+                            (a) => a['subject_id'] == subject['id'],
+                          ))
+                            const Text('Marks not recorded'),
+                          for (final attempt
+                              in (attempts
+                                  .where(
+                                    (a) => a['subject_id'] == subject['id'],
+                                  )
+                                  .toList()
+                                ..sort(
+                                  (a, b) => ((a['attempt_number'] as num?) ?? 0)
+                                      .compareTo(
+                                        (b['attempt_number'] as num?) ?? 0,
+                                      ),
+                                )))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Wrap(
+                                spacing: 20,
+                                runSpacing: 8,
+                                children: [
+                                  Text(
+                                    'Attempt ${attempt['attempt_number']} · ${attempt['exam_type'] ?? ''}',
+                                  ),
+                                  Text(
+                                    'Internal: ${attempt['internal_marks'] ?? '—'} / ${subject['maximum_internal_marks'] ?? '—'}',
+                                  ),
+                                  Text(
+                                    'External: ${attempt['external_marks'] ?? '—'} / ${subject['maximum_external_marks'] ?? '—'}',
+                                  ),
+                                  Text(
+                                    'Grade: ${attempt['grade'] ?? '—'} · Points: ${attempt['grade_points'] ?? '—'}',
+                                  ),
+                                  Text(
+                                    'Result: ${attempt['result_status'] ?? 'Not recorded'}',
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }

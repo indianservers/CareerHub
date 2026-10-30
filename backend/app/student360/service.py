@@ -2,11 +2,12 @@ import json
 import uuid
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
-from fastapi import HTTPException
+from fastapi import HTTPException,Request,Depends
 from pydantic import ValidationError
-from sqlalchemy import select, func, update
+from sqlalchemy import select, func, update, or_
 from ..models import Student, Institution, UserRole, Role, Department, Course, Batch, Document, Audit, Company, now
-from ..security import permissions
+from ..security import permissions,current
+from ..core import db
 from .models import *
 from .schemas import REGISTRY, SCHEMAS, Master, ALIASES, SERVER_FIELDS
 from .placement_models import *
@@ -120,6 +121,8 @@ async def allowed_fields(session, actor, section):
     if await is_officer(session, actor):
         return available
     roles = await role_names(session, actor)
+    if 'student' in roles:
+        return set()
     allowed = set(available) if 'student' in roles and section in STUDENT_DEFAULTS else set()
     for rule in await policies(session, actor):
         if rule.section == section and rule.field in available:
@@ -130,7 +133,14 @@ async def allowed_fields(session, actor, section):
     return allowed - SERVER_FIELDS
 
 
+async def profile_mutation_guard(request:Request,actor=Depends(current),session=Depends(db)):
+    if request.method not in {'GET','HEAD','OPTIONS'} and 'students.read'not in await permissions(session,actor):
+        raise HTTPException(403,'Student profiles are read-only. Contact the placement office for corrections.')
+
+
 async def check_edit(session, actor, section, values):
+    if 'students.read'not in await permissions(session,actor):
+        raise HTTPException(403,'Student profiles are read-only')
     if set(values) - await allowed_fields(session, actor, section):
         raise HTTPException(403, 'One or more fields are not editable with your permissions')
 
@@ -303,7 +313,48 @@ async def validate_academic_links(session, section, values, actor, student_id):
             raise HTTPException(422, 'New attempts must follow the existing attempt sequence and dates')
 
 
+async def canonical_skill(session,actor,values,existing_id=None):
+    values=dict(values)
+    from .master_hub import catalogs
+    hub=await catalogs(session,actor)
+    selected=None
+    for record in hub['records']['skills']:
+        if not record.get('active',True) and record['id']!=existing_id:continue
+        if str(values.get('skill_catalog_id'))==record['id'] or (not values.get('skill_catalog_id') and str(values.get('name','')).casefold() in {record['name'].casefold(),*[a.casefold() for a in record.get('aliases',[])]}):
+            selected=record;break
+    if values.get('skill_catalog_id') and not selected:raise HTTPException(422,'This skill is disabled or unavailable; choose an active skill')
+    if selected:values.update(skill_catalog_id=selected['id'],name=selected['name'],category=selected['category'])
+    return values
+
+
+async def duplicate_skill(session,actor,student_id,values,exclude=None):
+    from .master_hub import catalogs,skill_match
+    record=next((r for r in (await catalogs(session,actor))['records']['skills'] if r['id']==values.get('skill_catalog_id')),None)
+    if not record:return False
+    model=REGISTRY['skills']
+    conditions=[model.student_id==student_id,model.institution_id==actor.institution_id,model.archived_at.is_(None),skill_match(model,record)]
+    if exclude:conditions.append(model.id!=exclude)
+    return bool(await session.scalar(select(model.id).where(*conditions).limit(1)))
+
+
+async def canonical_entry_details(session,actor,section,values):
+    if section not in {'certifications','training'} or 'title' not in values:return values
+    from .master_hub import catalogs
+    rows=(await catalogs(session,actor))['records'][section]
+    for row in rows:
+        if row.get('active',True) and str(values.get('title','')).casefold() in {row['name'].casefold(),*[alias.casefold() for alias in row.get('aliases',[])]}:
+            key='issuer' if section=='certifications' else 'provider'
+            return {**values,'title':row['name'],key:row[key]}
+    return values
+
+
 async def section_create(session, actor, student_row, section, values, request, record_id=None):
+    values=await canonical_entry_details(session,actor,section,values)
+    if section=='skills':
+        values=await canonical_skill(session,actor,values)
+        if values.get('skill_catalog_id'):
+            model=REGISTRY['skills']
+            if await duplicate_skill(session,actor,student_row.id,values):raise HTTPException(409,'Student already has this skill')
     await check_edit(session, actor, section, values)
     values = validate(section, values)
     await check_links(session, values, actor, student_row.id)
@@ -326,6 +377,11 @@ async def section_create(session, actor, student_row, section, values, request, 
 
 
 async def section_patch(session, actor, student_row, section, row, values, version, request):
+    values=await canonical_entry_details(session,actor,section,values)
+    if section=='skills' and ('skill_catalog_id' in values or 'name' in values):
+        values=await canonical_skill(session,actor,values,row.skill_catalog_id)
+        model=REGISTRY['skills']
+        if values.get('skill_catalog_id') and await duplicate_skill(session,actor,student_row.id,values,row.id):raise HTTPException(409,'Student already has the target skill; resolve duplicate skill entries first')
     if section == 'attempts':
         raise HTTPException(409, 'Exam attempts are append-only; record a revaluation or supplementary attempt')
     await check_edit(session, actor, section, values)
@@ -343,7 +399,7 @@ async def section_patch(session, actor, student_row, section, row, values, versi
     return row
 
 
-async def academic_summary(session, actor, student_id):
+async def academic_summary(session, actor, student_id, persist=False):
     degrees = (await session.scalars(select(Degree).where(Degree.student_id == student_id, Degree.institution_id == actor.institution_id, Degree.archived_at.is_(None)).order_by(Degree.created_at.desc()))).all()
     results = []
     for degree in degrees:
@@ -381,12 +437,13 @@ async def academic_summary(session, actor, student_id):
             percentage = (cgpa * scheme.percentage_multiplier + scheme.percentage_offset).quantize(Decimal('.001'))
             if not 0 <= percentage <= 100:
                 raise HTTPException(422, 'Configured conversion produces an invalid percentage')
-        summary = await session.scalar(select(AcademicSummary).where(AcademicSummary.degree_enrollment_id == degree.id))
-        if not summary:
-            summary = AcademicSummary(institution_id=actor.institution_id, student_id=student_id, degree_enrollment_id=degree.id, computed_at=now())
-            session.add(summary)
-        summary.cgpa, summary.attempted_credits, summary.earned_credits = cgpa, credits, earned
-        summary.active_backlogs, summary.historical_backlogs, summary.computed_at = active, historical, now()
+        if persist:
+            summary = await session.scalar(select(AcademicSummary).where(AcademicSummary.degree_enrollment_id == degree.id))
+            if not summary:
+                summary = AcademicSummary(institution_id=actor.institution_id, student_id=student_id, degree_enrollment_id=degree.id, computed_at=now())
+                session.add(summary)
+            summary.cgpa, summary.attempted_credits, summary.earned_credits = cgpa, credits, earned
+            summary.active_backlogs, summary.historical_backlogs, summary.computed_at = active, historical, now()
         results.append({'degree_id': degree.id, 'university': degree.university, 'grading_scheme': scheme.name,
             'cgpa': str(cgpa) if cgpa is not None else None, 'scale': str(scheme.scale), 'percentage': str(percentage) if percentage is not None else None,
             'attempted_credits': str(credits), 'earned_credits': str(earned), 'active_backlogs': active, 'historical_backlogs': historical,
@@ -394,7 +451,7 @@ async def academic_summary(session, actor, student_id):
             'current_arrears': active,
             'semester_summaries': [{**{key: str(value) if isinstance(value, Decimal) else value for key, value in totals.items() if key != 'weighted'}, 'sgpa': str((totals['weighted']/totals['credits']).quantize(Decimal('.001'), rounding=ROUND_HALF_UP)) if totals['credits'] else None} for totals in sorted(semester_totals.values(), key=lambda row: row['number'])],
             'calculation': f'Credit weighted; {scheme.attempt_policy} attempt; includes only subjects with recorded attempts'})
-    await session.flush()
+    if persist:await session.flush()
     return results
 
 

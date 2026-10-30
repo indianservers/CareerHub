@@ -57,39 +57,45 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                   'Showing a bounded calendar page. Narrow the date range or filters to see remaining records (${data['total']}).',
                 ),
               ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.meeting_room_outlined),
-              label: const Text('Add venue / resource'),
-              onPressed: () async {
-                await showEditor(
-                  context,
-                  'Calendar resource',
-                  const [
-                    FieldSpec('name', 'Resource name', required: true),
-                    FieldSpec(
-                      'kind',
-                      'Kind (venue / lab / equipment)',
-                      required: true,
+            if (api.can('companies.write'))
+              OutlinedButton.icon(
+                icon: const Icon(Icons.meeting_room_outlined),
+                label: const Text('Add venue / resource'),
+                onPressed: () async {
+                  await showEditor(
+                    context,
+                    'Calendar resource',
+                    const [
+                      FieldSpec('name', 'Resource name', required: true),
+                      FieldSpec(
+                        'kind',
+                        'Kind (venue / lab / equipment)',
+                        required: true,
+                      ),
+                    ],
+                    {'kind': 'venue'},
+                    (values) => api.request(
+                      '$operationsRoot/calendar/resources',
+                      method: 'POST',
+                      data: values,
                     ),
-                  ],
-                  {'kind': 'venue'},
-                  (values) => api.request(
-                    '$operationsRoot/calendar/resources',
-                    method: 'POST',
-                    data: values,
-                  ),
-                );
-                if (mounted) setState(() => revision++);
-              },
-            ),
+                  );
+                  if (mounted) setState(() => revision++);
+                },
+              ),
             Heading(
               'Recruitment calendar',
               'Coordinate venues, resources and recruitment schedules.',
-              action: FilledButton.icon(
-                onPressed: () => addEvent(catalog),
-                icon: const Icon(Icons.add),
-                label: const Text('Add activity'),
-              ),
+              action: !api.can('companies.write')
+                  ? const Tooltip(
+                      message: 'Scheduling requires placement staff permission',
+                      child: Text('View-only calendar'),
+                    )
+                  : FilledButton.icon(
+                      onPressed: () => addEvent(catalog),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add activity'),
+                    ),
             ),
             Panel(
               'Calendar views & filters',
@@ -134,23 +140,15 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                     ),
                   SizedBox(
                     width: 190,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: company,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Company'),
-                      items: [
-                        const DropdownMenuItem(
-                          value: '',
-                          child: Text('All companies'),
-                        ),
-                        ...(catalog['companies'] as List).map(
-                          (c) => DropdownMenuItem(
-                            value: c['id'] as String,
-                            child: Text(c['name']),
-                          ),
-                        ),
-                      ],
-                      onChanged: (v) => setState(() => company = v!),
+                    child: SearchableOptionField(
+                      value: company,
+                      label: 'Company',
+                      options: {
+                        '': 'All companies',
+                        for (final row in catalog['companies'])
+                          '${row['id']}': '${row['name']}',
+                      },
+                      onChanged: (v) => setState(() => company = v ?? ''),
                     ),
                   ),
                   SizedBox(
@@ -450,10 +448,10 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
     leading: const CircleAvatar(child: Icon(Icons.event_outlined)),
     title: Text(event['title']),
     subtitle: Text(
-      '${DateTime.parse(event['starts_at']).toLocal()}\n${fieldLabel(event['event_type'])}',
+      '${localTime(event['starts_at'])}\n${fieldLabel(event['event_type'])}',
     ),
     isThreeLine: true,
-    trailing: event['read_only'] == true
+    trailing: event['read_only'] == true || !api.can('companies.write')
         ? const Tooltip(
             message: 'Edit this milestone in its drive or offer workflow.',
             child: Icon(Icons.link),
@@ -482,7 +480,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       builder: (c) => AlertDialog(
         title: Text(event['title']),
         content: Text(
-          '${fieldLabel(event['event_type'])}\nStarts: ${DateTime.parse(event['starts_at']).toLocal()}\nEnds: ${DateTime.parse(event['ends_at']).toLocal()}\nStatus: ${event['status']}',
+          '${fieldLabel(event['event_type'])}\nStarts: ${localTime(event['starts_at'])}\nEnds: ${localTime(event['ends_at'])}\nStatus: ${fieldLabel(event['status'])}',
         ),
         actions: [
           TextButton(
@@ -499,6 +497,10 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
     DateTime day, {
     bool exactTime = false,
   }) async {
+    if (!api.can('companies.write')) {
+      toast(context, 'Scheduling requires placement staff permission.');
+      return;
+    }
     if (event['read_only'] == true) {
       await eventDetails(event);
       return;

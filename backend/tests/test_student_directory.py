@@ -216,3 +216,17 @@ async def test_directory_shortlisting_reuses_eligibility_and_officer_override_ru
     response=await client.post(ROOT+'/shortlist',json={'shortlist_id':shortlist['id'],'expected_version':shortlist['record_version'],'selection':{'student_ids':[ident('peer')]},'override_reason':'Officer review of incomplete imported records'})
     assert response.status_code==200,response.text
     assert response.json()['added']==1
+
+
+@pytest.mark.parametrize('policy,expected',[('latest',6),('best',9)])
+async def test_attempt_fold_preserves_best_latest_and_backlog_history(client,policy,expected):
+    await sign_in(client)
+    scheme=await grading(client,policy);d=await degree(client,scheme);sem=await semester(client,d)
+    course=await subject(client,sem)
+    await attempt(client,course,number=1,passed=False)
+    await attempt(client,course,number=2,points='9')
+    await attempt(client,course,number=3,points='6')
+    data=await query(client,q='Own')
+    row=data['items'][0]
+    assert float(row['cgpa'])==expected
+    assert row['active_backlogs']==0 and row['historical_backlogs']==1

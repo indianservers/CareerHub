@@ -72,6 +72,8 @@ def parse(content, filename, csv_sheet):
     if not filename.lower().endswith(('.csv', '.xlsx')):
         raise HTTPException(422, 'Choose a CSV or XLSX file')
     if filename.lower().endswith('.xlsx'):
+        from ..private_files import check_workbook_archive
+        check_workbook_archive(content)
         try:
             with ZipFile(io.BytesIO(content)) as archive:
                 if sum(info.file_size for info in archive.infolist()) > 30_000_000:

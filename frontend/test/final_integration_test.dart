@@ -148,7 +148,7 @@ void main() {
           ],
         };
       app.api.dio.interceptors.clear();
-        app.api.dio.httpClientAdapter = FinalAdapter();
+      app.api.dio.httpClientAdapter = FinalAdapter();
       for (final page in [
         const app.CommunicationCenter(),
         const app.NotificationInbox(),
@@ -173,7 +173,7 @@ void main() {
         'permissions': ['reports.read'],
       };
     app.api.dio.interceptors.clear();
-        app.api.dio.httpClientAdapter = adapter;
+    app.api.dio.httpClientAdapter = adapter;
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: app.CustomReportBuilderPage())),
     );
@@ -183,6 +183,7 @@ void main() {
     await tester.tap(find.text('Preview report'));
     await tester.pumpAndSettle();
     expect(adapter.calls.last.data['columns'], ['name']);
+    await tester.scrollUntilVisible(find.text('Recorded Student'), 160, scrollable: find.byType(Scrollable).first);
     expect(find.text('Recorded Student'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -197,7 +198,7 @@ void main() {
         'permissions': ['self.read'],
       };
     app.api.dio.interceptors.clear();
-        app.api.dio.httpClientAdapter = adapter;
+    app.api.dio.httpClientAdapter = adapter;
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: app.NotificationInbox())),
     );

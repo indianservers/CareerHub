@@ -45,7 +45,7 @@ async def test_assistant_restricted_admin(client):
 
 async def test_student_only_allowed_sections(client):
     await sign_in(client, 'student')
-    assert (await client.post('/api/students/4c16bdb6-6dca-538d-9bff-33e32523130d/sections/skills', json={'data': {'name': 'Python'}})).status_code == 200
+    assert (await client.post('/api/students/4c16bdb6-6dca-538d-9bff-33e32523130d/sections/skills', json={'data': {'name': 'Python'}})).status_code == 403
     assert (await client.post('/api/students/4c16bdb6-6dca-538d-9bff-33e32523130d/sections/guardians', json={'data': {'name': 'Private'}})).status_code == 403
     assert (await client.post('/api/students/2150576f-1d52-5110-98a1-dad3b17f4b78/sections/skills', json={'data': {'name': 'Python'}})).status_code == 404
     assert (await client.post('/api/students/4c16bdb6-6dca-538d-9bff-33e32523130d/sections/certifications', json={'data': {'title': 'Test', 'verification': 'verified'}})).status_code == 422

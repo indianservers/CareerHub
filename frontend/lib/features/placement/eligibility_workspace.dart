@@ -2,7 +2,7 @@ part of '../../main.dart';
 
 const matchInk = Color(0xFF101638),
     matchBlue = Color(0xFF2C59ED),
-    matchMuted = Color(0xFF76819F),
+    matchMuted = Color(0xFF596984),
     matchLine = Color(0xFFE5EAF5);
 
 class CriteriaPage extends StatefulWidget {
@@ -71,6 +71,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
   @override
   void initState() {
     super.initState();
+    workspaceDrafts[this] = (dirty: () => dirty, busy: () => saving);
     load();
   }
 
@@ -82,6 +83,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
 
   @override
   void dispose() {
+    workspaceDrafts.remove(this);
     debounce?.cancel();
     pending?.cancel();
     search.dispose();
@@ -288,6 +290,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                   title: const Text('Eligibility templates'),
                   actions: [
                     IconButton(
+                      tooltip: 'Close dialog',
                       onPressed: () => Navigator.pop(c),
                       icon: const Icon(Icons.close),
                     ),
@@ -431,6 +434,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                 title: const Text('Version history & advanced actions'),
                 actions: [
                   IconButton(
+                    tooltip: 'Close dialog',
                     onPressed: () => Navigator.pop(c),
                     icon: const Icon(Icons.close),
                   ),
@@ -519,7 +523,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
               ('Placement drives', Icons.work_outline, '/drives'),
               ('Eligibility', Icons.filter_alt_outlined, '/criteria'),
               ('Reports', Icons.bar_chart_outlined, '/reports'),
-            ])
+            ].where((entry) => canOpenWorkspace(entry.$3)))
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -1083,7 +1087,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: VisualDensity.compact,
                 ),
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                 padding: EdgeInsets.zero,
                 onPressed: () {
                   children.remove(node);
@@ -1196,8 +1200,8 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                         visualDensity: VisualDensity.compact,
                       ),
                       constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 36,
+                        minWidth: 44,
+                        minHeight: 44,
                       ),
                       padding: EdgeInsets.zero,
                       onPressed: () {
@@ -1288,7 +1292,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
       style: TextStyle(
         fontFamily: 'Segoe UI',
         fontSize: 12,
-        color: color,
+        color: badgeInk(color),
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -1443,10 +1447,12 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                 segments: const [
                   ButtonSegment(
                     value: false,
+                    tooltip: 'List view',
                     icon: Icon(Icons.format_list_bulleted, size: 18),
                   ),
                   ButtonSegment(
                     value: true,
+                    tooltip: 'Card view',
                     icon: Icon(Icons.grid_view_outlined, size: 17),
                   ),
                 ],
@@ -1504,6 +1510,8 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                             SizedBox(
                               width: 42,
                               child: Checkbox(
+                                semanticLabel:
+                                    'Select eligible students on this page',
                                 value: rows.every(
                                   (r) => selection.contains(r['student_id']),
                                 ),
@@ -1708,6 +1716,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
           SizedBox(
             width: 42,
             child: Checkbox(
+              semanticLabel: 'Select $studentName',
               value: selection.contains(row['student_id']),
               onChanged: row['outcome'] != 'eligible'
                   ? null
@@ -1786,6 +1795,56 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                 row['outcome'] == 'eligible'
                     ? const Color(0xFF009D80)
                     : const Color(0xFFB87912),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Explain eligibility for $studentName',
+            icon: const Icon(Icons.info_outline, size: 18),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: Text('$studentName · $status'),
+                content: SizedBox(
+                  width: 480,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Missing or unverified required records produce Data incomplete, never an eligible result.',
+                        ),
+                        const SizedBox(height: 12),
+                        for (final reason in row['reasons'] as List? ?? [])
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              reason['outcome'] == 'eligible'
+                                  ? Icons.check_circle_outline
+                                  : Icons.info_outline,
+                            ),
+                            title: Text(
+                              '${reason['explanation'] ?? 'No explanation recorded'}',
+                            ),
+                            subtitle: Text(
+                              fieldLabel('${reason['outcome'] ?? 'pending'}'),
+                            ),
+                          ),
+                        if ((row['reasons'] as List? ?? []).isEmpty)
+                          const Text(
+                            'Detailed rule results are unavailable for this preview. Apply the current filters again.',
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: const Text('Close'),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1904,12 +1963,19 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                                 ),
                               ),
                               const SizedBox(width: 11),
-                              Text(
-                                name,
-                                style: const TextStyle(
-                                  fontFamily: 'Segoe UI',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
+                              Flexible(
+                                child: Tooltip(
+                                  message: name,
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'Segoe UI',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -2150,6 +2216,8 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
     ),
   );
   Future<void> changeDrive() async {
+    if (dirty && !await confirmDiscardChanges(context)) return;
+    if (!mounted) return;
     final id = await showDialog<String>(
       context: context,
       builder: (c) => SimpleDialog(

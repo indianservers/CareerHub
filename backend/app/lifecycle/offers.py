@@ -13,6 +13,7 @@ from ..student360.documents import store
 from .models import OfferEvent, OfferLetter
 from .schemas import OfferInput, StateInput
 from . import service as svc
+from ..database_security import commit_access_audit
 
 router=APIRouter(prefix='/api/v1/lifecycle',tags=['Offers and joining'])
 
@@ -83,8 +84,9 @@ async def download_letter(id:UUID,request:Request,version:int|None=None,actor=De
     if version:query=query.where(OfferLetter.version==version)
     document=await session.scalar(query.order_by(OfferLetter.version.desc()).limit(1))
     if not document:raise HTTPException(404,'Offer letter unavailable')
-    ops.audit(session,request,actor,'offer.letter_download',document);await session.commit()
-    return FileResponse(Path(settings().storage_path)/document.storage_key,media_type='application/pdf',filename=document.filename)
+    ops.audit(session,request,actor,'offer.letter_download',document);await commit_access_audit(session)
+    from ..private_files import private_path
+    return FileResponse(private_path(document.storage_key),media_type='application/pdf',filename=document.filename)
 
 @router.post('/offers/{id}/view')
 async def viewed(id:UUID,request:Request,actor=Depends(current),session=Depends(db)):

@@ -1,6 +1,6 @@
 # Phase 3 communications configuration
 
-The application is deliberately **local-only**. External email and WhatsApp sending cannot be enabled from a browser or an environment flag in this build. No provider credentials were supplied and no external messages were sent.
+External delivery is **disabled by default**. Local previews remain available. Deployment administrators may configure TLS SMTP and official WhatsApp Cloud API credentials and set `EXTERNAL_DELIVERY_ENABLED=true`; an officer must then explicitly choose external mode for the channel. No live credentials were supplied and no external messages were sent during implementation.
 
 ## Local workflow
 
@@ -20,7 +20,7 @@ Generated inbox entries provide read/unread, priority, category and history. Cou
 
 ## Prepared provider boundary
 
-SMTPAdapter prepares a standards-based text email. WhatsAppCloudAdapter prepares an official Cloud API template payload and validates international numbers/template names. Both network send methods intentionally reject execution. Implementing and validating live authenticated transport, sender/domain setup, provider account approval, delivery reconciliation and provider sandbox/device tests remains a separately authorized deployment activity. Local mode is functional without these services.
+SMTPAdapter prepares a standards-based text email. WhatsAppCloudAdapter prepares an official Cloud API template payload and validates international numbers/template names. Both adapters now implement authenticated network transport behind the deployment switch. SMTP requires SSL or STARTTLS with certificate verification. WhatsApp uses the configured Graph API version and sender number, approved templates and HTTPS. Sender/domain setup, provider account approval and live sandbox/device tests still require the institution accounts. Local mode is functional without these services.
 
 The WhatsApp callback preparation supports GET challenge verification and HMAC-SHA256 validation of the raw POST body, with constant-time comparison, bounded payloads, known provider message IDs, monotonic sent/delivered/read handling and replay-safe updates. It cannot turn a local_preview or suppressed message into delivered. Unconfigured callbacks return 503. Tests use synthetic signed callbacks; no Meta account has been connected.
 
@@ -29,3 +29,11 @@ Optional secrets are read from the environment/.env using SecretStr settings: WH
 ## Existing drive and DataGrid drafts
 
 The Existing drive drafts page preserves the original frozen audience. Officer approval changes draft to ready; Queue local dispatch submits that approved draft to the same outbox worker. Plain-text email content (including literal braces) is preserved exactly. WhatsApp drafts require selection of a recorded approved provider template. A source-draft idempotency key and row lock prevent duplicate batches even when another authorized officer/assistant replays the action. queued_local means queued for local processing, never external delivery.
+
+## Durable external dispatch and recovery email
+
+External dispatch runs independently of the local inbox and report workers. Consent, enabled channel, recipient and approved WhatsApp template are checked again before dispatch. A committed `submitting` claim precedes network activity. Accepted messages become `submitted`, not delivered. Rate-limit rejections receive bounded backoff; timeouts, interrupted submissions and ambiguous responses become `reconciliation_required`, preventing blind duplicate sends. An officer can reconcile a confirmed provider reference or record evidence that a message was not sent before requeuing. Known provider submissions cannot be requeued as not sent. WhatsApp signed callbacks advance delivery state.
+
+Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_SENDER` privately. Configure `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, the account-supported `WHATSAPP_API_VERSION`, app secret and verification token for WhatsApp. Secrets are never accepted by the channel configuration screen. Enabling `RECOVERY_EMAIL_ENABLED` sends password reset tokens over the configured SMTP transport; default development mode retains the private outbox. Reset responses do not disclose account existence.
+
+Scheduled report email is explicitly requested by its owner and targets that owner's account only. Report and external-delivery workers retain uncertain outcomes for review. SMTP acceptance does not establish final mailbox delivery; no DSN provider integration is claimed.

@@ -89,8 +89,8 @@ void main() {
           expect(find.text('Recruitment drive (required)'), findsOneWidget);
         }
         if (view == '360' && width > 1000) {
-          expect(find.text('Overview'), findsOneWidget);
-          expect(find.text('Activity'), findsOneWidget);
+          expect(find.text('Contact details'), findsOneWidget);
+          expect(find.text('Previous interviews & results'), findsOneWidget);
         }
       });
     }

@@ -4,6 +4,7 @@ from uuid import UUID
 from typing import Literal
 from pydantic import Field, model_validator
 from ..student360.schemas import Strict
+from ..contact_validation import phone
 
 
 class CompanyInput(Strict):
@@ -43,6 +44,12 @@ class HRInput(Strict):
     office_location:str|None=Field(default=None,max_length=180)
     contact_status:Literal['active','inactive']='active'
     is_primary:bool=False
+
+    @model_validator(mode='after')
+    def contact_formats(self):
+        for field in ['business_phone','whatsapp_number','office_phone']:
+            if getattr(self,field):phone(getattr(self,field))
+        return self
 
 
 class JobInput(Strict):

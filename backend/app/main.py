@@ -16,6 +16,9 @@ from fastapi import FastAPI, Depends, HTTPException, Request, Response, UploadFi
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from .http_security import SecurityLimitsMiddleware,reject_protected_input
 from sqlalchemy import select, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from .core import db, settings
@@ -30,6 +33,7 @@ from .student360.photos import router as photo_router
 from .student360.intake import router as intake_router
 from .student360.directory import router as directory_router
 from .student360.data_entry import router as data_entry_router
+from .student360.master_hub import router as master_hub_router
 from .operations.router import router as operations_router
 from .operations.calendar import router as calendar_router
 from .operations.exports import router as operations_export_router
@@ -41,22 +45,33 @@ from .lifecycle.offers import router as lifecycle_offer_router
 from .lifecycle.bulk import router as lifecycle_bulk_router
 from .lifecycle.reports import router as lifecycle_report_router
 from .lifecycle.timeline import router as lifecycle_timeline_router
+from .mfa import router as mfa_router, MFAFactor
+from .auth_limits import enforce as auth_budget
 from .communications.router import router as communication_router
-from .communications.worker import run as communication_worker
+from .communications.worker import run as communication_worker, run_external as external_delivery_worker
+from .grids.schedules import run as scheduled_report_worker
 from .grids.reports import router as custom_report_router
+from .grids.schedules import router as report_schedule_router
 from .lifecycle.analytics import router as analytics_router
 from .lifecycle.imports import router as operational_import_router
 
 @asynccontextmanager
 async def lifespan(app):
+    if settings().environment=='production':
+        from .database_security import verify_deployment_roles
+        await verify_deployment_roles()
     recovery=asyncio.create_task(resume_exports())
     messaging=asyncio.create_task(communication_worker())
+    external_messaging=asyncio.create_task(external_delivery_worker())
+    scheduled_reporting=asyncio.create_task(scheduled_report_worker())
     crm_reminders=asyncio.create_task(reminder_worker())
     try:
         yield
     finally:
         recovery.cancel()
         messaging.cancel()
+        external_messaging.cancel()
+        scheduled_reporting.cancel()
         crm_reminders.cancel()
         with suppress(asyncio.CancelledError):
             await crm_reminders
@@ -64,16 +79,26 @@ async def lifespan(app):
             await recovery
         with suppress(asyncio.CancelledError):
             await messaging
+        with suppress(asyncio.CancelledError):
+            await external_messaging
+        with suppress(asyncio.CancelledError):
+            await scheduled_reporting
 
 
-app = FastAPI(title='PlacementOfficer API', version='0.5.0', lifespan=lifespan)
+app = FastAPI(title='PlacementOfficer API', version='0.5.0', lifespan=lifespan,dependencies=[Depends(reject_protected_input)],
+    docs_url=None if settings().environment=='production' else '/docs',
+    redoc_url=None if settings().environment=='production' else '/redoc',
+    openapi_url=None if settings().environment=='production' else '/openapi.json')
+app.add_middleware(TrustedHostMiddleware,allowed_hosts=settings().allowed_hosts)
 app.add_middleware(CORSMiddleware, allow_origins=settings().cors_origins, allow_credentials=True,
                    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allow_headers=['Authorization', 'Content-Type', 'If-Match'])
+app.add_middleware(SecurityLimitsMiddleware)
 app.include_router(document_router)
 app.include_router(photo_router)
 app.include_router(exchange_router)
 app.include_router(student_router)
 app.include_router(data_entry_router)
+app.include_router(master_hub_router)
 app.include_router(company_files_router)
 app.include_router(crm_router)
 app.include_router(operations_router)
@@ -85,9 +110,13 @@ app.include_router(lifecycle_bulk_router)
 app.include_router(lifecycle_report_router)
 app.include_router(lifecycle_timeline_router)
 app.include_router(communication_router)
+app.include_router(mfa_router)
 app.include_router(custom_report_router)
+app.include_router(report_schedule_router)
 app.include_router(analytics_router)
 app.include_router(operational_import_router)
+from .student360.intake_attachments import router as intake_attachment_router
+app.include_router(intake_attachment_router)
 app.include_router(intake_router)
 app.include_router(directory_router)
 log = logging.getLogger('placement')
@@ -101,8 +130,25 @@ async def correlation(request, call_next):
     response.headers['X-Request-ID'] = request.state.correlation_id
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Cache-Control'] = 'no-store'
-    log.info(json.dumps({'method': request.method, 'path': request.url.path, 'status': response.status_code, 'request_id': request.state.correlation_id}))
+    response.headers['X-Frame-Options']='DENY'
+    response.headers['Referrer-Policy']='no-referrer'
+    response.headers['Permissions-Policy']='camera=(), microphone=(), geolocation=()'
+    policy="default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    if settings().environment!='production' and request.url.path in {'/docs','/redoc','/docs/oauth2-redirect'}:
+        policy="frame-ancestors 'none'; base-uri 'self'"
+    response.headers.setdefault('Content-Security-Policy',policy)
+    if settings().environment=='production':response.headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains'
+    route=getattr(request.scope.get('route'),'path',request.url.path if request.url.path in {'/api/health'} else 'unmatched')
+    log.info(json.dumps({'method': request.method, 'path': route, 'status': response.status_code, 'request_id': request.state.correlation_id}))
     return response
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request,error):
+    # Pydantic's default error output includes the submitted input (passwords,
+    # government identifiers, document metadata). Return only field diagnostics.
+    return JSONResponse(status_code=422,content={'detail':[
+        {'loc':list(item['loc']),'msg':item['msg'],'type':item['type']}
+        for item in error.errors()]})
 
 
 @app.exception_handler(IntegrityError)
@@ -179,6 +225,7 @@ async def health(session=Depends(db)):
 @app.post('/api/auth/login')
 async def login(data: Login, request: Request, response: Response, session=Depends(db)):
     guard_origin(request)
+    await auth_budget(session,request,'login',30)
     address = request.client.host if request.client else 'unknown'
     attempts = login_attempts[address]
     while attempts and attempts[0] < time.monotonic() - 60:
@@ -203,6 +250,11 @@ async def login(data: Login, request: Request, response: Response, session=Depen
                 user.locked_until = now() + timedelta(minutes=15)
             await session.commit()
         raise HTTPException(401, 'Invalid credentials or temporarily locked account')
+    factor=await session.scalar(select(MFAFactor).where(MFAFactor.user_id==user.id))
+    staff=bool((await permissions(session,user)) & {'students.read','companies.read','admin.write','users.write'})
+    if factor and factor.enabled or settings().require_staff_mfa and staff:
+        from .mfa import challenge
+        return await challenge(session,user,data.remember)
     user.failures = 0
     user.locked_until = None
     audit(session, request, user, 'auth.login', user)
@@ -241,8 +293,9 @@ async def me(user=Depends(current), session=Depends(db)):
 @app.post('/api/auth/reset-request')
 async def reset_request(data: ResetRequest, request: Request, session=Depends(db)):
     guard_origin(request)
+    await auth_budget(session,request,'reset',10)
     # Delivery adapter is deliberately local-only until an institution configures email.
-    if settings().environment != 'development':
+    if settings().environment not in {'development','test'} and not (settings().recovery_email_enabled and settings().external_delivery_enabled and settings().smtp_host):
         raise HTTPException(503, 'Password reset delivery is not configured. Contact your administrator.')
     user = await session.scalar(select(User).where(User.email == data.email.lower(), User.active == True))
     if user:
@@ -250,16 +303,25 @@ async def reset_request(data: ResetRequest, request: Request, session=Depends(db
         if not recent:
             raw = secrets.token_urlsafe(48)
             session.add(PasswordReset(user_id=user.id, digest=hashlib.sha256(raw.encode()).hexdigest(), expires=now() + timedelta(minutes=30)))
-            folder = Path(settings().reset_outbox)
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / (str(uuid.uuid4()) + '.json')).write_text(json.dumps({'recipient': user.email, 'token': raw, 'expires_minutes': 30}))
+            if settings().recovery_email_enabled:
+                from .communications.providers import SMTPAdapter
+                try:await SMTPAdapter().send(user.email,'CampusHub password reset','Your password reset token is '+raw+' . It expires in 30 minutes. If you did not request this, ignore this message.')
+                except Exception:
+                    await session.rollback()
+                    __import__('logging').getLogger('placement.security').error('Password reset transport unavailable')
+                    return {'message':'If the account exists, a reset request has been prepared.'}
+            else:
+                folder = Path(settings().reset_outbox)
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / (str(uuid.uuid4()) + '.json')).write_text(json.dumps({'recipient': user.email, 'token': raw, 'expires_minutes': 30}))
             await session.commit()
-    return {'message': 'If the account exists, a reset request has been prepared. Local administrators can retrieve it from the private development outbox.'}
+    return {'message': 'If the account exists, a reset request has been prepared.'}
 
 
 @app.post('/api/auth/reset-password')
 async def reset_password(data: ResetPassword, request: Request, session=Depends(db)):
     guard_origin(request)
+    await auth_budget(session,request,'reset-proof',10)
     password = password_policy(data.password)
     digest = hashlib.sha256(data.token.encode()).hexdigest()
     record = await session.scalar(select(PasswordReset).where(PasswordReset.digest == digest).with_for_update())
@@ -303,7 +365,8 @@ async def change_password(data: PasswordChange, request: Request, response: Resp
 async def catalog(user=Depends(current), session=Depends(db)):
     institution_row=await session.get(Institution,user.institution_id)
     from .student360.entry_catalog import entry_catalog
-    result = {'institution': public(institution_row), 'entry_choices':entry_catalog(institution_row.config)}
+    from .student360.master_hub import catalogs
+    result = {'institution': public(institution_row), 'entry_choices':entry_catalog(institution_row.config),'master_hub':await catalogs(session,user,institution_row.config)}
     for key, model in [('departments', Department), ('courses', Course), ('batches', Batch)]:
         result[key] = [public(x) for x in (await session.scalars(select(model).where(model.institution_id == user.institution_id))).all()]
     return result
@@ -721,6 +784,8 @@ async def import_students(request: Request, commit: bool = False, file: UploadFi
         raise HTTPException(413, 'Maximum import size is 2 MB')
     try:
         if (file.filename or '').lower().endswith('.xlsx'):
+            from .private_files import check_workbook_archive
+            check_workbook_archive(content)
             from zipfile import ZipFile
             from openpyxl import load_workbook
             with ZipFile(io.BytesIO(content)) as archive:

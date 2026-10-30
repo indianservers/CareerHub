@@ -2,6 +2,8 @@
 
 Flutter Web/mobile, FastAPI and PostgreSQL placement management system. Student 360, recruitment lifecycle, local communications, notifications, analytics and custom reports are integrated locally. No production deployment.
 
+Current additions and deployment requirements: [Module completion](docs/MODULE_COMPLETION.md). This includes atomic company/HR onboarding, broader search/reporting, scheduled reports, authenticator MFA, configurable provider transports and encrypted recovery tooling. External sending remains disabled by default.
+
 ## Open and start
 
 - Application: http://localhost:5188
@@ -114,3 +116,9 @@ Final Phase 3 validation: **99 backend tests, 45 Flutter tests**, clean analysis
 ## Student workspace UI
 
 See [Student management workspace](docs/STUDENT_WORKSPACE_UI.md) for the six views, reviewed verification and exports, permissions, validation and measured 20,000-student performance limits.
+
+## Current UI and security audit
+
+See [UI/UX checks 1–100](docs/UI_UX_100_CHECKS.md) and [security checks 101–200](docs/SECURITY_101_200_CHECKS.md) for implemented changes, measured regression evidence, PostgreSQL service-role provisioning and remaining production release gates. Run `.venv/Scripts/python scripts/validate_security.py` for isolated PostgreSQL regressions. Production requires separately provisioned database credentials and verified TLS; local single-account development is not production acceptance.
+
+See [Tabbed detail layouts](docs/TABBED_DETAIL_LAYOUTS.md) for Student 360, company/drive/settings tabs, navigation state, read-only Student profile rules, reference mockups and verification evidence.

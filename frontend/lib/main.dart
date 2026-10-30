@@ -24,17 +24,20 @@ part 'shared/grid/grid_shortcuts.dart';
 part 'features/dashboard/dashboard.dart';
 part 'features/students/directory_page.dart';
 part 'shared/editor.dart';
+part 'shared/detail_tabs.dart';
 part 'shared/grid/grid_types.dart';
 part 'shared/grid/placement_data_grid.dart';
 part 'shared/grid/grid_tools.dart';
 part 'features/students/detail_page.dart';
 part 'features/students/student360_page.dart';
+part 'features/students/profile_summary.dart';
 part 'features/students/student360_tools.dart';
 part 'features/students/student_intake_page.dart';
 part 'features/students/student_search_page.dart';
 part 'features/students/student_directory_page.dart';
 part 'features/students/student_workspace_views.dart';
 part 'features/settings/settings_page.dart';
+part 'features/settings/master_hub.dart';
 part 'features/reports/reports_page.dart';
 part 'features/reports/final_reports.dart';
 part 'features/placement/upcoming_page.dart';
@@ -52,7 +55,7 @@ part 'features/placement/operational_imports.dart';
 
 const navy = Color(0xFF101F3D),
     blue = Color(0xFF245BE8),
-    muted = Color(0xFF718096);
+    muted = Color(0xFF596A82);
 final sessionProvider = Provider((ref) => SessionController());
 late SessionController api;
 void main() => runApp(const ProviderScope(child: PlacementApp()));
@@ -92,6 +95,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
       },
       routes: [
         GoRoute(
+          onExit: confirmWorkspaceExit,
           path: '/loading',
           builder: (_, _) =>
               const Scaffold(body: Center(child: CircularProgressIndicator())),
@@ -103,94 +107,122 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
           routes: [
             GoRoute(path: '/', builder: (_, _) => const Dashboard()),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/grid-performance',
               builder: (_, _) => const GridPerformancePage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/grids/:module',
-              builder: (_, s) =>
-                  EnterpriseModulePage(module: s.pathParameters['module']!),
+              builder: (_, s) => EnterpriseModulePage(
+                module: s.pathParameters['module']!,
+                initialQuery: {
+                  if (s.uri.queryParameters['record'] != null)
+                    'filters': {
+                      'field': 'id',
+                      'operator': 'eq',
+                      'value': s.uri.queryParameters['record'],
+                    },
+                },
+              ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/students',
               builder: (_, _) => const DirectoryPage(student: true),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/companies',
               builder: (_, _) => const CompanyDirectoryPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/academics',
               builder: (_, _) => const AcademicReviewPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/jobs',
               builder: (_, _) => const JobsPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/contacts',
               builder: (_, _) => const ContactsPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/drives',
               builder: (_, _) => const DrivesPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/applications',
               builder: (_, _) => const LifecycleApplicationsPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/interviews',
               builder: (_, _) => const InterviewWorkspace(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/attendance',
               builder: (_, _) => const InterviewWorkspace(mode: 'attendance'),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/offers',
               builder: (_, _) => const OfferWorkspace(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/shortlists',
               builder: (_, _) => const ShortlistsPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/reports',
               builder: (_, _) => const OperationalReportsPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/workflows/eligibility/:id',
               builder: (_, s) =>
                   EligibleStudentsPage(id: s.pathParameters['id']!),
             ),
 
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/students',
               builder: (_, s) => StudentDirectoryPage(
                 urlState: s.uri.queryParameters['state'],
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/students/add',
               builder: (_, s) =>
                   StudentIntakePage(draftId: s.uri.queryParameters['draft']),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/academics',
               builder: (_, _) =>
                   const EnterpriseModulePage(module: 'academics'),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/students/:id',
               builder: (_, state) => Student360Page(
                 id: state.pathParameters['id']!,
                 returnTo: state.uri.queryParameters['returnTo'],
-                initialSection:
-                    state.uri.queryParameters['section'] ?? 'master',
+                initialSection: studentInitialSection(state.uri),
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/companies',
               builder: (_, state) => CRMWorkspace(
                 kind: 'companies',
@@ -198,34 +230,45 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/companies/:id',
               builder: (_, state) =>
                   Company360Page(id: state.pathParameters['id']!),
             ),
-            GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
             GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/settings',
+              builder: (_, _) => const SettingsPage(),
+            ),
+            GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/settings/student360',
               builder: (_, _) => const Student360Tools(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/operational-imports',
               builder: (_, _) => const OperationalImportsPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/analytics',
               builder: (_, _) => const PlacementAnalyticsPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/custom-reports',
               builder: (_, _) => const CustomReportBuilderPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/reports',
               builder: (_, s) => OperationalReportsPage(
                 initialReport: s.uri.queryParameters['report'] ?? 'company',
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/rounds',
               builder: (_, s) => InterviewWorkspace(
                 mode: 'rounds',
@@ -233,6 +276,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/interviews',
               builder: (_, s) => EnterpriseModulePage(
                 module: 'interviews',
@@ -245,6 +289,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/attendance',
               builder: (_, s) => EnterpriseModulePage(
                 module: 'attendance',
@@ -255,6 +300,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/offers',
               builder: (_, state) => EnterpriseModulePage(
                 module: 'offers',
@@ -269,26 +315,32 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/communications',
               builder: (_, _) => const CommunicationCenter(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/notifications',
               builder: (_, _) => const NotificationInbox(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/account-security',
               builder: (_, _) => const AccountSecurityPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/communications/drafts',
               builder: (_, _) => const CommunicationDraftsPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/policies',
               builder: (_, _) => const PlacementPoliciesPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/timeline',
               builder: (_, _) => PageContent(
                 children: [
@@ -301,10 +353,12 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/jobs',
               builder: (_, _) => const EnterpriseModulePage(module: 'jobs'),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/contacts',
               builder: (_, state) => CRMWorkspace(
                 kind: 'contacts',
@@ -313,28 +367,34 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/follow-ups',
               builder: (_, _) => const CRMWorkspace(kind: 'follow-ups'),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/drives',
               builder: (_, _) => const EnterpriseModulePage(module: 'drives'),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/drives/new',
               builder: (_, _) => const DriveWizard(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/drives/:id',
               builder: (_, s) =>
                   DriveOperationsPage(id: s.pathParameters['id']!),
             ),
             GoRoute(path: '/criteria', builder: (_, _) => const CriteriaPage()),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/criteria/:id',
               builder: (_, s) => CriteriaPage(id: s.pathParameters['id']!),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/eligibility/:id',
               builder: (_, s) => EnterpriseModulePage(
                 module: 'eligible',
@@ -342,11 +402,13 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/shortlists',
               builder: (_, _) =>
                   const EnterpriseModulePage(module: 'shortlists'),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/exports',
               builder: (_, s) => OperationsExportPage(
                 ruleId: s.uri.queryParameters['rule'],
@@ -364,14 +426,17 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/calendar',
               builder: (_, _) => const RecruitmentCalendar(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/opportunities',
               builder: (_, _) => const OpportunitiesPage(),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/applications',
               builder: (_, state) => EnterpriseModulePage(
                 module: 'applications',
@@ -386,6 +451,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               ),
             ),
             GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/upcoming/:module',
               builder: (_, state) =>
                   UpcomingPage(module: state.pathParameters['module']!),
@@ -444,11 +510,44 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: blue,
+          minimumSize: const Size(44, 44),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
         ),
       ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(44, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(44, 44),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+      ),
+      tooltipTheme: const TooltipThemeData(
+        waitDuration: Duration(milliseconds: 400),
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingTextStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: navy,
+        ),
+        dataTextStyle: const TextStyle(fontSize: 13, color: navy),
+        dataRowMinHeight: 48,
+        dataRowMaxHeight: 72,
+        headingRowColor: const WidgetStatePropertyAll(Color(0xFFF1F5FC)),
+      ),
       cardTheme: CardThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
@@ -460,7 +559,15 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
   );
 }
 
-void toast(BuildContext context, String message) =>
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+void toast(BuildContext context, String message) {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+      showCloseIcon: true,
+      duration: const Duration(seconds: 4),
+    ),
+  );
+}

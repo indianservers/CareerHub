@@ -15,6 +15,7 @@ class SessionController extends ChangeNotifier {
     ),
   );
   Map<String, dynamic>? user;
+  final studentEntryDefaults = <String, dynamic>{};
   String? token;
   Future<String>? _refreshing;
   final Map<String, (DateTime, Future<dynamic>)> _references = {};
@@ -30,6 +31,7 @@ class SessionController extends ChangeNotifier {
       user = Map<String, dynamic>.from((await dio.get('/me')).data);
     } catch (_) {
       user = null;
+      studentEntryDefaults.clear();
     }
     ready = true;
     notifyListeners();
@@ -53,16 +55,54 @@ class SessionController extends ChangeNotifier {
     return pending.whenComplete(() => _refreshing = null);
   }
 
-  Future<void> login(String email, String password, {bool remember = true}) async {
+  Future<void> login(
+    String email,
+    String password, {
+    bool remember = true,
+    Future<String?> Function(dynamic)? mfaCode,
+    Future<void> Function(List<dynamic>)? recoveryCodes,
+  }) async {
     _references.clear();
-    _setToken(
-      (await dio.post(
-        '/auth/login',
-        data: {'email': email, 'password': password, 'remember': remember},
-      )).data['access_token'],
-    );
+    studentEntryDefaults.clear();
+    dynamic result = (await dio.post(
+      '/auth/login',
+      data: {'email': email, 'password': password, 'remember': remember},
+    )).data;
+    if (result['mfa_required'] == true) {
+      final challenge = Map<String, dynamic>.from(result);
+      for (int attempt = 0; attempt < 5; attempt++) {
+        final code = await mfaCode?.call(challenge);
+        if (code == null) throw Exception('Sign-in cancelled.');
+        try {
+          result = (await dio.post(
+            '/auth/mfa/verify',
+            data: {'challenge': challenge['challenge'], 'code': code},
+          )).data;
+          break;
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 401 || attempt == 4) rethrow;
+          challenge['verification_error'] =
+              e.response?.data?['detail'] ?? 'Invalid authentication code';
+        }
+      }
+      if (result['recovery_codes'] != null) {
+        await recoveryCodes?.call(result['recovery_codes']);
+      }
+    }
+    _setToken(result['access_token']);
     user = Map<String, dynamic>.from((await dio.get('/me')).data);
     notifyListeners();
+  }
+
+  Future<dynamic> finishMfa(String challenge, String code) async {
+    final result = (await dio.post(
+      '/auth/mfa/verify',
+      data: {'challenge': challenge, 'code': code},
+    )).data;
+    _setToken(result['access_token']);
+    user = Map<String, dynamic>.from((await dio.get('/me')).data);
+    notifyListeners();
+    return result;
   }
 
   Future<void> logout() async {
@@ -71,6 +111,7 @@ class SessionController extends ChangeNotifier {
       await dio.post('/auth/logout');
     } finally {
       user = null;
+      studentEntryDefaults.clear();
       token = null;
       dio.options.headers.remove('Authorization');
       notifyListeners();
@@ -150,6 +191,7 @@ class SessionController extends ChangeNotifier {
           await refreshAccess();
         } catch (_) {
           user = null;
+          studentEntryDefaults.clear();
           notifyListeners();
           rethrow;
         }

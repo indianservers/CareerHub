@@ -1,16 +1,17 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from sqlalchemy import select, func, or_
 from ..core import db
-from ..models import Student, Document, Audit, now
+from ..models import Student, Document, Audit, Company, now
 from ..security import current, require
 from .models import *
 from .schemas import *
 from . import service as svc
 
-router = APIRouter(prefix='/api/v1', tags=['Student 360'])
+router = APIRouter(prefix='/api/v1', tags=['Student 360'],dependencies=[Depends(svc.profile_mutation_guard)])
 
 
 @router.get('/student-schema')
@@ -18,8 +19,10 @@ async def schema(actor=Depends(current), session=Depends(db)):
     from .entry_catalog import entry_catalog
     from ..models import Institution
     institution=await session.get(Institution,actor.institution_id)
+    from .master_hub import catalogs
+    hub=await catalogs(session,actor,institution.config)
     sections = {'master': Master, **SCHEMAS}
-    return {'entry_choices':entry_catalog(institution.config), 'sections': {key: {'schema': cls.model_json_schema(), 'editable_fields': sorted(await svc.allowed_fields(session, actor, key)),
+    return {'master_hub':hub,'entry_choices':entry_catalog(institution.config), 'sections': {key: {'schema': cls.model_json_schema(), 'editable_fields': sorted(await svc.allowed_fields(session, actor, key)),
                 'privacy': {field: ('personal' if field in svc.SENSITIVE else 'institutional') for field in cls.model_fields}} for key, cls in sections.items()},
         'is_officer': await svc.is_officer(session, actor), 'references': {
             key: [svc.raw(row) for row in (await session.scalars(select(model).where(model.institution_id == actor.institution_id))).all()]
@@ -96,6 +99,14 @@ async def overview(id: UUID, actor=Depends(current), session=Depends(db)):
     for section in ['contacts', 'guardians', 'addresses', 'qualifications', 'degrees', 'skills', 'projects']:
         completed += int(counts[section] > 0)
     summaries = await svc.academic_summary(session, actor, str(id))
+    from .placement_models import Application,Interview,Offer
+    placement={}
+    for label,model in [('applications',Application),('interviews',Interview),('offers',Offer)]:
+        criteria=[model.student_id==str(id),model.institution_id==actor.institution_id,model.archived_at.is_(None)]
+        if label=='offers':criteria.append(Offer.released_by.is_not(None))
+        placement[label]=await session.scalar(select(func.count()).select_from(model).where(*criteria))
+    placement['status']='offer_received' if placement['offers'] else 'applied' if placement['applications'] else 'not_placed'
+    upcoming=(await session.scalars(select(Interview).where(Interview.student_id==str(id),Interview.institution_id==actor.institution_id,Interview.archived_at.is_(None),Interview.status.in_(['scheduled','rescheduled','confirmed']),Interview.scheduled_at>=now()).order_by(Interview.scheduled_at).limit(5))).all()
     reference_labels={}
     for field,model in [('department_id',svc.Department),('course_id',svc.Course),('batch_id',svc.Batch),('campus_id',Campus),('specialization_id',Specialization)]:
         value=getattr(student,field)
@@ -104,7 +115,9 @@ async def overview(id: UUID, actor=Depends(current), session=Depends(db)):
             reference_labels[{'batch_id':'academic_batch_id'}.get(field,field)]=related.name
     await session.commit()
     return {'student': await svc.serialize(session, actor, 'master', student), 'section_counts': counts, 'reference_labels':reference_labels,
-        'academic_summaries': summaries, 'profile_completeness': round(completed / (len(fields)+7) * 100),
+        'academic_summaries': summaries, 'placement_summary':placement,
+        'upcoming_activities':[{'scheduled_at':row.scheduled_at,'status':row.status}for row in upcoming],
+        'profile_completeness': round(completed / (len(fields)+7) * 100),
         'completeness_definition': '7 core identity/admission fields and 7 populated profile sections',
         'permissions': {key: sorted(await svc.allowed_fields(session, actor, key)) for key in ['master', *REGISTRY]},
         'is_officer': await svc.is_officer(session, actor)}
@@ -132,6 +145,31 @@ async def backlogs(id: UUID, actor=Depends(current), session=Depends(db)):
 async def placement(id: UUID, actor=Depends(current), session=Depends(db)):
     await svc.student(session, str(id), actor)
     return await svc.placement_history(session, actor, str(id))
+
+
+@router.get('/students/{id}/recruitment-records')
+async def recruitment_records(id:UUID,kind:Literal['applications','eligibility','shortlists','interviews','offers']='applications',
+        page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(current),session=Depends(db)):
+    """Bounded, explicit public fields for a single authorized student's tabs."""
+    from .placement_models import Application,Evaluation,EligibilityRule,JobRole,Drive,Interview,InterviewRound,Offer
+    await svc.student(session,str(id),actor)
+    model={'applications':Application,'eligibility':Evaluation,'shortlists':Application,'interviews':Interview,'offers':Offer}[kind]
+    query=select(model,JobRole.title,Drive.title,Company.name)
+    if kind=='eligibility':
+        query=query.join(EligibilityRule,EligibilityRule.id==Evaluation.rule_id).join(JobRole,JobRole.id==EligibilityRule.job_role_id)
+    elif kind in {'interviews','offers'}:
+        query=query.join(Application,Application.id==model.application_id).join(JobRole,JobRole.id==Application.job_role_id)
+    else:query=query.join(JobRole,JobRole.id==Application.job_role_id)
+    query=query.join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id).where(model.student_id==str(id),model.institution_id==actor.institution_id,model.archived_at.is_(None),Drive.institution_id==actor.institution_id,Company.institution_id==actor.institution_id)
+    if kind=='shortlists':query=query.where(Application.status=='shortlisted')
+    if kind=='offers' and 'companies.read'not in await svc.permissions(session,actor):query=query.where(Offer.released_by.is_not(None),Offer.status.not_in(['draft','approved']))
+    total=await session.scalar(select(func.count()).select_from(query.subquery()))
+    rows=(await session.execute(query.order_by(model.created_at.desc(),model.id).offset((page-1)*size).limit(size))).all()
+    fields={'applications':['status','applied_at'],'shortlists':['status','applied_at'],'eligibility':['outcome','reasons','evaluated_at'],
+            'interviews':['status','scheduled_at','result'],'offers':['status','annual_ctc','currency','joining_date']}
+    return {'items':[{'id':row.id,'job_title':job,'drive_title':drive,'company_name':company,
+                     **{key:getattr(row,key,None)for key in fields[kind]}}for row,job,drive,company in rows],
+            'total':total,'page':page,'size':size}
 
 
 @router.get('/students/{id}/activity')
@@ -240,6 +278,13 @@ async def reference(kind: str, data: dict, request: Request, actor=Depends(requi
     permitted = {c.name for c in model.__table__.columns} - SERVER_FIELDS
     if set(data) - permitted or not data.get('name'):
         raise HTTPException(422, 'Invalid reference fields')
+    if kind=='skill-catalog':
+        from .master_hub import catalogs
+        existing=(await catalogs(session,actor))['records']['skills']
+        name=str(data.get('name','')).strip();category=str(data.get('category','')).strip()
+        if not name or not category or len(name)>120 or len(category)>80:raise HTTPException(422,'Enter a valid skill name and category')
+        if any(name.casefold() in {r['name'].casefold(),*[a.casefold() for a in r.get('aliases',[])]} for r in existing):raise HTTPException(409,'Skill or alias already exists. Use the master catalog to edit or merge.')
+        data.update(name=name,category=category)
     if kind == 'grading-schemes':
         try:
             scale = Decimal(str(data.get('scale', 10)))
@@ -320,6 +365,7 @@ async def add_section(id: UUID, section: str, data: dict, request: Request, acto
     if section not in REGISTRY:
         raise HTTPException(404, 'Unknown student section')
     row = await svc.section_create(session, actor, owner, section, data, request)
+    if section in {'degrees','semesters','subjects','attempts'}:await svc.academic_summary(session,actor,owner.id,persist=True)
     await session.commit()
     return await svc.serialize(session, actor, section, row)
 
@@ -334,6 +380,7 @@ async def edit_section(id: UUID, section: str, record_id: UUID, data: dict, requ
     if row.student_id != owner.id:
         raise HTTPException(404, 'Record not found')
     await svc.section_patch(session, actor, owner, section, row, data, expected_version, request)
+    if section in {'degrees','semesters','subjects','attempts'}:await svc.academic_summary(session,actor,owner.id,persist=True)
     await session.commit()
     return await svc.serialize(session, actor, section, row)
 

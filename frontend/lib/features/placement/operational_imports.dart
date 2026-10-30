@@ -45,7 +45,10 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
     });
     try {
       final form = FormData.fromMap({
-        'file': MultipartFile.fromBytes(await file.readAsBytes(), filename: file.name),
+        'file': MultipartFile.fromBytes(
+          await file.readAsBytes(),
+          filename: file.name,
+        ),
         if (kind != 'contacts') 'drive_id': drive.text.trim(),
       });
       final path = kind == 'results'
@@ -103,6 +106,7 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
       ),
       const SizedBox(height: 16),
       DropdownButtonFormField<String>(
+        isExpanded: true,
         initialValue: kind,
         decoration: const InputDecoration(labelText: 'Import dataset'),
         items: const [
@@ -181,6 +185,11 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
                   child: Text(
                     'Row ${row['row']}: ${row['message']} ${row['fields'] ?? ''}',
                   ),
+                ),
+              if ((preview['errors'] as List? ?? []).isNotEmpty)
+                ImportErrorDownload(
+                  errors: List<dynamic>.from(preview['errors']),
+                  filename: 'import-errors-$kind.json',
                 ),
               for (final row
                   in ((preview['operation'] ?? preview)['preview'] ?? []))

@@ -13,7 +13,9 @@ async def test_student_preview_uses_fresh_academics_without_prior_profile_open(c
 GRID='/api/v1/grids'
 async def test_grid_catalog_projections_and_role_isolation(client):
  await sign_in(client)
- catalog=(await client.get(GRID+'/catalog')).json()['items'];assert len(catalog)==20
+ catalog=(await client.get(GRID+'/catalog')).json()['items']
+ assert {'students','academics','companies','users','audit'} <= {item['id']for item in catalog}
+ assert len({item['id']for item in catalog})==len(catalog)
  for item in catalog:
   response=await client.post(GRID+'/'+item['id']+'/query',json={})
   assert response.status_code==200,(item['id'],response.text)

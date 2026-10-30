@@ -16,12 +16,16 @@ class Brand extends StatelessWidget {
         child: const Icon(Icons.school_rounded, color: Colors.white, size: 24),
       ),
       const SizedBox(width: 10),
-      Text(
-        'Career Hub',
-        style: TextStyle(
-          fontWeight: FontWeight.w800,
-          fontSize: 22,
-          color: light ? Colors.white : navy,
+      Flexible(
+        child: Text(
+          'Career Hub',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 22,
+            color: light ? Colors.white : navy,
+          ),
         ),
       ),
     ],
@@ -46,10 +50,28 @@ class Remote extends StatefulWidget {
 
 class _RemoteState extends State<Remote> {
   late Future<dynamic> future;
+  Map<String, Future<dynamic>>? cache;
+  bool initialized = false;
   @override
-  void initState() {
-    super.initState();
-    reload();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    cache = context
+        .dependOnInheritedWidgetOfExactType<DetailRequestScope>()
+        ?.requests;
+    if (!initialized) {
+      initialized = true;
+      load();
+    }
+  }
+
+  String get requestKey =>
+      '${widget.method}:${widget.path}:${jsonEncode(widget.data)}';
+  void load() {
+    Future<dynamic> request() =>
+        api.request(widget.path, method: widget.method, data: widget.data);
+    future = widget.method == 'GET' && cache != null
+        ? cache!.putIfAbsent(requestKey, request)
+        : request();
   }
 
   @override
@@ -64,11 +86,8 @@ class _RemoteState extends State<Remote> {
 
   void reload() {
     setState(() {
-      future = api.request(
-        widget.path,
-        method: widget.method,
-        data: widget.data,
-      );
+      cache?.remove(requestKey);
+      load();
     });
   }
 
@@ -77,21 +96,33 @@ class _RemoteState extends State<Remote> {
     future: future,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.cloud_off_outlined, color: muted, size: 40),
-              const SizedBox(height: 16),
-              Text(errorText(snapshot.error!)),
-              const SizedBox(height: 16),
-              OutlinedButton(onPressed: reload, child: const Text('Try again')),
-            ],
+        return SingleChildScrollView(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_outlined, color: muted, size: 40),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    errorText(snapshot.error!),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: reload,
+                  child: const Text('Try again'),
+                ),
+              ],
+            ),
           ),
         );
       }
-      if (!snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
+      if (!snapshot.hasData ||
+          snapshot.connectionState == ConnectionState.waiting) {
+        return const ContentSkeleton();
       }
       return widget.builder(snapshot.data, reload);
     },
@@ -105,6 +136,71 @@ class PageContent extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 700 ? 16 : 24),
     children: children,
+  );
+}
+
+class ContentSkeleton extends StatelessWidget {
+  const ContentSkeleton({super.key});
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading content',
+    liveRegion: true,
+    child: ExcludeSemantics(
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const LinearProgressIndicator(),
+              const SizedBox(height: 20),
+              for (final width in [
+                180.0,
+                double.infinity,
+                double.infinity,
+                double.infinity,
+              ])
+                Container(
+                  height: 28,
+                  width: width,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEDF1F7),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ImportErrorDownload extends StatelessWidget {
+  final List<dynamic> errors;
+  final String filename;
+  const ImportErrorDownload({
+    super.key,
+    required this.errors,
+    this.filename = 'student-import-errors.json',
+  });
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    icon: const Icon(Icons.download_outlined, size: 18),
+    label: Text('Download error report (${errors.length})'),
+    onPressed: () async {
+      try {
+        await saveDownload(
+          utf8.encode(
+            const JsonEncoder.withIndent('  ').convert({'errors': errors}),
+          ),
+          filename,
+        );
+      } catch (error) {
+        if (context.mounted) toast(context, errorText(error));
+      }
+    },
   );
 }
 

@@ -70,6 +70,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
   @override
   void initState() {
     super.initState();
+    workspaceDrafts[this] = (dirty: () => edits.isNotEmpty, busy: () => false);
     selection = widget.selectionController ?? GridSelectionController();
     query.addAll(widget.initialQuery);
     if (widget.initialFilters != null) {
@@ -141,6 +142,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
 
   @override
   void dispose() {
+    workspaceDrafts.remove(this);
     debounce?.cancel();
     cancellation?.cancel();
     selection.removeListener(selectionChanged);
@@ -296,7 +298,9 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
   void captureLayout() {
     final m = manager;
     if (m == null) return;
-    final cols = m.refColumns.originalList.where((c) => c.field != '__actions');
+    final cols = m.refColumns.originalList.where(
+      (c) => !c.field.startsWith('__'),
+    );
     order
       ..clear()
       ..addAll(cols.map((c) => c.field));
@@ -647,8 +651,11 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                     Row(
                       children: [
                         Checkbox(
+                          semanticLabel:
+                              'Select ${values['name'] ?? values['title'] ?? ids[index]}',
                           value:
-                              selection.allMatching ||
+                              (selection.allMatching &&
+                                  !selection.excluded.contains(ids[index])) ||
                               selection.ids.contains(ids[index]),
                           onChanged: (v) => selection.toggle(
                             ids[index],
@@ -702,9 +709,57 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
       );
     }
     final nativeColumns = <TrinaColumn>[
+      TrinaColumn(
+        title: 'Select',
+        field: '__select',
+        type: TrinaColumnType.text(),
+        readOnly: true,
+        width: 54,
+        minWidth: 54,
+        frozen: TrinaColumnFrozen.start,
+        enableSorting: false,
+        enableFilterMenuItem: false,
+        enableContextMenu: false,
+        titleRenderer: (_) => Checkbox(
+          semanticLabel: 'Select all records on this page',
+          value:
+              ids.isNotEmpty &&
+              ids.every(
+                (id) => selection.allMatching
+                    ? !selection.excluded.contains(id)
+                    : selection.ids.contains(id),
+              ),
+          onChanged: (value) {
+            for (var i = 0; i < ids.length; i++) {
+              selection.toggle(ids[i], value == true, i, ids);
+            }
+          },
+        ),
+        renderer: (cell) {
+          final row = cell.row.data as T;
+          final id = widget.adapter.rowId(row);
+          return Checkbox(
+            semanticLabel:
+                'Select ${widget.adapter.values(row)['name'] ?? widget.adapter.values(row)['title'] ?? id}',
+            value: selection.allMatching
+                ? !selection.excluded.contains(id)
+                : selection.ids.contains(id),
+            onChanged: (value) => selection.toggle(
+              id,
+              value == true,
+              ids.indexOf(id),
+              ids,
+              range: HardwareKeyboard.instance.isShiftPressed,
+            ),
+          );
+        },
+      ),
       for (final c in orderedColumns)
         TrinaColumn(
           title: c.title,
+          textAlign: c.type == 'number'
+              ? TrinaColumnTextAlign.end
+              : TrinaColumnTextAlign.start,
           field: c.field,
           type: c.options != null
               ? TrinaColumnType.select(c.options!)
@@ -726,7 +781,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                     pins[c.field] == null && c.field == 'name'
               ? TrinaColumnFrozen.start
               : TrinaColumnFrozen.none,
-          enableRowChecked: c.field == visible.firstOrNull?.field,
+          enableRowChecked: false,
           enableFilterMenuItem: false,
           sort:
               (query['sorts'] as List? ?? []).any((s) => s['field'] == c.field)
@@ -801,10 +856,17 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                     'average_package',
                   ].contains(c.field)
                 ? money(value)
+                : c.type == 'date'
+                ? localTime(value)
                 : '$value';
             return Tooltip(
               message: '${value ?? 'Not recorded'}',
-              child: gridHighlighted(display, query['q'] ?? ''),
+              child: Align(
+                alignment: c.type == 'number'
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                child: gridHighlighted(display, query['q'] ?? ''),
+              ),
             );
           },
         ),
@@ -842,20 +904,39 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                   api.can('companies.read'))
                 const PopupMenuItem(
                   value: 'company',
-                  child: Text('Open Company 360'),
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.business_outlined),
+                    title: Text('Open Company 360'),
+                  ),
                 ),
               const PopupMenuItem(
                 value: 'preview',
-                child: Text('Quick preview'),
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.visibility_outlined),
+                  title: Text('Quick preview'),
+                ),
               ),
               if (page.workflow.isNotEmpty)
                 const PopupMenuItem(
                   value: 'workflow',
-                  child: Text('Open workflow'),
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.account_tree_outlined),
+                    title: Text('Open workflow'),
+                  ),
                 ),
               for (final action in widget.actions)
                 if (action.allowed?.call(row) ?? true)
-                  PopupMenuItem(value: action.label, child: Text(action.label)),
+                  PopupMenuItem(
+                    value: action.label,
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(action.icon),
+                      title: Text(action.label),
+                    ),
+                  ),
             ],
           );
         },
@@ -879,6 +960,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                     '',
               ),
             '__actions': TrinaCell(value: ''),
+            '__select': TrinaCell(value: ''),
           },
         ),
     ];
@@ -1014,6 +1096,8 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
             gridBorderColor: const Color(0xFFE1E7F0),
             borderColor: const Color(0xFFEDF0F5),
             gridBackgroundColor: Colors.white,
+            oddRowColor: const Color(0xFFF7F9FD),
+            evenRowColor: Colors.white,
             activatedColor: const Color(0xFFEAF0FF),
             rowHoveredColor: const Color(0xFFF4F7FF),
             activatedBorderColor: blue,
@@ -1023,7 +1107,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
               color: navy,
             ),
             cellTextStyle: const TextStyle(fontSize: 12, color: navy),
-            cellColorInReadOnlyState: Colors.white,
+            cellColorInReadOnlyState: Colors.transparent,
           ),
         ),
       ),
@@ -1130,6 +1214,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                       child: TextField(
                         controller: search,
                         decoration: InputDecoration(
+                          labelText: 'Search records',
                           isDense: true,
                           hintText:
                               'Search ${data?.title.toLowerCase() ?? 'records'}',

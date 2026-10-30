@@ -10,7 +10,7 @@ from openpyxl import Workbook
 from sqlalchemy import select,func
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from ..core import db,settings
-from ..core import Session,engine
+from ..core import WorkerSession as Session,worker_engine as engine
 from ..models import SECTION_MODELS,User,now
 from ..security import require,permissions
 from ..student360 import service as students
@@ -96,6 +96,18 @@ async def resume_exports():
     await asyncio.gather(*(resume(id)for id in ids))
 
 
+async def purge_expired_exports(session):
+    """Worker-only retention: remove file and snapshot, preserving audit metadata."""
+    from ..private_files import private_path
+    jobs=(await session.scalars(select(ExportJob).where(ExportJob.expires_at<=now(),ExportJob.status!='expired').limit(100).with_for_update(skip_locked=True))).all()
+    for job in jobs:
+        if job.storage_key:
+            private_path(job.storage_key,'exports').unlink(missing_ok=True)
+        job.storage_key=None;job.status='expired';job.request_data={}
+    await session.commit()
+    return len(jobs)
+
+
 @router.post('/exports',status_code=202)
 async def create_export(data:dict,request:Request,tasks:BackgroundTasks,actor=Depends(require('reports.read')),session=Depends(db)):
     fields=data.get('fields',['name','roll_number','department','graduation_year','degree_cgpa','active_backlogs'])
@@ -138,7 +150,7 @@ async def create_export(data:dict,request:Request,tasks:BackgroundTasks,actor=De
     row=ExportJob(institution_id=actor.institution_id,actor_id=actor.id,shortlist_id=shortlist_id,filename=filename,expires_at=now()+timedelta(hours=24),
         request_data={'fields':fields,'format':data.get('format','xlsx'),'evaluation_ids':[r.id for r in rows],'rule_version_id':rule.id,'company_id':drive.company_id,'overrides':overrides})
     session.add(row);await session.flush();svc.audit(session,request,actor,'export.queue',row,{'row_count':len(rows),'fields':fields});await session.commit()
-    tasks.add_task(run_export,row.id,session.bind)
+    tasks.add_task(run_export,row.id,engine if settings().worker_database_url else session.bind)
     return {'id':row.id,'status':'queued','row_count':len(rows),'filename':filename,'generated_at':row.created_at,'fields':fields,'preview':[{field:r.facts.get(field)for field in fields}for r in rows[:5]]}
 
 
@@ -155,7 +167,8 @@ async def download_export(id:str,actor=Depends(require('reports.read')),session=
     from .export_authorization import authorize
     await authorize(session,actor,row.request_data['fields'],row.request_data.get('grid_module'),row.institution_id)
     if row.status!='ready'or row.expires_at.replace(tzinfo=timezone.utc)<now():raise HTTPException(409,'Export is not ready or has expired')
-    return FileResponse(Path(settings().storage_path)/'exports'/row.storage_key,filename=row.filename,media_type='text/csv'if row.filename.endswith('.csv')else'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    from ..private_files import private_path
+    return FileResponse(private_path(row.storage_key,'exports'),filename=row.filename,media_type='text/csv'if row.filename.endswith('.csv')else'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
 @router.post('/export-templates')

@@ -1,0 +1,121 @@
+"""Exercise real PostgreSQL service credentials, RLS and the HTTP dispatcher."""
+import hashlib,json,os,secrets
+from datetime import timedelta
+from pathlib import Path
+import asyncpg
+import pytest
+from sqlalchemy.engine import make_url
+from backend.app.core import db,settings
+from backend.app.main import app
+from backend.app.models import now
+from backend.app.database_roles import provision,ROLES
+from backend.app.database_security import dispose_factories
+from .conftest import ident,sign_in
+
+pytestmark=pytest.mark.asyncio
+
+async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tmp_path):
+    url=make_url(os.environ.get('TEST_DATABASE_URL','sqlite+aiosqlite:///:memory:'))
+    if url.get_backend_name()!='postgresql':pytest.skip('Actual PostgreSQL privilege verification requires validate_security.py')
+    admin=await asyncpg.connect(user=url.username,password=url.password,host=url.host,port=url.port,database=url.database)
+    passwords={key:secrets.token_urlsafe(36)for key in ROLES}
+    override=app.dependency_overrides.pop(db)
+    try:
+        report=await provision(admin,passwords)
+        # Real password authentication, not trust authentication, for service roles.
+        directory=Path(await admin.fetchval('SHOW data_directory')).resolve()
+        workspace=(Path(__file__).resolve().parents[2]/'.runtime').resolve()
+        assert directory.is_relative_to(workspace) and directory.parent.name.startswith(('security-validation-','release-validation-'))
+        hba=directory/'pg_hba.conf'
+        original=hba.read_text(encoding='utf-8')
+        hba.write_text(''.join(f'host placement_test {name} 127.0.0.1/32 scram-sha-256\n'for name in ROLES.values())+original,encoding='utf-8')
+        await admin.execute('SELECT pg_reload_conf()')
+        # Reload is asynchronous: wait for server-confirmed SCRAM behavior.
+        import asyncio
+        rejected=False
+        for _ in range(20):
+            try:
+                trial=await asyncpg.connect(user=ROLES['student_read'],password='incorrect',host=url.host,port=url.port,database=url.database)
+                await trial.close();await asyncio.sleep(.05)
+            except asyncpg.InvalidPasswordError:rejected=True;break
+        assert rejected
+        for key,field in [('runtime','database_url'),('auth','auth_database_url'),('student_read','student_database_url'),
+            ('student_write','student_write_database_url'),('worker','worker_database_url'),('migration','migration_database_url')]:
+            monkeypatch.setattr(settings(),field,url.set(username=ROLES[key],password=passwords[key]).render_as_string(hide_password=False))
+        from backend.app.database_security import factory
+        from backend.app import core
+        from backend.app.operations import exports,crm
+        from backend.app.communications import worker
+        worker_factory=factory(settings().worker_database_url)
+        worker_engine=worker_factory.kw['bind']
+        monkeypatch.setattr(core,'worker_engine',worker_engine)
+        monkeypatch.setattr(exports,'engine',worker_engine)
+        monkeypatch.setattr(exports,'Session',worker_factory)
+        monkeypatch.setattr(crm,'Session',worker_factory)
+        monkeypatch.setattr(worker,'Session',worker_factory)
+        from backend.app.database_security import verify_deployment_roles
+        await verify_deployment_roles()
+        reader=await asyncpg.connect(user=ROLES['student_read'],password=passwords['student_read'],host=url.host,port=url.port,database=url.database)
+        try:
+            assert await reader.fetchval('SELECT count(*) FROM students')==0
+            privileges=await reader.fetch("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND (has_table_privilege(current_user,c.oid,'INSERT') OR has_table_privilege(current_user,c.oid,'UPDATE') OR has_table_privilege(current_user,c.oid,'DELETE') OR has_table_privilege(current_user,c.oid,'TRUNCATE'))")
+            assert not privileges
+            for sql in ['UPDATE students SET full_name=full_name','DELETE FROM students','TRUNCATE students','CREATE TABLE public.forbidden(id int)',
+                        'CREATE ROLE forbidden','SET ROLE campus_runtime','SELECT * FROM portal_security.request_contexts','SELECT password_hash FROM users']:
+                with pytest.raises((asyncpg.InsufficientPrivilegeError,asyncpg.ReadOnlySQLTransactionError)):await reader.execute(sql)
+            nonce=secrets.token_urlsafe(48)
+            await admin.execute("INSERT INTO portal_security.request_contexts VALUES($1,$2,$3,$4,'student',$5)",hashlib.sha256(nonce.encode()).hexdigest(),ident('campus-a'),ident('student'),ident('own'),now()+timedelta(minutes=2))
+            async with reader.transaction():
+                await reader.execute("SELECT set_config('app.context_token',$1,true)",nonce)
+                assert [str(row['id'])for row in await reader.fetch('SELECT id FROM students')]==[ident('own')]
+                await reader.execute("SELECT set_config('app.student_id',$1,true)",ident('peer'))
+                assert [str(row['id'])for row in await reader.fetch('SELECT id FROM students')]==[ident('own')]
+                report['unscoped_select_returns_only_own_student']=True
+            report['prohibited_database_operations']=8
+        finally:await reader.close()
+        await sign_in(client,'student')
+        for path in ['/api/me','/api/catalog',f'/api/v1/students/{ident("own")}/360',f'/api/v1/students/{ident("own")}/academics']:
+            response=await client.get(path);assert response.status_code==200,(path,response.status_code,response.text[:200])
+        assert (await client.get(f'/api/v1/students/{ident("peer")}/360')).status_code==404
+        assert (await client.get(f'/api/v1/students/{ident("foreign")}/360')).status_code==404
+        response=await client.post(f'/api/v1/students/{ident("own")}/skills',json={'name':'Python','proficiency':'intermediate'})
+        assert response.status_code==403,response.text
+        assert (await client.post(f'/api/v1/students/{ident("peer")}/skills',json={'name':'Python'})).status_code==403
+        assert (await client.put('/api/institution',json={'name':'Escalation','code':'BAD'})).status_code==403
+        await sign_in(client,'assistant')
+        assert (await client.get('/api/students')).status_code==200
+        assert (await client.put('/api/institution',json={'name':'Escalation','code':'BAD'})).status_code==403
+        await sign_in(client,'officer')
+        assert (await client.get(f'/api/students/{ident("foreign")}')).status_code==404
+        assert len((await client.get('/api/students')).json()['items'])==2
+        from .test_phase2 import test_complete_aptitude_technical_hr_offer_joining_lifecycle
+        await test_complete_aptitude_technical_hr_offer_joining_lifecycle(client,tmp_path,monkeypatch)
+        from sqlalchemy import select
+        from backend.app.operations.models import ExportJob
+        async with worker_factory() as session:
+            jobs=(await session.scalars(select(ExportJob))).all()
+            assert jobs and all(job.status=='ready' for job in jobs),[(job.status,job.error)for job in jobs]
+        report.update(status='passed',scram_password_authentication=True,student_portal_readonly=True,student_writes='separate allowlisted service',
+            api_role_matrix=['student','assistant','officer','cross-institution'],complete_recruitment_lifecycle=True,profile_readonly=True)
+        # Exercise MFA through the real narrow authentication connection too.
+        from cryptography.fernet import Fernet
+        from pydantic import SecretStr
+        from backend.app.mfa import totp
+        import time
+        monkeypatch.setattr(settings(),'mfa_encryption_key',SecretStr(Fernet.generate_key().decode()))
+        monkeypatch.setattr(settings(),'require_staff_mfa',True)
+        assert (await client.get('/api/me')).status_code==401
+        response=await client.post('/api/auth/login',json={'email':'officer@test.local','password':'TestPassword123!'})
+        assert response.status_code==200,response.text
+        challenge=response.json()
+        response=await client.post('/api/auth/mfa/verify',json={'challenge':challenge['challenge'],'code':totp(challenge['enrollment_secret'],int(time.time())//30)})
+        assert response.status_code==200,response.text
+        client.headers['Authorization']='Bearer '+response.json()['access_token']
+        assert (await client.get('/api/me')).status_code==200
+        report['mfa_verified_through_auth_service']=True
+        artifact=os.environ.get('SECURITY_ARTIFACT_DIR')
+        if artifact:(Path(artifact)/'database_roles.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+    finally:
+        app.dependency_overrides[db]=override
+        await dispose_factories()
+        await admin.close()

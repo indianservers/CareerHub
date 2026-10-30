@@ -24,6 +24,8 @@ async def read_rows(file):
         if(file.filename or '').lower().endswith('.csv'):
             reader=csv.DictReader(io.StringIO(content.decode('utf-8-sig')));headers=reader.fieldnames or [];rows=list(reader)
         elif(file.filename or '').lower().endswith('.xlsx'):
+            from ..private_files import check_workbook_archive
+            check_workbook_archive(content)
             from zipfile import ZipFile
             from openpyxl import load_workbook
             with ZipFile(io.BytesIO(content))as archive:

@@ -177,6 +177,14 @@ class _CustomReportBuilderPageState extends State<CustomReportBuilderPage> {
                   child: const Text('Clear sorts'),
                 ),
               OutlinedButton(
+                onPressed: selected.isEmpty ? null : schedule,
+                child: const Text('Schedule report'),
+              ),
+              OutlinedButton(
+                onPressed: manageSchedules,
+                child: const Text('Scheduled reports'),
+              ),
+              OutlinedButton(
                 onPressed: save,
                 child: const Text('Save template'),
               ),
@@ -372,6 +380,87 @@ class _CustomReportBuilderPageState extends State<CustomReportBuilderPage> {
         });
         return {};
       },
+    );
+  }
+
+  Future<void> schedule() async {
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ReportScheduleDialog(report: definition()),
+    );
+  }
+
+  Future<void> manageSchedules() async {
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Scheduled reports'),
+        content: SizedBox(
+          width: 600,
+          height: 480,
+          child: Remote(
+            path: '/v1/report-schedules',
+            builder: (data, reload) => ListView(
+              children: [
+                for (final row in data['items'])
+                  ListTile(
+                    title: Text(row['name']),
+                    subtitle: Text(
+                      '${row['enabled'] == true ? 'Active' : 'Disabled'} · ${row['next_run']}',
+                    ),
+                    trailing: row['enabled'] != true
+                        ? null
+                        : IconButton(
+                            tooltip: 'Disable schedule',
+                            icon: const Icon(Icons.pause),
+                            onPressed: () async {
+                              try {
+                                await api.request(
+                                  '/v1/report-schedules/${row['id']}/disable',
+                                  method: 'POST',
+                                );
+                                reload();
+                              } catch (e) {
+                                if (c.mounted) toast(c, errorText(e));
+                              }
+                            },
+                          ),
+                  ),
+                for (final row in data['runs'])
+                  ListTile(
+                    title: Text('${row['format']} · ${row['status']}'),
+                    subtitle: Text('${row['created_at']}'),
+                    trailing: IconButton(
+                      tooltip: 'Download report',
+                      icon: const Icon(Icons.download),
+                      onPressed: () async {
+                        try {
+                          final bytes = await api.request(
+                            '/v1/report-schedules/runs/${row['id']}/download',
+                            responseType: ResponseType.bytes,
+                          );
+                          await saveDownload(
+                            List<int>.from(bytes),
+                            'placement-report.${row['format']}',
+                          );
+                        } catch (e) {
+                          if (c.mounted) toast(c, errorText(e));
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -628,4 +717,168 @@ class _PlacementAnalyticsPageState extends State<PlacementAnalyticsPage> {
       },
     );
   }
+}
+
+class ReportScheduleDialog extends StatefulWidget {
+  final Map<String, dynamic> report;
+  const ReportScheduleDialog({super.key, required this.report});
+  @override
+  State<ReportScheduleDialog> createState() => _ReportScheduleDialogState();
+}
+
+class _ReportScheduleDialogState extends State<ReportScheduleDialog> {
+  final name = TextEditingController();
+  final form = GlobalKey<FormState>();
+  DateTime due = DateTime.now().add(const Duration(days: 1));
+  int interval = 1440;
+  String format = 'xlsx';
+  String? error, zone;
+  bool busy = true, email = false, closing = false;
+  @override
+  void initState() {
+    super.initState();
+    loadClock();
+  }
+
+  Future<void> loadClock() async {
+    try {
+      final clock = await api.request('/v1/report-schedules/clock');
+      if (mounted) {
+        setState(() {
+          due = DateTime.parse(clock['local_now']).add(const Duration(days: 1));
+          zone = clock['timezone'];
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (!form.currentState!.validate() || zone == null) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final resolved = await api.request(
+        '/v1/report-schedules/resolve-time',
+        method: 'POST',
+        data: {'local': due.toIso8601String().substring(0, 16)},
+      );
+      await api.request(
+        '/v1/report-schedules',
+        method: 'POST',
+        data: {
+          'name': name.text.trim(),
+          'report': {...widget.report, 'format': format},
+          'interval_minutes': interval,
+          'next_run': resolved['utc'],
+          'email_owner': email,
+        },
+      );
+      if (mounted) {
+        setState(() => closing = true);
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: closing || !busy,
+    child: AlertDialog(
+      title: const Text('Schedule report'),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: name,
+                  enabled: !busy,
+                  decoration: const InputDecoration(labelText: 'Schedule name'),
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: 16),
+                CRMDateField(
+                  label: 'First run${zone == null ? '' : ' ($zone)'}',
+                  value: due,
+                  onChanged: (v) => setState(() => due = v),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<int>(
+                  initialValue: interval,
+                  decoration: const InputDecoration(labelText: 'Repeat'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 1440,
+                      child: Text('Every 24 hours'),
+                    ),
+                    DropdownMenuItem(value: 10080, child: Text('Every 7 days')),
+                    DropdownMenuItem(
+                      value: 43200,
+                      child: Text('Every 30 days'),
+                    ),
+                  ],
+                  onChanged: busy ? null : (v) => interval = v!,
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: format,
+                  decoration: const InputDecoration(labelText: 'Format'),
+                  items: const [
+                    DropdownMenuItem(value: 'csv', child: Text('CSV')),
+                    DropdownMenuItem(value: 'xlsx', child: Text('Excel')),
+                    DropdownMenuItem(value: 'pdf', child: Text('PDF')),
+                  ],
+                  onChanged: busy ? null : (v) => format = v!,
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: email,
+                  title: const Text('Email an attachment to my account'),
+                  subtitle: const Text(
+                    'Requires a configured email provider. Reports are also available here for seven days.',
+                  ),
+                  onChanged: busy ? null : (v) => setState(() => email = v!),
+                ),
+                if (error != null)
+                  Text(error!, style: const TextStyle(color: Colors.red)),
+                if (busy) const LinearProgressIndicator(),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: busy || zone == null ? null : save,
+          child: const Text('Create schedule'),
+        ),
+      ],
+    ),
+  );
 }

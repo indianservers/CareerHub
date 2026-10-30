@@ -11,11 +11,14 @@ from backend.app.security import ROLES, hasher, password_policy
 
 
 async def run():
+    from backend.app.core import settings
+    from backend.app.database_security import factory
+    bootstrap_session=factory(settings().migration_database_url) if settings().migration_database_url else Session
     email = input('Officer email: ').strip().lower()
     name = input('Institution name: ').strip()
     code = input('Unique institution code: ').strip().upper()
     password = password_policy(getpass.getpass('Officer password (12+ characters, uppercase, number): '))
-    async with Session() as session:
+    async with bootstrap_session() as session:
         if await session.scalar(select(User.id).where(User.email == email)):
             raise SystemExit('Account already exists')
         institution = Institution(name=name, code=code)

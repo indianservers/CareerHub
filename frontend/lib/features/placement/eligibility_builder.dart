@@ -1182,10 +1182,12 @@ class _EligibleStudentsPageState extends State<EligibleStudentsPage> {
                 children: [
                   Expanded(child: Text('Page $page')),
                   IconButton(
+                    tooltip: 'Previous page',
                     onPressed: page > 1 ? () => setState(() => page--) : null,
                     icon: const Icon(Icons.chevron_left),
                   ),
                   IconButton(
+                    tooltip: 'Next page',
                     onPressed: page * 20 < data['total']
                         ? () => setState(() => page++)
                         : null,

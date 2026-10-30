@@ -4,6 +4,7 @@ const directoryInk = Color(0xFF102448),
     directoryAccent = Color(0xFF0860FF),
     directoryLine = Color(0xFFE2EAF5);
 const directoryApi = '/v1/student-directory';
+final directoryScrollPositions = <String, double>{};
 
 class StudentDirectoryPage extends StatefulWidget {
   final String? urlState;
@@ -27,6 +28,8 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   };
   final search = TextEditingController();
   final directorySearchFocus = FocusNode();
+  late final ScrollController resultsScroll;
+  String get scrollKey => '${api.user?['id']}:${jsonEncode(state)}';
   final scaffold = GlobalKey<ScaffoldState>();
   final directoryGridKey =
       GlobalKey<_PlacementDataGridState<Map<String, dynamic>>>();
@@ -153,6 +156,9 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     workspaceSelection.addListener(selectionUpdated);
     restore(widget.urlState);
     if (widget.urlState == null) state['view'] = widget.initialView;
+    resultsScroll = ScrollController(
+      initialScrollOffset: directoryScrollPositions[scrollKey] ?? 0,
+    );
     load();
   }
 
@@ -169,6 +175,13 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
 
   @override
   void dispose() {
+    if (resultsScroll.hasClients) {
+      if (directoryScrollPositions.length > 100) {
+        directoryScrollPositions.clear();
+      }
+      directoryScrollPositions[scrollKey] = resultsScroll.offset;
+    }
+    resultsScroll.dispose();
     workspaceSelection.removeListener(selectionUpdated);
     workspaceSelection.dispose();
     debounce?.cancel();
@@ -826,6 +839,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   TextField(
                     autofocus: true,
                     decoration: const InputDecoration(
+                      labelText: 'Search options',
                       prefixIcon: Icon(Icons.search),
                       hintText: 'Search options',
                     ),
@@ -1227,7 +1241,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 13, color: color),
+          Icon(icon, size: 13, color: badgeInk(color)),
           const SizedBox(width: 5),
         ],
         Flexible(
@@ -1236,7 +1250,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: color,
+              color: badgeInk(color),
               fontSize: 11,
               fontWeight: FontWeight.w500,
             ),
@@ -1272,7 +1286,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   ? 'Overall students with released, viewed, accepted or joined offers.'
                   : 'Overall institution total, before directory filters.',
               child: Container(
-                height: 88,
+                constraints: const BoxConstraints(minHeight: 88),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -1289,6 +1303,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -1736,6 +1751,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             child: Row(
               children: [
                 Checkbox(
+                  semanticLabel: 'Select all students on this page',
                   value:
                       rows.isNotEmpty &&
                       rows.every((r) => rowSelected(r['id'])),
@@ -1831,6 +1847,8 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   SizedBox(
                     width: 34,
                     child: Checkbox(
+                      semanticLabel:
+                          'Select ${row['name'] ?? row['roll_number'] ?? 'student'}',
                       value: rowSelected(row['id']),
                       onChanged: (v) => selectRow(row['id'], v == true),
                     ),
@@ -1892,6 +1910,8 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                     Row(
                       children: [
                         Checkbox(
+                          semanticLabel:
+                              'Select ${row['name'] ?? row['roll_number'] ?? 'student'}',
                           value: rowSelected(row['id']),
                           onChanged: (v) => selectRow(row['id'], v == true),
                         ),
@@ -2163,6 +2183,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     },
   );
   Widget results(double width) => SingleChildScrollView(
+    controller: resultsScroll,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2178,6 +2199,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                 controller: search,
                 focusNode: directorySearchFocus,
                 decoration: const InputDecoration(
+                  labelText: 'Search students',
                   prefixIcon: Icon(Icons.search, size: 20),
                   hintText: 'Search by name, student ID, roll number, email or skill…',
                 ),
@@ -2486,8 +2508,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     child: Container(
       width: 220,
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 7),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListView(
         children: [
           const Padding(
             padding: EdgeInsets.only(left: 13, bottom: 18),
@@ -2528,7 +2549,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             ('Interviews', Icons.forum_outlined, '/interviews'),
             ('Reports', Icons.bar_chart_outlined, '/reports'),
             ('Settings', Icons.settings_outlined, '/settings'),
-          ])
+          ].where((entry) => canOpenWorkspace(entry.$3)))
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: ListTile(
@@ -2547,7 +2568,6 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                 onTap: () => context.go(item.$3),
               ),
             ),
-          const Spacer(),
           Padding(
             padding: const EdgeInsets.all(14),
             child: Text(
@@ -3282,6 +3302,8 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
                   title: Text('${row['sheet']} · row ${row['row']}'),
                   subtitle: Text('${row['error']}'),
                 ),
+              if ((job['errors'] as List? ?? []).isNotEmpty)
+                ImportErrorDownload(errors: List<dynamic>.from(job['errors'])),
             ],
           ],
         ),

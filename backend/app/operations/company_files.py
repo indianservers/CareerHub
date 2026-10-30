@@ -40,6 +40,8 @@ async def import_companies(request:Request,file:UploadFile=File(...),commit:bool
     if len(content)>2_000_000:raise HTTPException(413,'Company import limit is 2 MB')
     try:
         if (file.filename or '').endswith('.xlsx'):
+            from ..private_files import check_workbook_archive
+            check_workbook_archive(content)
             from zipfile import ZipFile
             with ZipFile(io.BytesIO(content))as archive:
                 if sum(info.file_size for info in archive.infolist())>10_000_000:raise ValueError()
@@ -82,4 +84,5 @@ async def upload_logo(id:str,request:Request,expected_version:int=Form(...),file
 async def logo(id:str,actor=Depends(require('companies.read')),session=Depends(db)):
     row=await svc.get(session,Company,id,actor)
     if not row.logo_reference:raise HTTPException(404,'No company logo')
-    return FileResponse(Path(settings().storage_path)/'company-logos'/row.logo_reference,media_type='image/jpeg')
+    from ..private_files import private_path
+    return FileResponse(private_path(row.logo_reference,'company-logos'),media_type='image/jpeg')

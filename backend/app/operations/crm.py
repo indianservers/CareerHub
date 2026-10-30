@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from pydantic import Field, model_validator
 from sqlalchemy import select, func, or_, and_, update, literal_column, Interval
 from sqlalchemy.exc import IntegrityError
-from ..core import db, Session
+from ..core import db, WorkerSession as Session
 from ..models import Company, User, Institution, now
 from ..security import require, permissions
 from ..student360.schemas import Strict
@@ -541,3 +541,93 @@ async def import_confirm(kind:Literal['companies','contacts'],data:dict,request:
     if result['errors'] or (result['warnings'] and data.get('acknowledge_duplicates') is not True):
         await savepoint.rollback();return {'status':'review_required',**result,'created':0}
     await savepoint.commit();token.used=True;await session.commit();return {'status':'completed',**result}
+
+
+class OnboardingContact(HRInput):
+    id: UUID | None = None
+    expected_version: int | None = Field(default=None, ge=1)
+    acknowledge_duplicates: bool = False
+
+class OnboardingInput(Strict):
+    company: CompanyInput
+    company_id: UUID | None = None
+    expected_version: int | None = Field(default=None, ge=1)
+    contacts: list[OnboardingContact] = Field(default_factory=list, max_length=100)
+    request_key: str = Field(min_length=8, max_length=100)
+
+@router.post('/onboarding')
+async def onboarding(data:OnboardingInput, request:Request, actor=Depends(require('companies.write')), session=Depends(db)):
+    from .router import save_company
+    # Serialize a user's retries before checking their durable request receipt.
+    await session.execute(select(User.id).where(User.id==actor.id).with_for_update())
+    digest=hashlib.sha256(data.model_dump_json().encode()).hexdigest()
+    receipt=await session.scalar(select(GridToken).where(scope(GridToken,actor),GridToken.user_id==actor.id,GridToken.module=='crm-onboarding',GridToken.kind=='receipt',GridToken.payload['request_key'].as_string()==data.request_key))
+    if receipt:
+        if receipt.fingerprint!=digest:raise HTTPException(409,'This request key was already used for different onboarding details')
+        return receipt.payload['result']
+    if sum(c.is_primary for c in data.contacts)>1:raise HTTPException(422,'Choose only one primary HR contact')
+    ids=[str(c.id) for c in data.contacts if c.id]
+    if len(ids)!=len(set(ids)):raise HTTPException(422,'An HR contact can appear only once')
+    row=await svc.get(session,Company,str(data.company_id),actor,True) if data.company_id else None
+    try:
+        company=await save_company(session,actor,request,data.company,row,data.expected_version)
+        contacts=[]
+        for index,contact in enumerate(data.contacts):
+            existing=await svc.get(session,HR,str(contact.id),actor,True) if contact.id else None
+            values=contact.model_dump(exclude_unset=True,exclude={'id'})
+            values['company_id']=company.id
+            try:
+                saved=await save_contact(session,actor,request,ContactSave.model_validate(values),existing)
+            except HTTPException as error:
+                detail=error.detail if isinstance(error.detail,dict) else {'message':error.detail}
+                raise HTTPException(error.status_code,{**detail,'contact_index':index}) from error
+            contacts.append(svc.raw(saved))
+        result=svc.jsonable({'company':svc.raw(company),'contacts':contacts})
+        session.add(GridToken(institution_id=actor.institution_id,user_id=actor.id,module='crm-onboarding',kind='receipt',payload={'request_key':data.request_key,'result':result},fingerprint=digest,expires_at=now()+timedelta(days=30)))
+        await session.commit()
+        return result
+    except Exception:
+        await session.rollback()
+        raise
+
+class OnboardingDraft(Strict):
+    request_key: str | None = Field(default=None,min_length=8,max_length=100)
+    company_version: int | None = Field(default=None,ge=1)
+    company: dict = Field(default_factory=dict)
+    contacts: list[dict] = Field(default_factory=list,max_length=100)
+    expected_version: int | None = Field(default=None,ge=1)
+
+@router.get('/onboarding/drafts/{key}')
+async def onboarding_draft(key:str,actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await session.scalar(select(GridView).where(scope(GridView,actor),GridView.user_id==actor.id,GridView.module=='crm-onboarding',GridView.name==key))
+    return {'draft':row.layout if row else None,'record_version':row.record_version if row else None}
+
+@router.put('/onboarding/drafts/{key}')
+async def save_onboarding_draft(key:str,data:OnboardingDraft,actor=Depends(require('companies.write')),session=Depends(db)):
+    if len(key)>100 or len(json.dumps(data.model_dump()))>200000:raise HTTPException(422,'Draft is too large')
+    await session.execute(select(User.id).where(User.id==actor.id).with_for_update())
+    row=await session.scalar(select(GridView).where(scope(GridView,actor),GridView.user_id==actor.id,GridView.module=='crm-onboarding',GridView.name==key).with_for_update())
+    if row:await svc.version(session,row,data.expected_version)
+    else:
+        row=GridView(institution_id=actor.institution_id,user_id=actor.id,module='crm-onboarding',name=key,shared=False,record_version=1)
+        session.add(row)
+    row.layout=data.model_dump(exclude={'expected_version'})
+    await session.commit()
+    return {'record_version':row.record_version}
+
+@router.delete('/onboarding/drafts/{key}')
+async def delete_onboarding_draft(key:str,expected_version:int=Query(...,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
+    row=await session.scalar(select(GridView).where(scope(GridView,actor),GridView.user_id==actor.id,GridView.module=='crm-onboarding',GridView.name==key))
+    if row:
+        if row.record_version!=expected_version:raise HTTPException(409,'Draft changed in another window; the newer draft was kept')
+        await session.delete(row)
+    await session.commit()
+    return {'deleted':True}
+
+@router.get('/company-options')
+async def company_options(q:str=Query('',max_length=200),page:int=Query(1,ge=1),size:int=Query(30,ge=1,le=100),actor=Depends(require('companies.read')),session=Depends(db)):
+    query=select(Company).where(scope(Company,actor),Company.archived_at.is_(None),Company.status!='archived')
+    if q.strip():query=query.where(Company.name.ilike('%'+q.strip()+'%'))
+    total=await session.scalar(select(func.count()).select_from(query.subquery()))
+    rows=(await session.scalars(query.order_by(Company.name,Company.id).offset((page-1)*size).limit(size))).all()
+    return {'items':[{'id':r.id,'name':r.name} for r in rows],'total':total,'page':page}

@@ -83,7 +83,8 @@ async def own_draft(session, actor, id):
 async def load_draft(id: UUID, actor=Depends(require('students.write')), session=Depends(db)):
     await officer(session, actor)
     row = await own_draft(session, actor, id)
-    return {'id': row.id, 'payload': row.payload, 'record_version': row.record_version, 'student_id': row.student_id}
+    from .intake_attachments import items,metadata
+    return {'id': row.id, 'payload': row.payload, 'record_version': row.record_version, 'student_id': row.student_id,'attachments':[metadata(r) for r in await items(session,row)]}
 
 @router.put('/drafts/{id}')
 async def save_draft(id: UUID, data: DraftInput, actor=Depends(require('students.write')), session=Depends(db)):
@@ -118,6 +119,7 @@ async def submit(id: UUID, request: Request, expected_version: int = Query(..., 
         raise HTTPException(409, 'Draft changed; reload before submitting')
     payload = IntakePayload.model_validate(draft.payload)
     check_payload(payload)
+    created_paths=[]
     try:
         student = await svc.master_create(session, actor, payload.master, request)
         local_ids = {}
@@ -135,16 +137,21 @@ async def submit(id: UUID, request: Request, expected_version: int = Query(..., 
                     if record['_key'] in local_ids:
                         raise HTTPException(422, 'Duplicate linked record key')
                     local_ids[record['_key']] = row.id
+        from .intake_attachments import publish,cleanup
+        staged_paths=await publish(session,actor,draft,student,local_ids,request,created_paths)
         draft.student_id = student.id
-        await svc.academic_summary(session, actor, student.id)
+        await svc.academic_summary(session, actor, student.id, persist=True)
         # Do not retain a second copy of identity/family data after publishing.
         draft.payload = {'master': {}, 'sections': {}}
         draft.record_version += 1
         await session.commit()
+        for path in staged_paths:cleanup(path)
         return {'student_id': student.id, 'record_version': student.record_version, 'record_ids': local_ids}
-    except IntegrityError:
+    except Exception as error:
         await session.rollback()
-        raise HTTPException(409, 'Duplicate student identifier or linked academic record')
+        for path in created_paths:path.unlink(missing_ok=True)
+        if isinstance(error,IntegrityError):raise HTTPException(409, 'Duplicate student identifier or linked academic record') from error
+        raise
 
 # Server-side search: no personal identity numbers or family information in results.
 FILTERS = {

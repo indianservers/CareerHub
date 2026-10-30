@@ -20,6 +20,20 @@ class DirectoryAdapter implements HttpClientAdapter {
     Future<void>? cancel,
   ) async {
     dynamic data = {'items': [], 'total': 0};
+    if (options.path.endsWith('/360')) {
+      data = {
+        'student': {
+          'id': 'student-1',
+          'full_name': 'Test student',
+          'roll_number': 'TEST-1',
+        },
+        'reference_labels': {'course_id': 'B.Tech'},
+        'section_counts': {},
+        'academic_summaries': [],
+        'placement_summary': {},
+        'upcoming_activities': [],
+      };
+    }
     if (options.path == '/catalog') {
       data = {
         'departments': [
@@ -107,19 +121,24 @@ class DirectoryAdapter implements HttpClientAdapter {
 }
 
 void main() {
-  testWidgets('Student import explains Excel review without overflowing mobile', (tester) async {
-    tester.view.physicalSize = const Size(390, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: app.DirectoryImportDialog())));
-    await tester.pumpAndSettle();
-    expect(find.text('Import complete student profiles'), findsOneWidget);
-    expect(find.text('Download Excel template'), findsOneWidget);
-    expect(find.textContaining('Aadhaar is masked'), findsOneWidget);
-    expect(find.text('Confirm & import validated records'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'Student import explains Excel review without overflowing mobile',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: app.DirectoryImportDialog())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Import complete student profiles'), findsOneWidget);
+      expect(find.text('Download Excel template'), findsOneWidget);
+      expect(find.textContaining('Aadhaar is masked'), findsOneWidget);
+      expect(find.text('Confirm & import validated records'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
   for (final width in [390.0, 900.0, 1586.0]) {
     testWidgets('Directory fits $width and retains selection across pages', (
       tester,

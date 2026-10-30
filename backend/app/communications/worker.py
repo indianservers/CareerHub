@@ -2,7 +2,7 @@
 import asyncio, logging
 from datetime import timedelta
 from sqlalchemy import select,func,cast,String
-from ..core import Session
+from ..core import WorkerSession as Session
 from ..models import Student,now
 from ..lifecycle.models import NotificationEvent
 from .models import MessageDelivery,MessageBatch,ChannelConfiguration,CommunicationConsent,MessageTemplate
@@ -74,7 +74,7 @@ async def process(session,limit=100):
                     key={'interview.scheduled':'interview','interview.rescheduled':'reschedule','offer.released':'offer','joining.reminder':'joining','application.deadline_approaching':'deadline_reminder'}.get(event.event_type)
                     template=await session.scalar(select(MessageTemplate).where(MessageTemplate.institution_id==event.institution_id,MessageTemplate.channel=='whatsapp',MessageTemplate.key==key,MessageTemplate.approved.is_(True),MessageTemplate.provider_template.is_not(None)))if key else None
                     if not template:continue
-                session.add(MessageDelivery(institution_id=event.institution_id,event_id=event.id,student_id=student.id,user_id=student.user_id,channel=config.channel,subject=title,body='A placement update is available in your secure portal.',category=event.event_type,status='queued'))
+                session.add(MessageDelivery(institution_id=event.institution_id,event_id=event.id,student_id=student.id,user_id=student.user_id,channel=config.channel,subject=title,body='A placement update is available in your secure portal.',category=event.event_type,status='queued',provider_payload={'template_id':template.id,'template':template.provider_template,'language':template.language,'parameters':[student.full_name if key=='student_name' else '' for key in __import__('re').findall(r'{([a-z_]+)}',template.body)]} if config.channel=='whatsapp' else None))
         event.status='inbox_processed'if student and student.user_id else'no_linked_recipient'
     await session.flush()
     deliveries=(await session.scalars(select(MessageDelivery).where(MessageDelivery.status=='queued', (MessageDelivery.next_attempt_at.is_(None))|(MessageDelivery.next_attempt_at<=now())).order_by(MessageDelivery.created_at).limit(limit).with_for_update(skip_locked=True))).all()
@@ -84,7 +84,7 @@ async def process(session,limit=100):
         if delivery.channel=='in_app':delivery.status='available';continue
         if not consent or not consent.allowed:delivery.status='suppressed';delivery.error_code='consent_required';continue
         if config and not config.enabled:delivery.status='suppressed';delivery.error_code='channel_disabled';continue
-        if config and config.mode!='local':delivery.status='failed';delivery.error_code='external_delivery_disabled';continue
+        if config and config.mode!='local':continue
         delivery.attempts+=1
         try:
             result=await LocalAdapter().send(delivery)
@@ -100,7 +100,7 @@ async def process(session,limit=100):
     await session.flush()
     batches=(await session.scalars(select(MessageBatch).where(MessageBatch.status=='queued').limit(limit).with_for_update(skip_locked=True))).all()
     for batch in batches:
-        pending=await session.scalar(select(func.count()).select_from(MessageDelivery).where(MessageDelivery.batch_id==batch.id,MessageDelivery.status=='queued'))
+        pending=await session.scalar(select(func.count()).select_from(MessageDelivery).where(MessageDelivery.batch_id==batch.id,MessageDelivery.status.in_(['queued','submitting','reconciliation_required'])))
         if not pending:batch.status='processed'
     await session.commit()
     return {'events':len(events),'deliveries':len(deliveries)}
@@ -110,9 +110,65 @@ async def run():
     while True:
         try:
             async with Session()as session:
-                if iteration%30==0:await due_reminders(session)
+                if iteration%30==0:
+                    await due_reminders(session)
+                    from ..operations.exports import purge_expired_exports
+                    await purge_expired_exports(session)
                 await process(session)
         except asyncio.CancelledError:raise
         except Exception:logging.getLogger('placement').error('Communication worker iteration failed; retrying without logging message content')
         iteration+=1
+        await asyncio.sleep(2)
+
+
+async def process_external(session,limit=10):
+    """Persist intent before network IO. A crash cannot requeue an uncertain send."""
+    from .providers import SMTPAdapter,WhatsAppCloudAdapter,ProviderRateLimited,ProviderRejected
+    from ..core import settings
+    from ..models import User,SECTION_MODELS
+    if not settings().external_delivery_enabled:return 0
+    # Old in-flight submissions require human/provider reconciliation, never retry.
+    stale=(await session.scalars(select(MessageDelivery).where(MessageDelivery.status=='submitting',MessageDelivery.updated_at<now()-timedelta(minutes=5)).with_for_update(skip_locked=True))).all()
+    for row in stale:row.status='reconciliation_required';row.error_code='interrupted_submission'
+    await session.commit()
+    count=0
+    for _ in range(limit):
+        row=await session.scalar(select(MessageDelivery).join(ChannelConfiguration,(ChannelConfiguration.institution_id==MessageDelivery.institution_id)&(ChannelConfiguration.channel==MessageDelivery.channel)).where(MessageDelivery.status=='queued',ChannelConfiguration.mode=='external',ChannelConfiguration.enabled.is_(True),(MessageDelivery.next_attempt_at.is_(None))|(MessageDelivery.next_attempt_at<=now())).order_by(MessageDelivery.created_at).limit(1).with_for_update(skip_locked=True,of=MessageDelivery))
+        if not row:break
+        consent=await session.scalar(select(CommunicationConsent).where(CommunicationConsent.institution_id==row.institution_id,CommunicationConsent.student_id==row.student_id,CommunicationConsent.channel==row.channel,CommunicationConsent.allowed.is_(True)))
+        if not consent:row.status='suppressed';row.error_code='consent_required';await session.commit();continue
+        student=await session.get(Student,row.student_id,populate_existing=True)
+        user=await session.get(User,student.user_id,populate_existing=True) if student and student.user_id else None
+        Contact=SECTION_MODELS['contacts']
+        contact=await session.scalar(select(Contact).where(Contact.student_id==row.student_id,Contact.institution_id==row.institution_id,Contact.contact_type.in_(['whatsapp','mobile','phone']),Contact.archived_at.is_(None)).order_by(Contact.is_primary.desc(),Contact.id).limit(1)) if row.channel=='whatsapp' else None
+        recipient=user.email if row.channel=='email' and user and user.active and user.institution_id==row.institution_id else contact.value if contact else None
+        if not student or student.institution_id!=row.institution_id or student.status=='archived':recipient=None
+        if not recipient:row.status='failed';row.error_code='recipient_unavailable';await session.commit();continue
+        payload=row.provider_payload or {}
+        approved=await session.scalar(select(MessageTemplate.id).where(MessageTemplate.id==payload.get('template_id'),MessageTemplate.institution_id==row.institution_id,MessageTemplate.approved.is_(True),MessageTemplate.provider_template==payload.get('template'))) if row.channel=='whatsapp' else True
+        if row.channel=='whatsapp' and not approved:
+            row.status='failed';row.error_code='approved_template_required';await session.commit();continue
+        row.status='submitting';row.attempts+=1;row.next_attempt_at=None
+        await session.commit()
+        try:
+            adapter=SMTPAdapter() if row.channel=='email' else WhatsAppCloudAdapter()
+            result=await adapter.send(recipient,row.subject,row.body,delivery_id=row.id,**(row.provider_payload or {}))
+            row.status=result['status'];row.provider_id=result['provider_id'];row.error_code=None
+        except ProviderRateLimited:
+            row.status='failed' if row.attempts>=6 else 'queued';row.error_code='provider_rate_limited'
+            row.next_attempt_at=now()+timedelta(seconds=min(3600,30*2**row.attempts)) if row.status=='queued' else None
+        except ProviderRejected:
+            row.status='failed';row.error_code='provider_rejected'
+        except Exception:
+            row.status='reconciliation_required';row.error_code='uncertain_provider_outcome'
+        await session.commit();count+=1
+    return count
+
+
+async def run_external():
+    while True:
+        try:
+            async with Session() as session:await process_external(session,limit=10)
+        except asyncio.CancelledError:raise
+        except Exception:logging.getLogger('placement').error('External delivery worker failed; durable claims require reconciliation')
         await asyncio.sleep(2)

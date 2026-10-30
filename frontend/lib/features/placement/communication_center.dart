@@ -27,17 +27,22 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
       children: [
         Heading(
           'Communication center',
-          'Local outbox, reusable templates and delivery history.',
+          'Reusable templates, reviewed audiences and delivery history.',
           action: FilledButton.icon(
             onPressed: () => compose(templates),
             icon: const Icon(Icons.edit_outlined),
             label: const Text('Compose'),
           ),
         ),
-        const Panel(
-          'Local preview mode',
-          child: Text(
-            'Email and WhatsApp are not sent to external providers. Local previews, suppressed recipients and failures retain their real status. In-app messages appear in the recipient’s inbox.',
+        Remote(
+          path: '$communicationRoot/configuration',
+          builder: (configuration, _) => Panel(
+            'Delivery configuration',
+            child: Text(
+              configuration['external_delivery_enabled'] == true
+                  ? 'External delivery is available for channels configured in external mode. Provider acceptance and delivery are tracked separately.'
+                  : 'External delivery is disabled. Email and WhatsApp remain local previews. In-app messages appear in the recipient inbox.',
+            ),
           ),
         ),
         const SizedBox(height: 16),
@@ -129,6 +134,47 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
                           '${row['body']}\n${row['error_code'] ?? ''}',
                         ),
                       ),
+                      if (row['status'] == 'reconciliation_required' &&
+                          api.can('admin.write'))
+                        TextButton(
+                          onPressed: () async {
+                            await showEditor(
+                              context,
+                              'Reconcile provider outcome',
+                              const [
+                                FieldSpec(
+                                  'outcome',
+                                  'Confirmed outcome',
+                                  required: true,
+                                  options: {
+                                    'not_sent': 'Confirmed not sent: retry',
+                                    'submitted': 'Provider accepted',
+                                    'delivered': 'Confirmed delivered',
+                                    'failed': 'Confirmed failed',
+                                  },
+                                ),
+                                FieldSpec('provider_id', 'Provider reference'),
+                                FieldSpec(
+                                  'evidence',
+                                  'Provider evidence / review note',
+                                  required: true,
+                                  type: 'multiline',
+                                ),
+                              ],
+                              {},
+                              (values) => api.request(
+                                '$communicationRoot/deliveries/${row['id']}/reconcile',
+                                method: 'POST',
+                                data: {
+                                  ...values,
+                                  'expected_status': 'reconciliation_required',
+                                },
+                              ),
+                            );
+                            if (mounted) setState(() => revision++);
+                          },
+                          child: const Text('Reconcile provider outcome'),
+                        ),
                       if (row['status'] == 'failed' &&
                           (row['attempts'] as num) < 3)
                         TextButton(
@@ -284,7 +330,7 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('Queue local messages'),
+                child: const Text('Queue reviewed messages'),
               ),
             ],
           ),
@@ -306,8 +352,18 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
     if (!mounted) return;
     await showEditor(
       context,
-      'Local provider configuration',
-      const [
+      'Provider configuration',
+      [
+        FieldSpec(
+          'mode',
+          'Delivery mode',
+          required: true,
+          options: {
+            'local': 'Local preview',
+            if (data['external_delivery_enabled'] == true)
+              'external': 'External provider',
+          },
+        ),
         FieldSpec(
           'channel',
           'Channel',
@@ -318,10 +374,10 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
         FieldSpec(
           'enabled',
           'Channel state',
-          options: {'true': 'Enabled in local mode', 'false': 'Disabled'},
+          options: {'true': 'Enabled', 'false': 'Disabled'},
         ),
       ],
-      {'channel': 'email', 'enabled': 'true'},
+      {'channel': 'email', 'enabled': 'true', 'mode': 'local'},
       (values) async {
         final existing = (data['items'] as List).where(
           (r) => r['channel'] == values['channel'],
@@ -331,7 +387,6 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
           method: 'POST',
           data: {
             ...values,
-            'mode': 'local',
             'enabled': values['enabled'] != 'false',
             if (existing.isNotEmpty)
               'expected_version': existing.first['record_version'],
@@ -550,6 +605,72 @@ class AccountSecurityPage extends StatelessWidget {
           }
         },
         child: const Text('Change password'),
+      ),
+      const SizedBox(height: 16),
+      Remote(
+        path: '/auth/mfa/status',
+        builder: (status, reload) => Panel(
+          'Authenticator protection',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                status['enabled'] == true
+                    ? 'Multi-factor authentication is enabled.'
+                    : 'Protect sign-in with an authenticator app.',
+              ),
+              if (status['enabled'] != true && status['configured'] == true)
+                FilledButton(
+                  onPressed: () async {
+                    dynamic challenge;
+                    final ready = await showEditor(
+                      context,
+                      'Confirm your password',
+                      const [
+                        FieldSpec(
+                          'password',
+                          'Current password',
+                          required: true,
+                          type: 'password',
+                        ),
+                      ],
+                      {},
+                      (values) async {
+                        challenge = await api.request(
+                          '/auth/mfa/enroll',
+                          method: 'POST',
+                          data: values,
+                        );
+                      },
+                    );
+                    if (!ready || !context.mounted) return;
+                    final code = await mfaCodeDialog(context, challenge);
+                    if (code == null) return;
+                    try {
+                      final result = await api.finishMfa(
+                        challenge['challenge'],
+                        code,
+                      );
+                      if (context.mounted && result['recovery_codes'] != null) {
+                        await showMfaRecoveryCodes(
+                          context,
+                          result['recovery_codes'],
+                        );
+                      }
+                      reload();
+                    } catch (e) {
+                      if (context.mounted) toast(context, errorText(e));
+                    }
+                  },
+                  child: const Text('Set up authenticator'),
+                ),
+              if (status['configured'] != true)
+                const Text(
+                  'An administrator must configure the MFA encryption key.',
+                ),
+            ],
+          ),
+        ),
       ),
     ],
   );

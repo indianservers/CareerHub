@@ -78,5 +78,7 @@ async def attachments(id:UUID,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=1
 async def attachment_file(id:UUID,request:Request,actor=Depends(current),session=Depends(db)):
     row=await ops.get(session,DriveAttachment,str(id),actor);drive=await ops.get(session,Drive,row.drive_id,actor)
     if 'companies.read'not in await permissions(session,actor)and(not row.shared_with_students or drive.status in {'draft','approved','scheduled'}):raise HTTPException(404,'Attachment unavailable')
-    ops.audit(session,request,actor,'drive.attachment_download',row);await session.commit()
-    return FileResponse(Path(settings().storage_path)/row.storage_key,media_type='application/pdf',filename=row.filename)
+    from ..database_security import commit_access_audit
+    ops.audit(session,request,actor,'drive.attachment_download',row);await commit_access_audit(session)
+    from ..private_files import private_path
+    return FileResponse(private_path(row.storage_key),media_type='application/pdf',filename=row.filename)

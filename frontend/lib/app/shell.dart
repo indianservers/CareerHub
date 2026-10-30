@@ -12,11 +12,14 @@ class _AppShellState extends State<AppShell> {
   String get path => widget.path;
   Widget get child => widget.child;
   bool collapsed = false;
-  final expandedMenus = <String>{};
+  final pendingCounts = <String, int>{};
+  int countGeneration = 0;
+  Set<String> get expandedMenus => workspaceNavigation.expandedGroups;
   @override
   void initState() {
     super.initState();
     workspaceNavigation.addListener(refreshNavigation);
+    refreshCounts();
     workspaceNavigation.load().then((_) {
       if (mounted) {
         setState(() => collapsed = workspaceNavigation.collapsed);
@@ -30,11 +33,52 @@ class _AppShellState extends State<AppShell> {
     super.didUpdateWidget(old);
     if (old.path != path) {
       rememberPage();
+      refreshCounts();
     }
   }
 
   void refreshNavigation() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> refreshCounts() async {
+    if (!api.can('companies.read')) return;
+    final generation = ++countGeneration;
+    try {
+      final data = await api.request('$lifecycleRoot/dashboard');
+      final pending = data['pending_actions'] as Map? ?? {};
+      if (!mounted || generation != countGeneration) return;
+      setState(() {
+        pendingCounts['/offers'] =
+            ((pending['offer_drafts'] ?? 0) as num).toInt() +
+            ((pending['offers_awaiting_release'] ?? 0) as num).toInt();
+        pendingCounts['/attendance'] =
+            ((pending['unmarked_attendance'] ?? 0) as num).toInt();
+      });
+    } catch (_) {
+      if (mounted && generation == countGeneration) {
+        setState(pendingCounts.clear);
+      }
+    }
+  }
+
+  String get breadcrumb {
+    if (path == '/') return 'Placement workspace';
+    if (path.startsWith('/students/') && path != '/students/add') {
+      return 'Students / Student profile';
+    }
+    if (path.startsWith('/companies/')) return 'Companies / Company profile';
+    if (path.startsWith('/drives/')) {
+      return 'Placement drives / ${path.endsWith('/new') ? 'Create drive' : 'Drive details'}';
+    }
+    final destination = destinations.where((item) => item.$3 == path);
+    return destination.isNotEmpty
+        ? destination.first.$1
+        : path
+              .split('/')
+              .where((part) => part.isNotEmpty)
+              .map(fieldLabel)
+              .join(' / ');
   }
 
   @override
@@ -99,7 +143,8 @@ class _AppShellState extends State<AppShell> {
       ('Job openings', Icons.work_outline_rounded, '/jobs'),
     if (api.can('companies.read'))
       ('HR contacts', Icons.badge_outlined, '/contacts'),
-    ('Follow-ups', Icons.task_alt_outlined, '/follow-ups'),
+    if (api.can('companies.read'))
+      ('Follow-ups', Icons.task_alt_outlined, '/follow-ups'),
     (
       'Eligibility',
       Icons.rule_outlined,
@@ -245,6 +290,31 @@ class _AppShellState extends State<AppShell> {
               fontSize: 13,
             ),
           ),
+          trailing: (pendingCounts[item.$3] ?? 0) == 0
+              ? null
+              : Tooltip(
+                  message: '${pendingCounts[item.$3]} pending actions',
+                  child: Semantics(
+                    label: '${pendingCounts[item.$3]} pending actions',
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF344766),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${pendingCounts[item.$3]}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
           onTap: () {
             if (Scaffold.maybeOf(context)?.isDrawerOpen ?? false) {
               Scaffold.of(context).closeDrawer();
@@ -258,176 +328,197 @@ class _AppShellState extends State<AppShell> {
 
   Widget sidebar(BuildContext context) {
     if (collapsed && MediaQuery.sizeOf(context).width >= 1050) {
-      return Container(
-        width: 72,
+      return Material(
         color: navy,
-        child: SafeArea(
-          child: Column(
-            children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Icon(Icons.school_rounded, color: Colors.white),
-              ),
-              Expanded(
-                child: ListView(
-                  children: [
-                    for (final item in destinations)
-                      Tooltip(
-                        message: item.$1,
-                        child: IconButton(
-                          onPressed: () => context.go(item.$3),
-                          icon: Icon(
-                            item.$2,
-                            color: path == item.$3
-                                ? const Color(0xFF87ABFF)
-                                : const Color(0xFFACBAD3),
+        child: SizedBox(
+          width: 72,
+          child: SafeArea(
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Icon(Icons.school_rounded, color: Colors.white),
+                ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final item in destinations)
+                        Tooltip(
+                          message: item.$1,
+                          child: IconButton(
+                            tooltip: item.$1,
+                            onPressed: () => context.go(item.$3),
+                            icon: Icon(
+                              item.$2,
+                              color: path == item.$3
+                                  ? const Color(0xFF87ABFF)
+                                  : const Color(0xFFACBAD3),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Sign out',
-                onPressed: () => api.logout(),
-                icon: const Icon(Icons.logout, color: Colors.white),
-              ),
-            ],
+                IconButton(
+                  tooltip: 'Sign out',
+                  onPressed: () => api.logout(),
+                  icon: const Icon(Icons.logout, color: Colors.white),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
-    return Container(
-      width: 290,
+    return Material(
       color: navy,
-      padding: const EdgeInsets.fromLTRB(18, 30, 18, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 10),
-            child: Brand(light: true),
-          ),
-          const SizedBox(height: 36),
-          const Padding(
-            padding: EdgeInsets.only(left: 14),
-            child: Text(
-              'PLACEMENT WORKSPACE',
-              style: TextStyle(
-                color: Color(0xFF8495B7),
-                fontSize: 10,
-                letterSpacing: 1.5,
+      child: Container(
+        width: 290,
+        padding: const EdgeInsets.fromLTRB(18, 30, 18, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(left: 10),
+              child: Brand(light: true),
+            ),
+            const SizedBox(height: 36),
+            const Padding(
+              padding: EdgeInsets.only(left: 14),
+              child: Text(
+                'PLACEMENT WORKSPACE',
+                style: TextStyle(
+                  color: Color(0xFF8495B7),
+                  fontSize: 10,
+                  letterSpacing: 1.5,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Expanded(
-            child: ListView(
-              children: [
-                menuItem(context, destinations.first),
-                ExpansionTile(
-                  key: const PageStorageKey('recent-pages'),
-                  initiallyExpanded: true,
-                  iconColor: Colors.white70,
-                  collapsedIconColor: Colors.white70,
-                  leading: const Icon(
-                    Icons.history,
-                    color: Color(0xFF97A9C8),
-                    size: 20,
-                  ),
-                  title: const Text(
-                    'Recent Pages · Last 5',
-                    style: TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                  children: [
-                    if (workspaceNavigation.recent.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Text(
-                          'Your visited pages appear here.',
-                          style: TextStyle(color: Colors.white60, fontSize: 12),
-                        ),
-                      ),
-                    for (final item in workspaceNavigation.recent.take(5))
-                      menuItem(context, (
-                        '${item['label']}',
-                        Icons.history,
-                        '${item['path']}',
-                      )),
-                  ],
-                ),
-                for (final group in menuGroups)
+            const SizedBox(height: 14),
+            Expanded(
+              child: ListView(
+                children: [
+                  menuItem(context, destinations.first),
                   ExpansionTile(
-                    key: ValueKey(
-                      '${group.$1}:${group.$3.any((d) => selectedPage(d.$3))}',
-                    ),
-                    initiallyExpanded:
-                        expandedMenus.contains(group.$1) ||
-                        group.$3.any((d) => selectedPage(d.$3)),
-                    onExpansionChanged: (open) {
-                      if (open) {
-                        expandedMenus.add(group.$1);
-                      } else {
-                        expandedMenus.remove(group.$1);
-                      }
-                    },
+                    key: const PageStorageKey('recent-pages'),
+                    initiallyExpanded: true,
                     iconColor: Colors.white70,
                     collapsedIconColor: Colors.white70,
-                    leading: Icon(
-                      group.$2,
-                      color: const Color(0xFF97A9C8),
+                    leading: const Icon(
+                      Icons.history,
+                      color: Color(0xFF97A9C8),
                       size: 20,
                     ),
-                    title: Text(
-                      group.$1,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    title: const Text(
+                      'Recent Pages · Last 5',
+                      style: TextStyle(color: Colors.white, fontSize: 13),
                     ),
-                    childrenPadding: const EdgeInsets.only(left: 10),
                     children: [
-                      for (final item in group.$3) menuItem(context, item),
+                      if (workspaceNavigation.recent.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Text(
+                            'Your visited pages appear here.',
+                            style: TextStyle(
+                              color: Colors.white60,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      for (final item
+                          in workspaceNavigation.recent
+                              .where(
+                                (item) => canOpenWorkspace('${item['path']}'),
+                              )
+                              .take(5))
+                        menuItem(context, (
+                          '${item['label']}',
+                          Icons.history,
+                          '${item['path']}',
+                        )),
                     ],
                   ),
-              ],
-            ),
-          ),
-          const Divider(color: Color(0xFF2A3954)),
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-            leading: CircleAvatar(
-              backgroundColor: const Color(0xFF344766),
-              child: Text(
-                (api.user?['name'] as String? ?? 'U').substring(0, 1),
-                style: const TextStyle(color: Colors.white),
+                  for (final group in menuGroups)
+                    ExpansionTile(
+                      backgroundColor: group.$3.any((d) => selectedPage(d.$3))
+                          ? const Color(0xFF223B60)
+                          : null,
+                      collapsedBackgroundColor:
+                          group.$3.any((d) => selectedPage(d.$3))
+                          ? const Color(0xFF223B60)
+                          : null,
+                      key: ValueKey(
+                        '${group.$1}:${group.$3.any((d) => selectedPage(d.$3))}',
+                      ),
+                      initiallyExpanded:
+                          expandedMenus.contains(group.$1) ||
+                          group.$3.any((d) => selectedPage(d.$3)),
+                      onExpansionChanged: (open) {
+                        if (open) {
+                          expandedMenus.add(group.$1);
+                        } else {
+                          expandedMenus.remove(group.$1);
+                        }
+                        workspaceNavigation.save();
+                      },
+                      iconColor: Colors.white70,
+                      collapsedIconColor: Colors.white70,
+                      leading: Icon(
+                        group.$2,
+                        color: const Color(0xFF97A9C8),
+                        size: 20,
+                      ),
+                      title: Text(
+                        group.$1,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      childrenPadding: const EdgeInsets.only(left: 10),
+                      children: [
+                        for (final item in group.$3) menuItem(context, item),
+                      ],
+                    ),
+                ],
               ),
             ),
-            title: Text(
-              api.user?['name'] ?? '',
-              maxLines: 1,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
-            ),
-            subtitle: const Text(
-              'Institution workspace',
-              style: TextStyle(color: Color(0xFF91A1BD), fontSize: 10),
-            ),
-            trailing: IconButton(
-              tooltip: 'Sign out',
-              icon: const Icon(Icons.logout, size: 18, color: Colors.white70),
-              onPressed: () async {
-                try {
-                  await api.logout();
-                } catch (e) {
-                  if (context.mounted) {
-                    toast(context, errorText(e));
+            const Divider(color: Color(0xFF2A3954)),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+              leading: CircleAvatar(
+                backgroundColor: const Color(0xFF344766),
+                child: Text(
+                  (api.user?['name'] as String? ?? 'U').substring(0, 1),
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+              title: Text(
+                api.user?['name'] ?? '',
+                maxLines: 1,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+              subtitle: const Text(
+                'Institution workspace',
+                style: TextStyle(color: Color(0xFF91A1BD), fontSize: 10),
+              ),
+              trailing: IconButton(
+                tooltip: 'Sign out',
+                icon: const Icon(Icons.logout, size: 18, color: Colors.white70),
+                onPressed: () async {
+                  try {
+                    await api.logout();
+                  } catch (e) {
+                    if (context.mounted) {
+                      toast(context, errorText(e));
+                    }
                   }
-                }
-              },
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -488,6 +579,7 @@ class _AppShellState extends State<AppShell> {
                             if (!desktop)
                               Builder(
                                 builder: (context) => IconButton(
+                                  tooltip: 'Open navigation menu',
                                   icon: const Icon(Icons.menu),
                                   onPressed: () =>
                                       Scaffold.of(context).openDrawer(),
@@ -505,14 +597,7 @@ class _AppShellState extends State<AppShell> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    path == '/'
-                                        ? 'Placement workspace'
-                                        : path
-                                              .split('/')
-                                              .where((part) => part.isNotEmpty)
-                                              .take(2)
-                                              .map(fieldLabel)
-                                              .join(' / '),
+                                    breadcrumb,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(

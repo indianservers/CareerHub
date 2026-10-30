@@ -30,7 +30,8 @@ with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
 url=f'postgresql+asyncpg://release_test@127.0.0.1:{port}/placement_test'
 env={**os.environ,'DATABASE_URL':url,'TEST_DATABASE_URL':url,'RELEASE_SIMULATION':'1',
      'RELEASE_ARTIFACT_DIR':str(ART),'STORAGE_PATH':str(ART/'storage'),
-     'RESET_OUTBOX':str(ART/'reset-outbox'),'JWT_SECRET':secrets.token_urlsafe(48)}
+     'RESET_OUTBOX':str(ART/'reset-outbox'),'JWT_SECRET':secrets.token_urlsafe(48),
+     'PG_BIN':str(PG),'BACKUP_ENCRYPTION_KEY':__import__('base64').urlsafe_b64encode(secrets.token_bytes(32)).decode()}
 report={'artifact_directory':str(ART),'database':'disposable loopback server / placement_test','stages':{},
         'browser_e2e':{'status':'not_run','reason':'Requires a live browser session; not simulated by API tests'},
         'physical_hardware':{'status':'not_run'},'external_sandbox_providers':{'status':'not_configured'}}
@@ -82,6 +83,8 @@ try:
     run('stress_and_reconciliation',[sys.executable,'scripts/release_stress_checks.py'])
     run('backup',[PG/'pg_dump.exe','-h','127.0.0.1','-p',str(port),'-U','release_test','-Fc','--no-owner','--no-acl','-f',ART/'simulation.dump','placement_test'])
     run('restore_verification',[sys.executable,'scripts/backup_restore.py','verify',ART/'simulation.dump'])
+    run('encrypted_bundle',[sys.executable,'scripts/recovery_bundle.py','backup',ART/'simulation.bundle','--application-stopped'])
+    run('encrypted_bundle_restore',[sys.executable,'scripts/recovery_bundle.py','verify',ART/'simulation.bundle'])
     report['status']='available_checks_passed'
 except Exception as error:
     report['status']='failed';report['error']=str(error)

@@ -2,7 +2,7 @@ part of '../../main.dart';
 
 const loginBlue = Color(0xFF1553FF),
     loginInk = Color(0xFF0C113C),
-    loginMuted = Color(0xFF6B789C);
+    loginMuted = Color(0xFF596984);
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -29,7 +29,13 @@ class _LoginPageState extends State<LoginPage> {
       error = null;
     });
     try {
-      await api.login(email.text.trim(), password.text, remember: remember);
+      await api.login(
+        email.text.trim(),
+        password.text,
+        remember: remember,
+        mfaCode: (challenge) => mfaCodeDialog(context, challenge),
+        recoveryCodes: (codes) => showMfaRecoveryCodes(context, codes),
+      );
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
     } finally {
@@ -90,7 +96,7 @@ class _LoginPageState extends State<LoginPage> {
   InputDecoration input(String hint, IconData icon, {Widget? suffix}) =>
       InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF939DB8), fontSize: 19),
+        hintStyle: const TextStyle(color: loginMuted, fontSize: 19),
         prefixIcon: Padding(
           padding: const EdgeInsets.only(left: 17, right: 15),
           child: Icon(icon, size: 23, color: const Color(0xFF596482)),
@@ -359,7 +365,7 @@ class _LoginPageState extends State<LoginPage> {
                 padding: EdgeInsets.symmetric(horizontal: 20),
                 child: Text(
                   'OR',
-                  style: TextStyle(color: Color(0xFF8B98B7), fontSize: 13),
+                  style: TextStyle(color: loginMuted, fontSize: 13),
                 ),
               ),
               Expanded(child: Divider(color: Color(0xFFDCE3F2))),
@@ -639,3 +645,79 @@ class LoginReferenceArtwork extends StatelessWidget {
     ),
   );
 }
+
+Future<String?> mfaCodeDialog(BuildContext context, dynamic challenge) async {
+  final controller = TextEditingController();
+  final result = await showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      title: const Text('Authenticator verification'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (challenge['verification_error'] != null)
+                Text(
+                  '${challenge['verification_error']}',
+                  style: const TextStyle(color: Colors.red),
+                ),
+              if (challenge['enrollment_secret'] != null) ...[
+                const Text(
+                  'Add this setup key to your authenticator app, then enter the current six-digit code.',
+                ),
+                SelectableText(challenge['enrollment_secret']),
+                const SizedBox(height: 16),
+              ],
+              TextField(
+                controller: controller,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Authentication code or recovery code',
+                ),
+                onSubmitted: (v) => Navigator.pop(c, v.trim()),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(c, controller.text.trim()),
+          child: const Text('Verify'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  return result;
+}
+
+Future<void> showMfaRecoveryCodes(
+  BuildContext context,
+  List<dynamic> codes,
+) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (c) => AlertDialog(
+    title: const Text('Save your recovery codes'),
+    content: SingleChildScrollView(
+      child: SelectableText(
+        'Store these codes securely. Each can be used once if you lose your authenticator.\n\n${codes.join('\n')}',
+      ),
+    ),
+    actions: [
+      FilledButton(
+        onPressed: () => Navigator.pop(c),
+        child: const Text('I saved my codes'),
+      ),
+    ],
+  ),
+);

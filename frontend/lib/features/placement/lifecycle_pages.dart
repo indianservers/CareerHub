@@ -622,6 +622,8 @@ class _LifecycleApplicationsPageState extends State<LifecycleApplicationsPage> {
                     contentPadding: EdgeInsets.zero,
                     leading: api.can('companies.write')
                         ? Checkbox(
+                            semanticLabel:
+                                'Select application for ${row['student_name']} at ${row['company_name']}',
                             value: selected.contains(row['id']),
                             onChanged: (value) => setState(() {
                               value == true
@@ -2222,6 +2224,7 @@ class _CandidatePickerState extends State<_CandidatePicker> {
                       Text('${selected.length} selected'),
                       const Spacer(),
                       IconButton(
+                        tooltip: 'Previous page',
                         onPressed: page > 1
                             ? () => setState(() => page--)
                             : null,
@@ -2229,6 +2232,7 @@ class _CandidatePickerState extends State<_CandidatePicker> {
                       ),
                       Text('Page $page'),
                       IconButton(
+                        tooltip: 'Next page',
                         onPressed: page * 50 < data['total']
                             ? () => setState(() => page++)
                             : null,
@@ -2623,6 +2627,8 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
   Widget interviewCard(dynamic row) => ExpansionTile(
     leading: widget.mode == 'attendance' && staff
         ? Checkbox(
+            semanticLabel:
+                'Select attendance for ${row['student_name']} · ${row['round_name']}',
             value: selected.containsKey(row['id']),
             onChanged: (value) => setState(() {
               value == true

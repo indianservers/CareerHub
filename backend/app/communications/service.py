@@ -116,5 +116,5 @@ async def create_batch(session,actor,data):
     session.add(row);await session.flush()
     for student in students:
         values={**payload.variables,'student_name':student.full_name}
-        session.add(MessageDelivery(institution_id=actor.institution_id,batch_id=row.id,student_id=student.id,user_id=student.user_id,channel=payload.channel,subject=render(template.subject,values),body=render(template.body,values),priority=payload.priority))
+        session.add(MessageDelivery(institution_id=actor.institution_id,batch_id=row.id,student_id=student.id,user_id=student.user_id,channel=payload.channel,subject=render(template.subject,values),body=render(template.body,values),priority=payload.priority,provider_payload={'template_id':template.id,'template':template.provider_template,'language':template.language,'parameters':[values.get(key,'') for key in __import__('re').findall(r'{([a-z_]+)}',template.body)]} if payload.channel=='whatsapp' else None))
     return row

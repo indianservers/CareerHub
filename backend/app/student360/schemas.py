@@ -7,6 +7,7 @@ from sqlalchemy import String, Numeric
 from ..models import Student, Semester, SECTION_MODELS
 from .models import *
 from . import placement_models
+from ..contact_validation import phone
 
 
 class Strict(BaseModel):
@@ -123,6 +124,9 @@ class SectionBase(Strict):
             raise ValueError('Aadhaar must contain 12 digits')
         if data.get('contact_type') == 'email' and '@' not in data.get('value', ''):
             raise ValueError('Invalid email address')
+        if data.get('contact_type')=='phone':phone(data.get('value'),data.get('country','India'))
+        for field in ['phone','alternate_phone','mobile_number','alternate_mobile']:
+            if data.get(field):phone(data[field],data.get('country','India'))
         for key in ['email', 'supervisor_contact']:
             if data.get(key) and key == 'email' and '@' not in data[key]:
                 raise ValueError('Invalid email address')

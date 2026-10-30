@@ -321,6 +321,7 @@ class _StudentSearchPageState extends State<StudentSearchPage> {
               child: TextField(
                 controller: query,
                 decoration: const InputDecoration(
+                  labelText: 'Search students',
                   prefixIcon: Icon(Icons.search),
                   hintText:
                       'Search name, student ID, roll or registration number',

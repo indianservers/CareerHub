@@ -1,5 +1,7 @@
 # Release readiness: NOT READY
 
+Current module implementation and deployment boundaries: [Module completion](MODULE_COMPLETION.md). Combined onboarding, provider transport code, MFA, expanded search/reporting and encrypted recovery tooling have since been implemented; live deployment/device gates below still need acceptance.
+
 The available local automated gates passed, but the complete requested acceptance set has not passed. Do not equate passing tests with zero defects or production readiness.
 
 ## Completed evidence

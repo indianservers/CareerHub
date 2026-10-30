@@ -14,7 +14,7 @@ if (-not (Get-NetTCPConnection -LocalPort 8018 -State Listen -ErrorAction Silent
     Start-Process -FilePath $pythonPath -ArgumentList @('-m', 'uvicorn', 'backend.app.main:app', '--host', '127.0.0.1', '--port', '8018','--no-access-log') -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput '.runtime\api.log' -RedirectStandardError '.runtime\api-error.log'
 }
 if (-not (Get-NetTCPConnection -LocalPort 5188 -State Listen -ErrorAction SilentlyContinue)) {
-    Start-Process -FilePath $pythonPath -ArgumentList @('-m', 'http.server', '5188', '--bind', '127.0.0.1', '--directory', 'frontend/build/web') -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput '.runtime\web.log' -RedirectStandardError '.runtime\web-error.log'
+    Start-Process -FilePath $pythonPath -ArgumentList @('scripts/serve_web.py', '--port', '5188') -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput '.runtime\web.log' -RedirectStandardError '.runtime\web-error.log'
 }
 $healthy = $false
 for ($attempt = 0; $attempt -lt 15; $attempt++) {

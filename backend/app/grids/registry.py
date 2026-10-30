@@ -4,7 +4,7 @@ from sqlalchemy import select,func,and_,cast,String,literal,case,exists
 from ..models import Student,Company,Department,Batch,User,Audit,SECTION_MODELS
 from ..student360.models import AcademicSummary,Semester,Attempt,Subject,Degree
 from ..student360.placement_models import Application,Interview,Attendance,Offer,JobRole,Drive,Assessment,Evaluation
-from ..operations.models import HR,JobOpening,Shortlist
+from ..operations.models import HR,JobOpening,Shortlist,CRMFollowUp
 @dataclass
 class Definition:
     model:object
@@ -37,6 +37,9 @@ def registry():
         d[key]=projection(model,{'student_id':model.student_id,'name':Student.full_name,'roll_number':Student.roll_number,'department':Department.code,**columns},'students.read',title,'/workflows/academics',query,model.student_id)
     d['companies']=projection(Company,{'name':Company.name,'industry':Company.industry,'website':Company.website,'headquarters':Company.headquarters,'status':Company.status},'companies.read','Companies','/workflows/companies',editable={'status':['prospect','contacted','interested','confirmed','active','completed']})
     d['contacts']=projection(HR,{'name':HR.full_name,'company_id':Company.id,'company':Company.name,'designation':HR.designation,'department':HR.department,'status':HR.contact_status},'companies.read','HR contacts','/workflows/contacts',select().join(Company,Company.id==HR.company_id),editable={'designation':None})
+    d['follow-ups']=projection(CRMFollowUp,{'title':CRMFollowUp.title,'company':Company.name,'company_id':Company.id,'contact_id':CRMFollowUp.contact_id,'due_at':CRMFollowUp.due_at,'status':CRMFollowUp.status,'priority':CRMFollowUp.priority,'assigned_to':CRMFollowUp.assigned_to},'companies.read','Follow-ups','/follow-ups',select().join(Company,Company.id==CRMFollowUp.company_id).where(Company.institution_id==__import__('sqlalchemy').bindparam('institution_id')))
+    from ..communications.models import MessageDelivery
+    d['communications']=projection(MessageDelivery,{'student_id':MessageDelivery.student_id,'name':Student.full_name,'roll_number':Student.roll_number,'channel':MessageDelivery.channel,'category':MessageDelivery.category,'status':MessageDelivery.status,'attempts':MessageDelivery.attempts,'error_code':MessageDelivery.error_code,'read_at':MessageDelivery.read_at},'reports.read','Communication delivery','/communications',select().join(Student,Student.id==MessageDelivery.student_id).where(Student.institution_id==__import__('sqlalchemy').bindparam('institution_id')),MessageDelivery.student_id)
     d['jobs']=projection(JobOpening,{'title':JobOpening.job_title,'company_id':Company.id,'company':Company.name,'employment_type':JobOpening.employment_type,'vacancies':JobOpening.vacancies,'fixed_compensation':JobOpening.fixed_compensation,'currency':JobOpening.currency,'deadline':JobOpening.application_deadline,'status':JobOpening.status},'companies.read','Job openings','/workflows/jobs',select().join(Company,Company.id==JobOpening.company_id))
     d['drives']=projection(Drive,{'title':Drive.title,'company_id':Company.id,'company':Company.name,'academic_year':Drive.academic_year,'scheduled_at':Drive.scheduled_at,'deadline':Drive.application_end,'status':Drive.status},'companies.read','Recruitment drives','/workflows/drives',select().join(Company,Company.id==Drive.company_id))
     app_query=select().join(Student,Student.id==Application.student_id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id)

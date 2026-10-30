@@ -10,160 +10,24 @@ class StudentWorkspacePreview extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => Remote(
-    path: '/v1/grids/students/$studentId/preview',
-    builder: (data, _) {
-      Widget section(String key) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              '${key == 'eligibility' ? 'Saved eligibility results' : fieldLabel(key)} (${data[key]?['total'] ?? 0})',
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
+    path: '/v1/students/$studentId/360',
+    builder: (data, _) => ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        StudentProfileHeader(overview: data, studentId: studentId),
+        const SizedBox(height: 16),
+        StudentProfileOverview(
+          overview: data,
+          studentId: studentId,
+          onOpen: (section) => context.go(
+            Uri(
+              path: '/students/$studentId',
+              queryParameters: {'section': section},
+            ).toString(),
           ),
-          if (key == 'eligibility')
-            const Text(
-              'Saved outcomes may predate profile changes. Check current drive eligibility before applying.',
-              style: TextStyle(fontSize: 11, color: muted),
-            ),
-          for (final row in data[key]?['items'] ?? [])
-            ListTile(
-              dense: true,
-              title: Text(
-                '${row['company'] ?? row['company_name'] ?? row['job_title'] ?? row['title'] ?? row['skill'] ?? row['name'] ?? fieldLabel(key)}',
-              ),
-              subtitle: Text(
-                '${row['status'] ?? row['verification'] ?? row['result'] ?? 'Recorded'}',
-              ),
-            ),
-        ],
-      );
-      Widget sections(List<String> keys) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [for (final key in keys) section(key)],
-      );
-      return DefaultTabController(
-        length: 5,
-        child: Column(
-          children: [
-            ListTile(
-              leading: StudentPhoto(
-                studentId: studentId,
-                version: data['record_version'] ?? 1,
-                hasPhoto: data['has_photo'] == true,
-              ),
-              title: Text(
-                data['name'] ?? 'Student',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                '${data['roll_number'] ?? ''} · ${data['department'] ?? 'Unassigned'}',
-              ),
-              trailing: api.can('reports.read')
-                  ? IconButton(
-                      tooltip: 'Download authorized profile summary',
-                      icon: const Icon(Icons.download_outlined),
-                      onPressed: () async {
-                        try {
-                          final bytes = await api.request(
-                            '$directoryApi/export',
-                            method: 'POST',
-                            data: {
-                              'student_ids': [studentId],
-                              'format': 'xlsx',
-                            },
-                            responseType: ResponseType.bytes,
-                          );
-                          await saveDownload(
-                            List<int>.from(bytes),
-                            'student-$studentId.xlsx',
-                          );
-                        } catch (e) {
-                          if (context.mounted) toast(context, errorText(e));
-                        }
-                      },
-                    )
-                  : null,
-            ),
-            const TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                Tab(text: 'Overview'),
-                Tab(text: 'Academics'),
-                Tab(text: 'Skills'),
-                Tab(text: 'Placement'),
-                Tab(text: 'Activity'),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      for (final (key, label) in [
-                        ('batch', 'Batch'),
-                        ('cgpa', 'CGPA'),
-                        ('active_backlogs', 'Active backlogs'),
-                        ('verification', 'Verification'),
-                      ])
-                        ListTile(
-                          dense: true,
-                          title: Text(label),
-                          trailing: Text('${data[key] ?? 'Not available'}'),
-                        ),
-                      section('eligibility'),
-                    ],
-                  ),
-                  SingleChildScrollView(
-                    child: PlacementDataGrid<Map<String, dynamic>>(
-                      adapter: HttpGridDataSourceAdapter(
-                        'academics',
-                        scope: {'student_id': studentId},
-                      ),
-                      embedded: true,
-                    ),
-                  ),
-                  sections(['skills', 'certifications']),
-                  sections(['applications', 'interviews', 'offers']),
-                  Remote(
-                    path: '/v1/students/$studentId/activity?size=20',
-                    builder: (activity, _) => ListView(
-                      children: [
-                        for (final event in activity['items'] ?? [])
-                          ListTile(
-                            dense: true,
-                            title: Text('${event['action'] ?? 'Update'}'),
-                            subtitle: Text(
-                              '${event['section'] ?? ''} · ${event['created_at'] ?? ''}',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: FilledButton.icon(
-                onPressed: () {
-                  if (onOpenFull != null) {
-                    onOpenFull!();
-                  } else {
-                    context.go('/students/$studentId');
-                  }
-                },
-                icon: const Icon(Icons.open_in_new, size: 16),
-                label: const Text('Open complete Student 360'),
-              ),
-            ),
-          ],
         ),
-      );
-    },
+      ],
+    ),
   );
 }
 

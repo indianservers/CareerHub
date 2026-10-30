@@ -1,5 +1,20 @@
 part of '../main.dart';
 
+// Status backgrounds retain their hue while their small labels meet AA contrast.
+Color badgeInk(Color color) {
+  final background = Color.alphaBlend(
+    color.withValues(alpha: .1),
+    Colors.white,
+  );
+  var ink = color;
+  for (var i = 0; i < 32; i++) {
+    final a = ink.computeLuminance(), b = background.computeLuminance();
+    if ((math.max(a, b) + .05) / (math.min(a, b) + .05) >= 4.5) break;
+    ink = Color.lerp(ink, Colors.black, .08)!;
+  }
+  return ink;
+}
+
 class PlacementDesignTokens extends ThemeExtension<PlacementDesignTokens> {
   final Color background, border, purple, success, warning;
   final double radius, compactRow, comfortableRow, spaciousRow;

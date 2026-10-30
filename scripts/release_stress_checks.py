@@ -45,6 +45,15 @@ async def main():
     server=None;log=None
     def save():(ART/'stress.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
     try:
+        # Test fixtures recreate tables; ensure all current declared lookup
+        # indexes exist before measuring this disposable schema.
+        from backend.app.core import Base,engine
+        import backend.app.student360.directory
+        async with engine.begin() as connection:
+            def ensure_indexes(sync):
+                for table in Base.metadata.tables.values():
+                    for index in table.indexes:index.create(sync,checkfirst=True)
+            await connection.run_sync(ensure_indexes)
         async with Session() as session:
             assert await session.scalar(select(func.count()).select_from(Student).where(Student.institution_id==INST))==20000
             # Bulk synthetic fixtures must include the computed academic read model.

@@ -17,3 +17,6 @@ Pillow>=13,<14
 reportlab>=4.4,<5
 defusedxml>=0.7,<1
 tzdata>=2026.6
+phonenumbers>=9,<10
+
+cryptography>=46,<48

@@ -14,10 +14,10 @@ from ..operations import service as ops
 from .router import GridQuery,query_rows,definition,kind
 from .models import GridView
 router=APIRouter(prefix='/api/v1/custom-reports',tags=['Validated custom report builder'])
-DATASETS={'students','companies','drives','interviews','offers'}
+DATASETS={'students','companies','contacts','follow-ups','communications','drives','applications','interviews','offers'}
 class ReportInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
-    dataset:Literal['students','companies','drives','interviews','offers']
+    dataset:Literal['students','companies','contacts','follow-ups','communications','drives','applications','interviews','offers']
     columns:list[str]=Field(min_length=1,max_length=20)
     query:GridQuery=Field(default_factory=GridQuery)
     group_by:list[str]=Field(default_factory=list,max_length=3)

@@ -32,7 +32,9 @@ async def calendar_conflicts(session,actor,student_id,start,end,resources,interv
     return [event for event in events if event.id!=exclude and(set(event.resource_ids or [])&set(resources)or(interviewer and event.coordinator_id==interviewer)or(event.id not in linked and event.drive_id in drives))]
 
 async def owner(session, actor):
-    row = await session.scalar(select(Student).where(Student.user_id==actor.id,Student.institution_id==actor.institution_id).with_for_update())
+    query=select(Student).where(Student.user_id==actor.id,Student.institution_id==actor.institution_id)
+    if not session.info.get('request_readonly',False):query=query.with_for_update()
+    row = await session.scalar(query)
     if not row: raise HTTPException(403,'Linked student account required')
     return row
 

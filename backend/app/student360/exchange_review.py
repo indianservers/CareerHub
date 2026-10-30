@@ -51,6 +51,7 @@ async def apply_reviewed_rows(session, actor, request, rows, decisions=None, exp
     decisions = decisions or {}
     summary = {'created': 0, 'updated': 0, 'skipped': 0, 'conflicts': [], 'versions': {}, 'preview_rows': []}
     errors, seen, owners, linked, skipped = [], set(), {}, {}, set()
+    academic_owners={}
     extras = {}
     for source in rows:
         code = str(source['values'].get('student_code', '')).strip()
@@ -185,9 +186,13 @@ async def apply_reviewed_rows(session, actor, request, rows, decisions=None, exp
                         new = await svc.section_create(session, actor, owner, section, values, request, record_id)
                         linked[(code, section, key)] = new.id
                     summary['created'] += 1
+                if section in {'degrees','semesters','subjects','attempts'}:
+                    academic_owners[owner.id]=owner
                 if len(summary['preview_rows']) < 30:
                     summary['preview_rows'].append({'sheet': source['sheet'], 'row': source['row'], 'student_code': code,
                         'values': {k: display(k, v) for k, v in values.items()}})
         except (HTTPException, IntegrityError, ValueError, TypeError, InvalidOperation) as error:
             errors.append({'sheet': source['sheet'], 'row': source['row'], 'error': error.detail if isinstance(error, HTTPException) else 'Duplicate identifier, invalid reference or field value'})
+    for owner in academic_owners.values():
+        await svc.academic_summary(session,actor,owner.id,persist=True)
     return summary, errors

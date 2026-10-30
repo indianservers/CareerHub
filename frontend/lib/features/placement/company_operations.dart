@@ -450,8 +450,8 @@ class Company360Page extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Remote(
     path: '$operationsRoot/companies/$id',
-    builder: (row, reload) => PageContent(
-      children: [
+    builder: (row, reload) => DetailTabbedPage(
+      header: [
         TextButton.icon(
           onPressed: () => context.go('/companies'),
           icon: const Icon(Icons.arrow_back),
@@ -470,253 +470,264 @@ class Company360Page extends StatelessWidget {
             label: const Text('Edit profile'),
           ),
         ),
-        Panel(
-          'Company profile',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 24,
-                runSpacing: 20,
-                children: [
-                  for (final key in [
-                    'legal_name',
-                    'trading_name',
-                    'website',
-                    'industry',
-                    'sector',
-                    'headquarters',
-                    'company_size',
-                    'hiring_preferences',
-                  ])
-                    if (row[key] != null) Info(fieldLabel(key), '${row[key]}'),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 12,
-                children: [
-                  TextButton.icon(
-                    onPressed: () async {
-                      final file = await FilePicker.pickFile(
-                        type: FileType.custom,
-                        allowedExtensions: ['jpg', 'jpeg', 'png'],
-                      );
-                      if (file == null) {
-                        return;
-                      }
-                      try {
-                        await api.request(
-                          '$operationsRoot/companies/$id/logo',
-                          method: 'POST',
-                          data: FormData.fromMap({
-                            'expected_version': row['record_version'] ?? 1,
-                            'file': MultipartFile.fromBytes(
-                              await file.readAsBytes(),
-                              filename: file.name,
-                              contentType: DioMediaType.parse(
-                                file.extension == 'png'
-                                    ? 'image/png'
-                                    : 'image/jpeg',
-                              ),
-                            ),
-                          }),
-                        );
-                        reload();
-                      } catch (e) {
-                        if (context.mounted) {
-                          toast(context, errorText(e));
-                        }
-                      }
-                    },
-                    icon: const Icon(Icons.image_outlined),
-                    label: const Text('Upload company logo'),
-                  ),
-                  if (row['logo_reference'] != null)
-                    FutureBuilder(
-                      future: api.request(
-                        '$operationsRoot/companies/$id/logo',
-                        responseType: ResponseType.bytes,
-                      ),
-                      builder: (_, snapshot) => snapshot.hasData
-                          ? Image.memory(
-                              Uint8List.fromList(List<int>.from(snapshot.data)),
-                              height: 60,
-                              width: 100,
-                              fit: BoxFit.contain,
-                            )
-                          : const SizedBox(height: 60, width: 100),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        if (row['hiring_summary'] != null)
+      ],
+      panes: [
+        DetailPane('Overview', Icons.business_outlined, [
           Panel(
-            'Hiring history · distinct attendance and joining',
-            child: Wrap(
-              spacing: 24,
-              runSpacing: 16,
+            'Company profile',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final e in (row['hiring_summary'] as Map).entries)
-                  Info(fieldLabel(e.key), '${e.value}'),
-              ],
-            ),
-          ),
-        Panel(
-          'HR contacts',
-          trailing: TextButton.icon(
-            onPressed: () async {
-              if (await hrEditor(context, id, null)) {
-                reload();
-              }
-            },
-            icon: const Icon(Icons.add),
-            label: const Text('Add contact'),
-          ),
-          child: Column(
-            children: [
-              if ((row['contacts'] as List).isEmpty)
-                const Empty(
-                  'No contacts yet',
-                  'Maintain official recruiter contacts and preferred channels.',
-                ),
-              for (final contact in row['contacts'])
-                ExpansionTile(
-                  title: Text(
-                    contact['full_name'] ??
-                        contact['data']['full_name'] ??
-                        'HR contact',
-                  ),
-                  subtitle: Text(
-                    '${contact['designation'] ?? ''} · ${contact['official_email'] ?? ''}',
-                  ),
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 20,
                   children: [
-                    Wrap(
-                      spacing: 20,
-                      runSpacing: 16,
-                      children: [
-                        for (final field in hrOperationFields)
-                          if (contact[field.key] != null)
-                            Info(field.label, '${contact[field.key]}'),
-                      ],
-                    ),
-                    TextButton.icon(
-                      onPressed: () async {
-                        if (await hrEditor(context, id, contact)) {
-                          reload();
-                        }
-                      },
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Edit contact'),
-                    ),
+                    for (final key in [
+                      'legal_name',
+                      'trading_name',
+                      'website',
+                      'industry',
+                      'sector',
+                      'headquarters',
+                      'company_size',
+                      'hiring_preferences',
+                    ])
+                      if (row[key] != null)
+                        Info(fieldLabel(key), '${row[key]}'),
                   ],
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        AdaptivePair(
-          left: Panel(
-            'Job openings',
-            trailing: TextButton(
-              onPressed: () => context.go('/jobs'),
-              child: const Text('Manage'),
-            ),
-            child: Column(
-              children: [
-                for (final job in row['jobs'])
-                  ListTile(
-                    title: Text(job['job_title']),
-                    subtitle: Text(
-                      '${job['currency']} ${job['fixed_compensation']} fixed + ${job['variable_compensation']} variable',
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 12,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        final file = await FilePicker.pickFile(
+                          type: FileType.custom,
+                          allowedExtensions: ['jpg', 'jpeg', 'png'],
+                        );
+                        if (file == null) {
+                          return;
+                        }
+                        try {
+                          await api.request(
+                            '$operationsRoot/companies/$id/logo',
+                            method: 'POST',
+                            data: FormData.fromMap({
+                              'expected_version': row['record_version'] ?? 1,
+                              'file': MultipartFile.fromBytes(
+                                await file.readAsBytes(),
+                                filename: file.name,
+                                contentType: DioMediaType.parse(
+                                  file.extension == 'png'
+                                      ? 'image/png'
+                                      : 'image/jpeg',
+                                ),
+                              ),
+                            }),
+                          );
+                          reload();
+                        } catch (e) {
+                          if (context.mounted) {
+                            toast(context, errorText(e));
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.image_outlined),
+                      label: const Text('Upload company logo'),
                     ),
-                    trailing: Status(job['status']),
-                  ),
-                if ((row['jobs'] as List).isEmpty)
-                  const Empty(
-                    'No job openings',
-                    'Create roles with compensation and eligibility requirements.',
-                  ),
+                    if (row['logo_reference'] != null)
+                      FutureBuilder(
+                        future: api.request(
+                          '$operationsRoot/companies/$id/logo',
+                          responseType: ResponseType.bytes,
+                        ),
+                        builder: (_, snapshot) => snapshot.hasData
+                            ? Image.memory(
+                                Uint8List.fromList(
+                                  List<int>.from(snapshot.data),
+                                ),
+                                height: 60,
+                                width: 100,
+                                fit: BoxFit.contain,
+                              )
+                            : const SizedBox(height: 60, width: 100),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
-          right: Panel(
-            'Recruitment history',
+          const SizedBox(height: 24),
+          if (row['hiring_summary'] != null)
+            Panel(
+              'Hiring history · distinct attendance and joining',
+              child: Wrap(
+                spacing: 24,
+                runSpacing: 16,
+                children: [
+                  for (final e in (row['hiring_summary'] as Map).entries)
+                    Info(fieldLabel(e.key), '${e.value}'),
+                ],
+              ),
+            ),
+        ]),
+        DetailPane('HR Contacts', Icons.contacts_outlined, [
+          Panel(
+            'HR contacts',
+            trailing: TextButton.icon(
+              onPressed: () async {
+                if (await hrEditor(context, id, null)) {
+                  reload();
+                }
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Add contact'),
+            ),
             child: Column(
               children: [
-                for (final drive in row['drives'])
-                  ListTile(
-                    title: Text(drive['title']),
-                    subtitle: Text('${drive['scheduled_at']}'),
-                    trailing: Status(drive['status']),
-                    onTap: () => context.go('/drives/${drive['id']}'),
-                  ),
-                if ((row['drives'] as List).isEmpty)
+                if ((row['contacts'] as List).isEmpty)
                   const Empty(
-                    'No recruitment drives',
-                    'A company may host multiple drives and job roles.',
+                    'No contacts yet',
+                    'Maintain official recruiter contacts and preferred channels.',
+                  ),
+                for (final contact in row['contacts'])
+                  ExpansionTile(
+                    title: Text(
+                      contact['full_name'] ??
+                          contact['data']['full_name'] ??
+                          'HR contact',
+                    ),
+                    subtitle: Text(
+                      '${contact['designation'] ?? ''} · ${contact['official_email'] ?? ''}',
+                    ),
+                    children: [
+                      Wrap(
+                        spacing: 20,
+                        runSpacing: 16,
+                        children: [
+                          for (final field in hrOperationFields)
+                            if (contact[field.key] != null)
+                              Info(field.label, '${contact[field.key]}'),
+                        ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          if (await hrEditor(context, id, contact)) {
+                            reload();
+                          }
+                        },
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Edit contact'),
+                      ),
+                    ],
                   ),
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 24),
-        Panel(
-          'Relationship activity & notes',
-          trailing: TextButton.icon(
-            onPressed: () async {
-              if (await showEditor(
-                context,
-                'Log recruiter interaction',
-                const [
-                  FieldSpec(
-                    'event_type',
-                    'Interaction type',
-                    required: true,
-                    options: {
-                      'note': 'Note',
-                      'call': 'Call',
-                      'meeting': 'Meeting',
-                      'follow_up': 'Follow-up',
-                      'email_received': 'Email received',
-                    },
-                  ),
-                  FieldSpec(
-                    'notes',
-                    'Interaction notes',
-                    required: true,
-                    type: 'multiline',
-                  ),
+        ]),
+        DetailPane('Recruitment', Icons.work_outline, [
+          AdaptivePair(
+            left: Panel(
+              'Job openings',
+              trailing: TextButton(
+                onPressed: () => context.go('/jobs'),
+                child: const Text('Manage'),
+              ),
+              child: Column(
+                children: [
+                  for (final job in row['jobs'])
+                    ListTile(
+                      title: Text(job['job_title']),
+                      subtitle: Text(
+                        '${job['currency']} ${job['fixed_compensation']} fixed + ${job['variable_compensation']} variable',
+                      ),
+                      trailing: Status(job['status']),
+                    ),
+                  if ((row['jobs'] as List).isEmpty)
+                    const Empty(
+                      'No job openings',
+                      'Create roles with compensation and eligibility requirements.',
+                    ),
                 ],
-                {},
-                (values) => api.request(
-                  '$operationsRoot/companies/$id/activity',
-                  method: 'POST',
-                  data: values,
-                ),
-              )) {
-                reload();
-              }
-            },
-            icon: const Icon(Icons.note_add_outlined),
-            label: const Text('Log activity'),
+              ),
+            ),
+            right: Panel(
+              'Recruitment history',
+              child: Column(
+                children: [
+                  for (final drive in row['drives'])
+                    ListTile(
+                      title: Text(drive['title']),
+                      subtitle: Text('${drive['scheduled_at']}'),
+                      trailing: Status(drive['status']),
+                      onTap: () => context.go('/drives/${drive['id']}'),
+                    ),
+                  if ((row['drives'] as List).isEmpty)
+                    const Empty(
+                      'No recruitment drives',
+                      'A company may host multiple drives and job roles.',
+                    ),
+                ],
+              ),
+            ),
           ),
-          child: Column(
-            children: [
-              for (final event in row['activity'])
-                ListTile(
-                  leading: const Icon(Icons.history, size: 18),
-                  title: Text(
-                    '${fieldLabel(event['event_type'])} · ${event['notes']}',
+        ]),
+        DetailPane('Activity', Icons.history, [
+          Panel(
+            'Relationship activity & notes',
+            trailing: TextButton.icon(
+              onPressed: () async {
+                if (await showEditor(
+                  context,
+                  'Log recruiter interaction',
+                  const [
+                    FieldSpec(
+                      'event_type',
+                      'Interaction type',
+                      required: true,
+                      options: {
+                        'note': 'Note',
+                        'call': 'Call',
+                        'meeting': 'Meeting',
+                        'follow_up': 'Follow-up',
+                        'email_received': 'Email received',
+                      },
+                    ),
+                    FieldSpec(
+                      'notes',
+                      'Interaction notes',
+                      required: true,
+                      type: 'multiline',
+                    ),
+                  ],
+                  {},
+                  (values) => api.request(
+                    '$operationsRoot/companies/$id/activity',
+                    method: 'POST',
+                    data: values,
                   ),
-                  subtitle: Text('${event['created_at']}'),
-                ),
-            ],
+                )) {
+                  reload();
+                }
+              },
+              icon: const Icon(Icons.note_add_outlined),
+              label: const Text('Log activity'),
+            ),
+            child: Column(
+              children: [
+                for (final event in row['activity'])
+                  ListTile(
+                    leading: const Icon(Icons.history, size: 18),
+                    title: Text(
+                      '${fieldLabel(event['event_type'])} · ${event['notes']}',
+                    ),
+                    subtitle: Text('${event['created_at']}'),
+                  ),
+              ],
+            ),
           ),
-        ),
+        ]),
       ],
     ),
   );
@@ -743,6 +754,7 @@ class _ContactsPageState extends State<ContactsPage> {
         ),
         TextField(
           decoration: const InputDecoration(
+            labelText: 'Search contacts',
             prefixIcon: Icon(Icons.search),
             hintText: 'Search name, email or business phone',
           ),
@@ -776,11 +788,13 @@ class _ContactsPageState extends State<ContactsPage> {
                 children: [
                   const Spacer(),
                   IconButton(
+                    tooltip: 'Previous page',
                     onPressed: page > 1 ? () => setState(() => page--) : null,
                     icon: const Icon(Icons.chevron_left),
                   ),
                   Text('Page $page'),
                   IconButton(
+                    tooltip: 'Next page',
                     onPressed: page * 20 < data['total']
                         ? () => setState(() => page++)
                         : null,

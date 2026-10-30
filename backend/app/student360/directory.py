@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import Field, model_validator
-from sqlalchemy import select, func, case, and_, or_, literal, cast, Numeric, Integer, union_all, text
+from sqlalchemy import select, func, case, and_, or_, literal, cast, Numeric, Integer, union_all, text, Index
 from sqlalchemy.orm import aliased
 from ..core import db
 from ..models import Student, Department, Course, Batch, Institution, Document, Audit, SECTION_MODELS, now
@@ -23,6 +23,17 @@ from . import service as svc
 
 router = APIRouter(prefix='/api/v1/student-directory', tags=['Student directory'])
 MODULE = 'student-directory'
+# Keep disposable create_all schemas equivalent to migration 0018 as well.
+for name,model,columns in [
+    ('ix_directory_degree_lookup',Degree,['institution_id','student_id','created_at','id']),
+    ('ix_directory_attempt_rank',Attempt,['institution_id','subject_id','attempt_number']),
+    ('ix_directory_offer_status',Offer,['institution_id','student_id','status']),
+    ('ix_directory_document_state',Document,['institution_id','student_id','verification']),
+    ('ix_directory_application_status',Application,['institution_id','student_id','status']),
+    ('ix_directory_evaluation_latest',Evaluation,['institution_id','rule_id','student_id','evaluated_at','id']),
+]:
+    Index(name,*[getattr(model,column) for column in columns])
+
 MAX_SELECTION = 20000
 COLUMNS = {'student','academics','skills','placement'}
 FILTER_FIELDS={'name','roll_number','registration_number','student_code','department','course','batch','graduation_year','cgpa','class10_percentage','class12_percentage','active_backlogs','historical_backlogs','documents','readiness','placement_status','completion','status','verification','application_count','interview_count','offer_count','created_at'}
@@ -169,13 +180,13 @@ def projection(institution, dialect, readiness_rule=None):
     q=SECTION_MODELS['qualifications']; skills=SECTION_MODELS['skills']; cert=SECTION_MODELS['certifications']
     ranked_attempt=select(Attempt.id.label('id'),Attempt.subject_id.label('subject_id'),Attempt.grade_points.label('points'),Attempt.result_status.label('result'),
         func.row_number().over(partition_by=Attempt.subject_id,order_by=Attempt.attempt_number.desc()).label('rn'),
-        func.row_number().over(partition_by=Attempt.subject_id,order_by=[Attempt.grade_points.desc(),Attempt.attempt_number.desc()]).label('best'),
+        func.max(Attempt.grade_points).over(partition_by=Attempt.subject_id).label('best_points'),
         func.max(case((Attempt.result_status.in_(['failed','absent']),1),else_=0)).over(partition_by=Attempt.subject_id).label('failed')).where(*scoped(Attempt,institution)).cte('directory_attempts')
-    # Keep result columns in the ranked stream: do not perform two indexed
-    # ORM-table lookups for every subject merely to recover its latest values.
-    rb=ranked_attempt.alias('directory_best')
+    # Fold the latest result, best points and backlog history into one row per
+    # subject, avoiding a second scan/join of the full attempt history.
+    ranked_attempt=select(ranked_attempt).where(ranked_attempt.c.rn==1).cte('directory_latest_attempt')
     resolved=ranked_attempt.c.result.in_(['passed','failed','absent'])
-    points=case((GradingScheme.attempt_policy=='best',rb.c.points),else_=ranked_attempt.c.points)
+    points=case((GradingScheme.attempt_policy=='best',ranked_attempt.c.best_points),else_=ranked_attempt.c.points)
     aggregates=select(Semester.degree_enrollment_id.label('degree_id'),func.count(Subject.id).label('subjects'),
         func.sum(case((resolved,1),else_=0)).label('resolved'),
         func.sum(case((resolved,Subject.credits),else_=0)).label('credits'),
@@ -183,8 +194,7 @@ def projection(institution, dialect, readiness_rule=None):
         func.sum(case((ranked_attempt.c.result.in_(['failed','absent']),1),else_=0)).label('active'),
         func.sum(func.coalesce(ranked_attempt.c.failed,0)).label('history')).select_from(Subject).join(Semester,Semester.id==Subject.semester_id).join(
         Degree,Degree.id==Semester.degree_enrollment_id).join(GradingScheme,GradingScheme.id==Degree.grading_scheme_id).outerjoin(
-        ranked_attempt,and_(ranked_attempt.c.subject_id==Subject.id,ranked_attempt.c.rn==1)).outerjoin(
-        rb,and_(rb.c.subject_id==Subject.id,rb.c.best==1)).where(
+        ranked_attempt,ranked_attempt.c.subject_id==Subject.id).where(
         *scoped(Subject,institution),*scoped(Semester,institution),*scoped(Degree,institution),GradingScheme.institution_id==institution).group_by(Semester.degree_enrollment_id).cte('directory_academics').prefix_with('MATERIALIZED',dialect='postgresql')
     known=and_(aggregates.c.subjects>0,aggregates.c.resolved==aggregates.c.subjects)
     cgpa=case((and_(known,aggregates.c.credits>0),aggregates.c.weighted/cast(aggregates.c.credits,Numeric)),else_=Semester.cgpa)
@@ -209,11 +219,13 @@ def projection(institution, dialect, readiness_rule=None):
     rules=role_rules.cte('directory_rules')
     # Any source change after the evaluation makes it stale, including changes to another rule's source data.
     sources=[Student, q, Degree, Semester, Subject, Attempt, skills, cert, REGISTRY['internships'],EXTRA_MODELS['academic-gaps'],Application,Offer]
+    current_rules=select(rules.c.id).where(rules.c.rn==1)
+    evaluated_students=select(Evaluation.student_id).where(*scoped(Evaluation,institution),Evaluation.rule_id.in_(current_rules)).distinct()
     updates=union_all(*[select((model.id if model is Student else model.student_id).label('student_id'),model.updated_at.label('changed')).where(
-        *scoped(model,institution)) for model in sources]).cte('directory_updates')
+        *scoped(model,institution),(model.id if model is Student else model.student_id).in_(evaluated_students)) for model in sources]).cte('directory_updates')
     latest_updates=select(updates.c.student_id,func.max(updates.c.changed).label('changed')).group_by(updates.c.student_id).cte('directory_latest_update')
     eval_rank=select(Evaluation.id.label('id'),func.row_number().over(partition_by=[Evaluation.student_id,Evaluation.rule_id],
-        order_by=[Evaluation.evaluated_at.desc(),Evaluation.id.desc()]).label('rn')).where(*scoped(Evaluation,institution)).cte('directory_evaluation_rank')
+        order_by=[Evaluation.evaluated_at.desc(),Evaluation.id.desc()]).label('rn')).where(*scoped(Evaluation,institution),Evaluation.rule_id.in_(current_rules)).cte('directory_evaluation_rank')
     readiness=select(Evaluation.student_id.label('student_id'),func.max(case((Evaluation.outcome=='eligible',1),else_=0)).label('ready'),
         func.max(case((Evaluation.outcome=='pending',1),else_=0)).label('pending')).join(eval_rank,and_(eval_rank.c.id==Evaluation.id,eval_rank.c.rn==1)).join(
         rules,and_(rules.c.id==Evaluation.rule_id,rules.c.rn==1)).join(latest_updates,latest_updates.c.student_id==Evaluation.student_id).where(

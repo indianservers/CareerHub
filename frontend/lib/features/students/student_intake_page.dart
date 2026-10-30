@@ -40,8 +40,11 @@ String semesterRoman(dynamic number) {
 Map<String, String>? studentMasterOptions(
   dynamic source,
   String key,
-  Map values,
-) {
+  Map values, {
+  String section = '',
+}) {
+  final assisted = assistedOptions(source, section, key, values);
+  if (assisted != null) return assisted;
   final choices = source?['entry_choices'];
   if (choices == null) return null;
   dynamic list;
@@ -88,6 +91,8 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
   String saved = 'Draft not saved';
   dynamic photoBytes;
   String photoName = '';
+  String? photoAttachmentId;
+  bool photoPending = false;
   final documents = <Map<String, dynamic>>[];
   final recordIds = <String, String>{};
   final icons = [
@@ -110,8 +115,17 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
   @override
   void initState() {
     super.initState();
+    workspaceDrafts[this] = (dirty: () => dirty, busy: () => busy);
     load();
   }
+
+  @override
+  void dispose() {
+    workspaceDrafts.remove(this);
+    super.dispose();
+  }
+
+  void updateEntry(VoidCallback change) => setState(change);
 
   Future<void> load() async {
     try {
@@ -126,6 +140,9 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
       setState(() {
         schema = data[0];
         catalog = data[1];
+        if (widget.draftId == null && master.isEmpty) {
+          master.addAll(api.studentEntryDefaults);
+        }
         references = data[2]['references'];
         if (data.length > 3) {
           final draft = data[3];
@@ -137,9 +154,30 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                 .map((r) => Map<String, dynamic>.from(r))
                 .toList(),
           );
+          for (final attachment in draft['attachments'] ?? []) {
+            if (attachment['kind'] == 'photo') {
+              photoAttachmentId = attachment['id'];
+              photoName = attachment['name'];
+            } else {
+              documents.add({
+                ...Map<String, dynamic>.from(attachment),
+                'saved_target': attachment['target'],
+              });
+            }
+          }
           saved = 'Saved draft restored';
         }
       });
+      if (photoAttachmentId != null) {
+        final bytes = await api.request(
+          '/v1/student-intake/drafts/$draftId/attachments/$photoAttachmentId',
+          responseType: ResponseType.bytes,
+        );
+        if (mounted)
+          setState(
+            () => photoBytes = Uint8List.fromList(List<int>.from(bytes)),
+          );
+      }
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
     }
@@ -176,9 +214,65 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
           },
         },
       );
+      version = response['record_version'];
+      if (photoPending && photoBytes != null) {
+        final uploaded = await api.request(
+          '/v1/student-intake/drafts/$draftId/attachments',
+          method: 'POST',
+          data: FormData.fromMap({
+            'expected_version': version,
+            'kind': 'photo',
+            'file': MultipartFile.fromBytes(
+              photoBytes,
+              filename: photoName,
+              contentType: DioMediaType.parse(
+                photoName.toLowerCase().endsWith('.png')
+                    ? 'image/png'
+                    : 'image/jpeg',
+              ),
+            ),
+          }),
+        );
+        version = uploaded['record_version'];
+        photoAttachmentId = uploaded['attachment']['id'];
+        photoPending = false;
+      }
+      for (final document in documents) {
+        if (document['id'] == null) {
+          final uploaded = await api.request(
+            '/v1/student-intake/drafts/$draftId/attachments',
+            method: 'POST',
+            data: FormData.fromMap({
+              'expected_version': version,
+              'kind': 'document',
+              'document_type_code': document['type'],
+              'target_key': document['target'] ?? '',
+              'file': MultipartFile.fromBytes(
+                document['bytes'],
+                filename: document['name'],
+                contentType: DioMediaType.parse('application/pdf'),
+              ),
+            }),
+          );
+          version = uploaded['record_version'];
+          document['id'] = uploaded['attachment']['id'];
+          document['saved_target'] = document['target'];
+          document.remove('bytes');
+        } else if (document['target'] != document['saved_target']) {
+          final updated = await api.request(
+            '/v1/student-intake/drafts/$draftId/attachments/${document['id']}',
+            method: 'PATCH',
+            data: {
+              'expected_version': version,
+              'target_key': document['target'],
+            },
+          );
+          version = updated['record_version'];
+          document['saved_target'] = document['target'];
+        }
+      }
       if (!mounted) return false;
       setState(() {
-        version = response['record_version'];
         dirty = false;
         saved = 'Draft saved just now';
         error = null;
@@ -208,75 +302,37 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
         }
       }
       if (submit && studentId != null) {
-        if (photoBytes != null) {
-          final student = await api.request('/v1/students/$studentId');
-          await api.request(
-            '/v1/students/$studentId/photo',
-            method: 'POST',
-            data: FormData.fromMap({
-              'expected_version': student['record_version'],
-              'file': MultipartFile.fromBytes(
-                photoBytes,
-                filename: photoName,
-                contentType: DioMediaType.parse(
-                  photoName.toLowerCase().endsWith('.png')
-                      ? 'image/png'
-                      : 'image/jpeg',
-                ),
-              ),
-            }),
-          );
-          photoBytes = null;
-        }
-        for (final document in documents.where((d) => d['uploaded'] != true)) {
-          final uploaded = document['document_id'] != null
-              ? null
-              : await api.request(
-                  '/v1/students/$studentId/documents',
-                  method: 'POST',
-                  data: FormData.fromMap({
-                    'document_type_code': document['type'],
-                    'file': MultipartFile.fromBytes(
-                      document['bytes'],
-                      filename: document['name'],
-                      contentType: DioMediaType.parse('application/pdf'),
-                    ),
-                  }),
-                );
-          document['document_id'] ??= uploaded['id'];
-          if (document['target'] != null &&
-              recordIds.containsKey(document['target'])) {
-            final section = {
-              'semester_marksheet': 'semesters',
-              'certification_evidence': 'certifications',
-              'internship_certificate': 'internships',
-            }[document['type']]!;
-            final field = {
-              'semester_marksheet': 'marksheet_document_id',
-              'certification_evidence': 'evidence_document_id',
-              'internship_certificate': 'completion_document_id',
-            }[document['type']]!;
-            final targetId = recordIds[document['target']];
-            await api.request(
-              '/v1/students/$studentId/$section/$targetId',
-              method: 'PATCH',
-              query: {'expected_version': 1},
-              data: {field: document['document_id']},
-            );
-          }
-          document['uploaded'] = true;
-        }
         if (mounted) context.go('/students/$studentId');
       } else if (next && mounted) {
         setState(() => tab = math.min(tab + 1, 14));
       }
     } catch (e) {
       if (mounted) {
-        setState(
-          () => error =
-              '${studentId == null ? '' : 'Student created; attachment upload needs retry. '}${errorText(e)}',
-        );
+        setState(() => error = errorText(e));
       }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> removeDraftDocument(Map<String, dynamic> document) async {
+    setState(() => busy = true);
+    try {
+      if (document['id'] != null) {
+        final result = await api.request(
+          '/v1/student-intake/drafts/$draftId/attachments/${document['id']}',
+          method: 'DELETE',
+          query: {'expected_version': version},
+        );
+        version = result['record_version'];
+      }
+      if (mounted)
+        setState(() {
+          documents.remove(document);
+          dirty = true;
+        });
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -297,11 +353,18 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
     setState(() {
       photoBytes = bytes;
       photoName = file.name;
+      photoPending = true;
       dirty = true;
     });
   }
 
   Map<String, String>? options(String key) {
+    if (key == 'skill_catalog_id' && catalog?['master_hub'] != null) {
+      return {
+        for (final row in masterRecords(catalog, 'skills'))
+          '${row['id']}': '${row['name']} · ${row['category']}',
+      };
+    }
     final ref = {
       'department_id': catalog['departments'],
       'course_id': catalog['courses'],
@@ -527,7 +590,12 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
         specialOptions[relative] = fieldLabel(relative);
       }
     }
-    final managedOptions = studentMasterOptions(catalog, key, values);
+    final managedOptions = studentMasterOptions(
+      catalog,
+      key,
+      values,
+      section: section,
+    );
     final choices =
         managedOptions ??
         (specialOptions.isNotEmpty
@@ -589,6 +657,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
           'campus_id': 'Campus',
           'specialization_id': 'Specialization',
           'grading_scheme_id': 'Grading scheme',
+          'skill_catalog_id': 'Skill',
           'college_name': 'College name',
           'total_credits': 'Credits registered',
           'earned_credits': 'Credits earned',
@@ -605,6 +674,53 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
         values[key] = value;
       }
       dirty = true;
+      if (key == 'college_name') {
+        final matches = masterRecords(
+          catalog,
+          'institutions',
+        ).where((r) => r['name'] == value).toList();
+        if (matches.length == 1) {
+          values['programme'] = matches.first['programme'];
+        }
+      }
+      if (key == 'skill_catalog_id') {
+        final selected = masterRecords(
+          catalog,
+          'skills',
+        ).where((r) => r['id'] == value).firstOrNull;
+        if (selected != null) {
+          values.addAll({
+            'name': selected['name'],
+            'category': selected['category'],
+          });
+        }
+      }
+      if (section == 'certifications' && key == 'title') {
+        final record = masterRecords(
+          catalog,
+          'certifications',
+        ).where((r) => r['name'] == value).firstOrNull;
+        if (record != null) values['issuer'] = record['issuer'];
+      }
+      if (section == 'training' && key == 'title') {
+        final record = masterRecords(
+          catalog,
+          'training',
+        ).where((r) => r['name'] == value).firstOrNull;
+        if (record != null) values['provider'] = record['provider'];
+      }
+      for (final child
+          in <String, List<String>>{
+                'country': ['district', 'city'],
+                'state': ['district', 'city'],
+                'district': ['city'],
+                'hostel_name': ['hostel_block', 'hostel_room'],
+                'hostel_block': ['hostel_room'],
+                'transport_route': ['boarding_point'],
+              }[key] ??
+              <String>[]) {
+        values.remove(child);
+      }
       if (section == 'addresses' && key == 'country') {
         values.remove('state');
       }
@@ -632,6 +748,85 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
         copyPermanentAddress();
       }
     });
+    if (section == 'placement-preferences' &&
+        ['preferred_roles', 'preferred_locations'].contains(key) &&
+        managedOptions != null) {
+      return InputDecorator(
+        decoration: InputDecoration(labelText: label),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 4,
+              children: [
+                for (final name
+                    in '${values[key] ?? ''}'
+                        .split(',')
+                        .where((n) => n.trim().isNotEmpty))
+                  Chip(label: Text(name.trim())),
+              ],
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final chosen = await chooseEntryTags(
+                        context,
+                        managedOptions,
+                        '${values[key] ?? ''}'
+                            .split(',')
+                            .map((n) => n.trim())
+                            .where((n) => n.isNotEmpty)
+                            .toSet(),
+                        friendly,
+                      );
+                      if (chosen != null) changed(chosen.join(', '));
+                    },
+              child: const Text('Select choices'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (section == 'projects' &&
+        key == 'technologies' &&
+        masterRecords(catalog, 'skills').isNotEmpty) {
+      return InputDecorator(
+        decoration: InputDecoration(labelText: label),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 4,
+              children: [
+                for (final name
+                    in '${values[key] ?? ''}'
+                        .split(',')
+                        .where((n) => n.trim().isNotEmpty))
+                  Chip(label: Text(name.trim())),
+              ],
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final selected = await chooseSkillNames(
+                        context,
+                        catalog,
+                        '${values[key] ?? ''}'
+                            .split(',')
+                            .map((n) => n.trim())
+                            .toSet(),
+                        master['branch'],
+                      );
+                      if (selected != null) changed(selected.join(', '));
+                    },
+              child: const Text('Select project technologies'),
+            ),
+          ],
+        ),
+      );
+    }
     if (type['type'] == 'boolean') {
       return CheckboxListTile(
         contentPadding: EdgeInsets.zero,
@@ -644,7 +839,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
     if (choices != null) {
       return DropdownButtonFormField<String>(
         key: ValueKey(
-          '$section:${values['_key']}:$key:$tab:${key == 'state' ? values['country'] : ''}:${values[key]}',
+          '$section:${values['_key']}:$key:$tab:${values[key]}:${values['country']}:${values['state']}:${values['district']}:${values['hostel_name']}:${values['hostel_block']}:${values['transport_route']}',
         ),
         initialValue: choices.containsKey('${values[key]}')
             ? '${values[key]}'
@@ -757,6 +952,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
             : null,
         suffixIcon: type['format'] == 'date'
             ? IconButton(
+                tooltip: 'Choose date',
                 icon: const Icon(Icons.calendar_today_outlined, size: 18),
                 onPressed: () async {
                   final date = await showDatePicker(
@@ -829,7 +1025,11 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                   section,
                   key,
                   values,
-                  required: required.contains(key),
+                  required:
+                      required.contains(key) ||
+                      section == 'skills' &&
+                          key == 'skill_catalog_id' &&
+                          masterRecords(catalog, 'skills').isNotEmpty,
                 ),
               ),
           ],
@@ -919,6 +1119,44 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
       fieldLabel(section),
       Column(
         children: [
+          if (section == 'skills' &&
+              masterRecords(catalog, 'skills').isNotEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.playlist_add),
+              label: const Text('Select multiple skills'),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final names = await chooseSkillNames(
+                        context,
+                        catalog,
+                        rows.map((r) => '${r['name']}').toSet(),
+                        master['branch'],
+                      );
+                      if (names == null || !mounted) return;
+                      setState(() {
+                        for (final record in masterRecords(
+                          catalog,
+                          'skills',
+                        ).where((r) => names.contains(r['name']))) {
+                          if (!rows.any(
+                            (row) =>
+                                row['skill_catalog_id'] == record['id'] ||
+                                '${row['name']}'.toLowerCase() ==
+                                    '${record['name']}'.toLowerCase(),
+                          )) {
+                            rows.add({
+                              '_key': intakeUuid(),
+                              'skill_catalog_id': record['id'],
+                              'name': record['name'],
+                              'category': record['category'],
+                            });
+                          }
+                        }
+                        dirty = true;
+                      });
+                    },
+            ),
           if (presets != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
@@ -968,7 +1206,23 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                 icon: const Icon(Icons.delete_outline, size: 19),
               ),
               children: [
-                fields(section, row, props),
+                if (section == 'skills' && row['skill_catalog_id'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text('${row['name']} · ${row['category']}'),
+                  ),
+                fields(
+                  section,
+                  row,
+                  props
+                      .where(
+                        (key) =>
+                            !(section == 'skills' &&
+                                masterRecords(catalog, 'skills').isNotEmpty &&
+                                ['name', 'category'].contains(key)),
+                      )
+                      .toList(),
+                ),
                 const SizedBox(height: 24),
               ],
             ),
@@ -1694,7 +1948,11 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
     if (tab == 3) return familyForms();
     if (tab == 6) {
       return Column(
-        children: [semesterEntryTable(), recordSection('subjects')],
+        children: [
+          semesterEntryTable(),
+          curriculumTools(),
+          recordSection('subjects'),
+        ],
       );
     }
     if (tab == 1) return singleForm('identity-details', 'Identity details');
@@ -1723,7 +1981,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Private PDF documents · up to 5 MB each. Files upload when you create the student. Drafts save form details; reselect files after reopening.',
+              'Private PDF documents · up to 5 MB each, 10 per draft. Save Draft preserves files for reopening. Files and linked records publish together when you create the student.',
               style: TextStyle(color: muted, height: 1.6),
             ),
             const SizedBox(height: 20),
@@ -1759,13 +2017,14 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                               toast(context, 'Maximum PDF size is 5 MB');
                               return;
                             }
-                            setState(
-                              () => documents.add({
+                            setState(() {
+                              documents.add({
                                 'name': file.name,
                                 'bytes': bytes,
                                 'type': type,
-                              }),
-                            );
+                              });
+                              dirty = true;
+                            });
                           },
                     icon: const Icon(Icons.upload_file, size: 17),
                     label: Text(fieldLabel(type)),
@@ -1813,12 +2072,16 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                         ],
                         onChanged: busy
                             ? null
-                            : (value) => setState(() => d['target'] = value),
+                            : (value) => setState(() {
+                                d['target'] = value == '' ? null : value;
+                                dirty = true;
+                              }),
                       ),
                   ],
                 ),
                 trailing: IconButton(
-                  onPressed: () => setState(() => documents.remove(d)),
+                  tooltip: 'Remove document',
+                  onPressed: busy ? null : () => removeDraftDocument(d),
                   icon: const Icon(Icons.close),
                 ),
               ),
@@ -1959,6 +2222,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                 TextField(
                   autofocus: true,
                   decoration: const InputDecoration(
+                    labelText: 'Find a field',
                     prefixIcon: Icon(Icons.search),
                     hintText: 'Try branch, father, 10th, CGPA',
                   ),
@@ -2011,6 +2275,11 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             OutlinedButton.icon(
+              onPressed: busy ? null : batchDefaults,
+              icon: const Icon(Icons.copy_all_outlined),
+              label: const Text('Batch entry defaults'),
+            ),
+            OutlinedButton.icon(
               onPressed: busy ? null : findEntryField,
               icon: const Icon(Icons.search),
               label: const Text('Find field / section'),
@@ -2062,9 +2331,14 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
           const Padding(
             padding: EdgeInsets.only(top: 10),
             child: Text(
-              'Tab moves to the next field. Save Draft accepts incomplete entries. Blank = unknown; 0 = confirmed zero. Attachments must be reselected when reopening a draft.',
+              'Tab moves to the next field. Save Draft accepts incomplete entries. Blank = unknown; 0 = confirmed zero. Saved attachments are restored with the draft.',
               style: TextStyle(color: muted, fontSize: 12),
             ),
+          ),
+        if (api.studentEntryDefaults.isNotEmpty)
+          Text(
+            'Batch defaults active for ${api.studentEntryDefaults.length} fields · new forms fill blanks only',
+            style: const TextStyle(color: blue, fontSize: 12),
           ),
         const SizedBox(height: 8),
         Text(

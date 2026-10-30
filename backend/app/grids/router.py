@@ -147,7 +147,7 @@ def filter_sql(node,columns,depth=0,counter=None):
     if not isinstance(op,str)or op not in operations:raise HTTPException(422,'Invalid filter operator')
     return operations[op]()
 
-async def query_rows(session,actor,module,data:GridQuery,all_rows=False):
+async def query_rows(session,actor,module,data:GridQuery,all_rows=False,offset=None):
     d,query,editable=await definition(session,actor,module,data.report_filters)
     for field,value in [('drive_id',data.drive_id),('round_id',data.round_id)]:
         if value:
@@ -202,7 +202,7 @@ async def query_rows(session,actor,module,data:GridQuery,all_rows=False):
         if not isinstance(sort.get('field'),str)or sort['field']not in d.columns or sort.get('direction')not in ['asc','desc']:raise HTTPException(422,'Invalid server sort')
         c=d.columns[sort['field']];ordering.append(c.desc().nulls_last()if sort['direction']=='desc'else c.asc().nulls_last())
     total=population if data.group_value is None else await session.scalar(select(func.count()).select_from(query.subquery()))
-    rows=(await session.execute(query.order_by(*ordering,d.model.id).offset(0 if all_rows else(data.page-1)*data.size).limit(50001 if all_rows else data.size))).mappings().all()
+    rows=(await session.execute(query.order_by(*ordering,d.model.id).offset(0 if all_rows else offset if offset is not None else (data.page-1)*data.size).limit(50001 if all_rows else data.size))).mappings().all()
     if len(rows)>50000:raise HTTPException(422,'Refine the selection to at most 50,000 rows')
     return d,[dict(r)for r in rows],total,population,groups,editable
 
@@ -284,7 +284,7 @@ async def export(module:str,data:dict,request:Request,actor=Depends(current),ses
     row=ExportJob(institution_id=actor.institution_id,actor_id=actor.id,filename=module+'-'+now().strftime('%Y%m%d-%H%M%S')+'.'+fmt,status='queued',row_count=len(rows),progress_count=0,expires_at=now()+timedelta(hours=24),request_data={'grid_module':module,'fields':columns,'format':fmt,'rows':ops.jsonable([{c:r[c]for c in columns}for r in rows])})
     session.add(row);await session.flush();ops.audit(session,request,actor,'grid.export.queue',row,{'rows':len(rows),'columns':columns});await session.commit()
     import asyncio
-    from ..core import engine
+    from ..core import worker_engine as engine
     from ..operations.exports import run_export
     # Existing startup recovery picks up queued grid jobs as well.
     task=asyncio.create_task(run_export(row.id,engine));_tasks.add(task);task.add_done_callback(_tasks.discard)
@@ -365,14 +365,27 @@ async def student_preview(id:str,actor=Depends(current),session=Depends(db)):
     return ops.jsonable(result)
 
 @router.get('/search/global')
-async def search(q:str=Query('',max_length=200),actor=Depends(current),session=Depends(db)):
-    result=[]
-    if len(q.strip())<2:return {'items':[]}
-    for module in ['students','companies','jobs','drives']:
-        try:d,rows,*_=await query_rows(session,actor,module,GridQuery(q=q,size=5))
-        except HTTPException:continue
-        for row in rows:result.append({'module':module,'id':row['id'],'label':row.get('name')or row.get('title'),'secondary':row.get('roll_number')or row.get('company')or'','student_id':row.get('student_id'),'path':'/students/'+row['id']if module=='students'else'/companies/'+row['id']if module=='companies'else'/grids/'+module})
-    return {'items':result}
+async def search(q:str=Query('',max_length=200),page:int=Query(1,ge=1,le=10000),size:int=Query(20,ge=1,le=100),actor=Depends(current),session=Depends(db)):
+    if len(q.strip())<2:return {'items':[],'total':0,'page':page,'size':size}
+    modules=['students','companies','contacts','jobs','drives','follow-ups','applications','interviews','offers']
+    result=[];total=0;offset=(page-1)*size
+    for module in modules:
+        try:
+            _,_,count,_,_,_=await query_rows(session,actor,module,GridQuery(q=q,size=1))
+        except HTTPException as error:
+            if error.status_code in {403,404}:continue
+            raise
+        total+=count
+        if offset>=count:offset-=count;continue
+        if len(result)>=size:continue
+        _,rows,_,_,_,_=await query_rows(session,actor,module,GridQuery(q=q,size=size-len(result)),offset=offset)
+        for row in rows:
+            id=str(row['id'])
+            paths={'students':'/students/'+id,'companies':'/companies?selected='+id,'contacts':'/contacts?selected='+id,'drives':'/drives/'+id}
+            path=paths.get(module,'/grids/'+module+'?record='+id)
+            result.append({'module':module,'id':id,'label':row.get('name')or row.get('title')or id,'secondary':row.get('roll_number')or row.get('company')or'','student_id':row.get('student_id') if module=='students' else None,'path':path})
+        offset=0
+    return {'items':result,'total':total,'page':page,'size':size}
 
 def exclude_rows(rows,excluded):
     if not isinstance(excluded,list)or len(excluded)>50000 or any(not isinstance(value,str)for value in excluded):raise HTTPException(422,'Invalid selection exclusions')

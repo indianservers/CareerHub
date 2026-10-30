@@ -15,6 +15,10 @@ Future<bool> jobEditor(
   String? companyId,
 }) async {
   final catalog = await api.request('$operationsRoot/catalog');
+  final entryCatalog = await api.request('/catalog');
+  final skills = masterRecords(entryCatalog, 'skills');
+  final roles = masterRecords(entryCatalog, 'roles');
+  final locations = masterRecords(entryCatalog, 'locations');
   if (!context.mounted) {
     return false;
   }
@@ -49,7 +53,18 @@ Future<bool> jobEditor(
         required: true,
         options: {for (final c in catalog['companies']) c['id']: c['name']},
       ),
-      const FieldSpec('job_title', 'Job title', required: true),
+      FieldSpec(
+        'job_title',
+        'Job title',
+        required: true,
+        options: roles.isEmpty
+            ? null
+            : {
+                for (final r in roles) r['name']: r['name'],
+                if (initial?['job_title'] != null)
+                  initial['job_title']: initial['job_title'],
+              },
+      ),
       const FieldSpec('job_code', 'Job code', required: true),
       const FieldSpec(
         'description',
@@ -74,7 +89,14 @@ Future<bool> jobEditor(
         required: true,
         options: {'onsite': 'Onsite', 'remote': 'Remote', 'hybrid': 'Hybrid'},
       ),
-      const FieldSpec('locations', 'Work locations (comma separated)'),
+      FieldSpec(
+        'locations',
+        'Work locations',
+        type: locations.isEmpty ? 'text' : 'tags',
+        options: locations.isEmpty
+            ? null
+            : {for (final r in locations) r['name']: r['name']},
+      ),
       const FieldSpec(
         'eligible_degree_programs',
         'Eligible course UUIDs (comma separated; optional)',
@@ -98,8 +120,22 @@ Future<bool> jobEditor(
         'maximum_education_gap_months',
       ])
         FieldSpec(key, fieldLabel(key), type: 'number'),
-      const FieldSpec('required_skills', 'Required skills (comma separated)'),
-      const FieldSpec('preferred_skills', 'Preferred skills (comma separated)'),
+      FieldSpec(
+        'required_skills',
+        'Required skills',
+        type: skills.isEmpty ? 'text' : 'tags',
+        options: skills.isEmpty
+            ? null
+            : {for (final r in skills) r['name']: r['name']},
+      ),
+      FieldSpec(
+        'preferred_skills',
+        'Preferred skills',
+        type: skills.isEmpty ? 'text' : 'tags',
+        options: skills.isEmpty
+            ? null
+            : {for (final r in skills) r['name']: r['name']},
+      ),
       const FieldSpec(
         'fixed_compensation',
         'Annual fixed compensation',
@@ -195,6 +231,7 @@ class _JobsPageState extends State<JobsPage> {
         ),
         TextField(
           decoration: const InputDecoration(
+            labelText: 'Search jobs',
             prefixIcon: Icon(Icons.search),
             hintText: 'Search job title or code',
           ),
@@ -267,10 +304,12 @@ class _JobsPageState extends State<JobsPage> {
                 children: [
                   Expanded(child: Text('Page $page')),
                   IconButton(
+                    tooltip: 'Previous page',
                     onPressed: page > 1 ? () => setState(() => page--) : null,
                     icon: const Icon(Icons.chevron_left),
                   ),
                   IconButton(
+                    tooltip: 'Next page',
                     onPressed: page * 20 < data['total']
                         ? () => setState(() => page++)
                         : null,
@@ -364,10 +403,12 @@ class _DrivesPageState extends State<DrivesPage> {
                 children: [
                   Expanded(child: Text('Page $page')),
                   IconButton(
+                    tooltip: 'Previous page',
                     onPressed: page > 1 ? () => setState(() => page--) : null,
                     icon: const Icon(Icons.chevron_left),
                   ),
                   IconButton(
+                    tooltip: 'Next page',
                     onPressed: page * 20 < data['total']
                         ? () => setState(() => page++)
                         : null,
@@ -411,8 +452,41 @@ class _DriveWizardState extends State<DriveWizard> {
   };
   bool busy = false;
   String? error;
+  String? initialSnapshot;
+  String get draftSnapshot => jsonEncode({
+    'text': [
+      title.text,
+      venue.text,
+      description.text,
+      academicYear.text,
+      meeting.text,
+      notes.text,
+    ],
+    'company': companyId,
+    'hr': hrId,
+    'coordinator': coordinatorId,
+    'assistant': assistantId,
+    'jobs': selectedJobs.toList()..sort(),
+    'batches': eligibleBatches.toList()..sort(),
+    'mode': mode,
+    'starts': starts.toIso8601String(),
+    'ends': ends.toIso8601String(),
+    'scheduled': scheduled.toIso8601String(),
+    'expression': expression,
+  });
+  @override
+  void initState() {
+    super.initState();
+    initialSnapshot = draftSnapshot;
+    workspaceDrafts[this] = (
+      dirty: () => draftSnapshot != initialSnapshot,
+      busy: () => busy,
+    );
+  }
+
   @override
   void dispose() {
+    workspaceDrafts.remove(this);
     for (final controller in [description, academicYear, meeting, notes]) {
       controller.dispose();
     }
@@ -435,7 +509,9 @@ class _DriveWizardState extends State<DriveWizard> {
             height: 720,
             child: Stepper(
               currentStep: step,
-              type: MediaQuery.sizeOf(context).width > 1250
+              type:
+                  MediaQuery.sizeOf(context).width > 1250 &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 16
                   ? StepperType.horizontal
                   : StepperType.vertical,
               onStepTapped: (v) => setState(() => step = v),
@@ -459,13 +535,14 @@ class _DriveWizardState extends State<DriveWizard> {
                   ? const SizedBox.shrink()
                   : Padding(
                       padding: const EdgeInsets.only(top: 20),
-                      child: Row(
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
                         children: [
                           FilledButton(
                             onPressed: d.onStepContinue,
                             child: const Text('Continue'),
                           ),
-                          const SizedBox(width: 12),
                           TextButton(
                             onPressed: d.onStepCancel,
                             child: const Text('Back'),
@@ -479,18 +556,14 @@ class _DriveWizardState extends State<DriveWizard> {
                   isActive: step >= 0,
                   content: Column(
                     children: [
-                      DropdownButtonFormField<String>(
-                        initialValue: companyId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Company'),
-                        items: (catalog['companies'] as List)
-                            .map(
-                              (r) => DropdownMenuItem(
-                                value: r['id'] as String,
-                                child: Text(r['name']),
-                              ),
-                            )
-                            .toList(),
+                      RemoteCompanyOptionField(
+                        value: companyId,
+                        label: 'Company',
+                        required: true,
+                        options: {
+                          for (final row in catalog['companies'])
+                            '${row['id']}': '${row['name']}',
+                        },
                         onChanged: (v) => setState(() {
                           companyId = v;
                           hrId = null;
@@ -503,20 +576,15 @@ class _DriveWizardState extends State<DriveWizard> {
                           key: ValueKey(companyId),
                           path:
                               '$operationsRoot/contacts?company_id=$companyId&size=100',
-                          builder: (data, _) => DropdownButtonFormField<String>(
-                            initialValue: hrId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'HR contact',
-                            ),
-                            items: (data['items'] as List)
-                                .map(
-                                  (r) => DropdownMenuItem(
-                                    value: r['id'] as String,
-                                    child: Text(r['full_name'] ?? 'HR contact'),
-                                  ),
-                                )
-                                .toList(),
+                          builder: (data, _) => SearchableOptionField(
+                            value: hrId,
+                            label: 'HR contact',
+                            required: true,
+                            options: {
+                              for (final row in data['items'])
+                                '${row['id']}':
+                                    '${row['full_name'] ?? 'HR contact'}',
+                            },
                             onChanged: (v) => setState(() => hrId = v),
                           ),
                         ),
@@ -838,7 +906,7 @@ class _DriveWizardState extends State<DriveWizard> {
   ) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(label),
-    subtitle: Text('${value.toLocal()}'),
+    subtitle: Text(localTime(value.toIso8601String())),
     trailing: const Icon(Icons.edit_calendar),
     onTap: () async {
       final date = await showDatePicker(
@@ -906,6 +974,9 @@ class _DriveWizardState extends State<DriveWizard> {
         },
       );
       if (mounted) {
+        initialSnapshot = draftSnapshot;
+        setState(() => busy = false);
+        toast(context, publish ? 'Drive published' : 'Drive draft saved');
         context.go('/drives/${row['id']}');
       }
     } catch (e) {
@@ -926,8 +997,8 @@ class DriveOperationsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Remote(
     path: '$operationsRoot/drives/$id',
-    builder: (data, reload) => PageContent(
-      children: [
+    builder: (data, reload) => DetailTabbedPage(
+      header: [
         TextButton.icon(
           onPressed: () => context.go('/drives'),
           icon: const Icon(Icons.arrow_back),
@@ -988,136 +1059,145 @@ class DriveOperationsPage extends StatelessWidget {
             ),
           ),
         ),
-        Panel(
-          'Drive schedule',
-          child: Wrap(
-            spacing: 20,
-            runSpacing: 20,
-            children: [
-              Info('Applications open', data['application_start']),
-              Info('Applications close', data['application_end']),
-              Info('Drive date', data['scheduled_at']),
-              Info('Mode', fieldLabel(data['mode'] ?? 'on_campus')),
-              Info('Venue', data['venue'] ?? 'Not recorded'),
-            ],
+      ],
+      panes: [
+        DetailPane('Overview', Icons.event_outlined, [
+          Panel(
+            'Drive schedule',
+            child: Wrap(
+              spacing: 20,
+              runSpacing: 20,
+              children: [
+                Info('Applications open', data['application_start']),
+                Info('Applications close', data['application_end']),
+                Info('Drive date', data['scheduled_at']),
+                Info('Mode', fieldLabel(data['mode'] ?? 'on_campus')),
+                Info('Venue', data['venue'] ?? 'Not recorded'),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 24),
-        for (final role in data['roles'])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 20),
-            child: Panel(
-              role['title'],
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 20,
-                    runSpacing: 16,
-                    children: [
-                      Info(
-                        'Annual package',
-                        '${role['opening']['currency']} ${role['annual_ctc']}',
-                      ),
-                      Info('Vacancies', '${role['opening']['vacancies']}'),
-                      Info(
-                        'Criteria version',
-                        '${role['rule']?['version'] ?? 'Not configured'}',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(role['opening']['description']),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      if (role['rule'] != null)
-                        OutlinedButton.icon(
-                          onPressed: () => context.go(
-                            '/criteria/${role['rule']['rule_set_id']}',
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: () => context.go('/calendar'),
+            icon: const Icon(Icons.calendar_month),
+            label: const Text('Open recruitment calendar'),
+          ),
+        ]),
+        DetailPane('Job roles & eligibility', Icons.rule, [
+          for (final role in data['roles'])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: Panel(
+                role['title'],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 20,
+                      runSpacing: 16,
+                      children: [
+                        Info(
+                          'Annual package',
+                          '${role['opening']['currency']} ${role['annual_ctc']}',
+                        ),
+                        Info('Vacancies', '${role['opening']['vacancies']}'),
+                        Info(
+                          'Criteria version',
+                          '${role['rule']?['version'] ?? 'Not configured'}',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(role['opening']['description']),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        if (role['rule'] != null)
+                          OutlinedButton.icon(
+                            onPressed: () => context.go(
+                              '/criteria/${role['rule']['rule_set_id']}',
+                            ),
+                            icon: const Icon(Icons.rule),
+                            label: const Text('Edit visual criteria'),
                           ),
-                          icon: const Icon(Icons.rule),
-                          label: const Text('Edit visual criteria'),
-                        ),
-                      if (role['rule'] != null)
-                        FilledButton.icon(
-                          onPressed: () async {
-                            try {
-                              final counts = await api.request(
-                                '$operationsRoot/rule-versions/${role['rule']['id']}/evaluate',
-                                method: 'POST',
-                                data: {},
-                              );
-                              if (context.mounted) {
-                                toast(
-                                  context,
-                                  '${counts['counts']['eligible']} eligible · ${counts['counts']['pending']} pending',
+                        if (role['rule'] != null)
+                          FilledButton.icon(
+                            onPressed: () async {
+                              try {
+                                final counts = await api.request(
+                                  '$operationsRoot/rule-versions/${role['rule']['id']}/evaluate',
+                                  method: 'POST',
+                                  data: {},
                                 );
-                                context.go(
-                                  '/eligibility/${role['rule']['id']}',
-                                );
+                                if (context.mounted) {
+                                  toast(
+                                    context,
+                                    '${counts['counts']['eligible']} eligible · ${counts['counts']['pending']} pending',
+                                  );
+                                  context.go(
+                                    '/eligibility/${role['rule']['id']}',
+                                  );
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  toast(context, errorText(e));
+                                }
                               }
-                            } catch (e) {
-                              if (context.mounted) {
-                                toast(context, errorText(e));
-                              }
-                            }
-                          },
-                          icon: const Icon(Icons.people_outline),
-                          label: const Text('Calculate & inspect students'),
-                        ),
-                    ],
-                  ),
-                ],
+                            },
+                            icon: const Icon(Icons.people_outline),
+                            label: const Text('Calculate & inspect students'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        Panel(
-          'Drive status history',
-          child: Column(
+        ]),
+        DetailPane('Operations', Icons.groups_outlined, [
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
             children: [
-              for (final event in data['status_history'])
-                ListTile(
-                  leading: const Icon(Icons.history),
-                  title: Text(
-                    '${fieldLabel(event['previous_status'])} → ${fieldLabel(event['status'])}',
-                  ),
-                  subtitle: Text(event['created_at']),
-                ),
+              OutlinedButton.icon(
+                onPressed: () => context.go('/rounds?drive=$id'),
+                icon: const Icon(Icons.format_list_numbered),
+                label: const Text('Configure selection rounds'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.go('/interviews?drive=$id'),
+                icon: const Icon(Icons.event),
+                label: const Text('Interview operations'),
+              ),
+              OutlinedButton(
+                onPressed: () => editDriveDetails(context, data, reload),
+                child: const Text('Edit draft details'),
+              ),
             ],
           ),
-        ),
-        const SizedBox(height: 20),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            OutlinedButton.icon(
-              onPressed: () => context.go('/rounds?drive=$id'),
-              icon: const Icon(Icons.format_list_numbered),
-              label: const Text('Configure selection rounds'),
+        ]),
+        DetailPane('Documents', Icons.folder_outlined, [
+          DriveDocuments(driveId: id),
+        ]),
+        DetailPane('Activity', Icons.history, [
+          Panel(
+            'Drive status history',
+            child: Column(
+              children: [
+                for (final event in data['status_history'])
+                  ListTile(
+                    leading: const Icon(Icons.history),
+                    title: Text(
+                      '${fieldLabel(event['previous_status'])} → ${fieldLabel(event['status'])}',
+                    ),
+                    subtitle: Text(event['created_at']),
+                  ),
+              ],
             ),
-            OutlinedButton.icon(
-              onPressed: () => context.go('/interviews?drive=$id'),
-              icon: const Icon(Icons.event),
-              label: const Text('Interview operations'),
-            ),
-            OutlinedButton(
-              onPressed: () => editDriveDetails(context, data, reload),
-              child: const Text('Edit draft details'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        DriveDocuments(driveId: id),
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          onPressed: () => context.go('/calendar'),
-          icon: const Icon(Icons.calendar_month),
-          label: const Text('Open recruitment calendar'),
-        ),
+          ),
+        ]),
       ],
     ),
   );

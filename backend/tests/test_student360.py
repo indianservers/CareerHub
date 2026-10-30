@@ -152,12 +152,15 @@ async def test_configured_best_attempt_and_conversion_policy(client):
     assert summary['cgpa'] == '9.000' and summary['percentage'] == '90.000'
 
 
-async def test_student_allowed_professional_fields_and_officer_verification(client):
-    await sign_in(client, 'student')
+async def test_student_readonly_professional_fields_and_officer_verification(client):
+    await sign_in(client)
     skill = await post(client, BASE+'/skills', {'name': 'Python', 'proficiency': 'advanced'})
     project = await post(client, BASE+'/projects', {'title': 'Synthetic research project'})
     cert = await post(client, BASE+'/certifications', {'title': 'Test Credential', 'issuer': 'Test Provider'})
     assert cert['verification'] == 'pending'
+    await sign_in(client,'student')
+    assert (await client.get(BASE+'/skills')).json()['total']==1
+    assert (await client.post(BASE+'/skills',json={'name':'Java','proficiency':'advanced'})).status_code==403
     assert (await client.post(BASE+'/certifications/'+cert['id']+'/verify?expected_version=1')).status_code == 403
     assert (await client.patch(BASE+'?expected_version=1', json={'first_name': 'Forged'})).status_code == 403
     assert (await client.get('/api/v1/students/'+PEER+'/360')).status_code == 404
@@ -194,8 +197,8 @@ async def test_concurrent_updates_and_protected_change_history(client):
     assert sum(r['action'] == 'update' for r in activity['items']) == 1
 
 
-async def test_correction_request_approval_updates_protected_record(client):
-    await sign_in(client, 'student')
+async def test_staff_correction_request_approval_updates_protected_record(client):
+    await sign_in(client)
     request = await post(client, BASE+'/correction-requests', {'section': 'master', 'field': 'preferred_name', 'proposed_value': {'value': 'Preferred'}, 'reason': 'Correct my preferred name'})
     await sign_in(client)
     checked = await post(client, '/api/v1/correction-requests/'+request['id']+'/review', {'decision': 'approved', 'notes': 'Checked with student'})
@@ -208,11 +211,12 @@ async def test_document_metadata_protection_versions_and_explicit_assistant_acce
     monkeypatch.setattr(settings(), 'storage_path', str(tmp_path))
     writer = PdfWriter(); writer.add_blank_page(width=72, height=72)
     buffer = io.BytesIO(); writer.write(buffer)
-    await sign_in(client, 'student')
+    await sign_in(client)
     response = await client.post(BASE+'/documents', files={'file': ('evidence.pdf', buffer.getvalue(), 'application/pdf')}, data={'document_type_code': 'certification_evidence'})
     assert response.status_code == 201, response.text
     row = response.json()
     assert 'storage_key' not in row
+    await sign_in(client,'student')
     assert (await client.get('/api/v1/documents/'+row['id']+'/download')).status_code == 403
     metadata = (await client.get(BASE+'/documents')).json()['items'][0]
     assert metadata['can_download'] is False

@@ -129,9 +129,9 @@ void main() {
           expect(tester.takeException(), isNull);
           if (!officer) {
             expect(find.text('Edit'), findsNothing);
-            expect(find.text('Request a correction'), findsOneWidget);
+            expect(find.text('Request a correction'), findsNothing);
           } else {
-            expect(find.text('Edit'), findsOneWidget);
+            expect(find.text('Edit personal details'), findsOneWidget);
           }
         },
       );

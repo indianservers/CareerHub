@@ -55,6 +55,7 @@ class MessageDelivery(Scoped, Base):
     channel:Mapped[str]=mapped_column(String(20))
     subject:Mapped[str]=mapped_column(String(200))
     body:Mapped[str]=mapped_column(Text)
+    provider_payload:Mapped[dict|None]=mapped_column(JSON)
     category:Mapped[str]=mapped_column(String(80),default='placement')
     priority:Mapped[str]=mapped_column(String(20),default='normal')
     status:Mapped[str]=mapped_column(String(30),default='queued')

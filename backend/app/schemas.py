@@ -6,13 +6,23 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
 
 
-class Login(Strict):
+class Credentials(Strict):
+    # Passwords are opaque secrets: whitespace is part of the password.
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=False)
+
+    @field_validator('email', 'name', 'role', 'student_id', 'token', mode='before', check_fields=False)
+    @classmethod
+    def normalize_nonsecret(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class Login(Credentials):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
     remember: bool = True
 
 
-class PasswordChange(Strict):
+class PasswordChange(Credentials):
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=12, max_length=256)
 
@@ -55,7 +65,7 @@ class SemesterInput(Strict):
     academic_year: str = Field(default='', max_length=20)
 
 
-class UserInput(Strict):
+class UserInput(Credentials):
     name: str = Field(min_length=2, max_length=150)
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=256)
@@ -79,6 +89,6 @@ class ResetRequest(Strict):
     email: str = Field(min_length=3, max_length=254)
 
 
-class ResetPassword(Strict):
+class ResetPassword(Credentials):
     token: str = Field(min_length=20, max_length=200)
     password: str = Field(min_length=12, max_length=256)

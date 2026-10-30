@@ -24,6 +24,7 @@ def entry_catalog(config):
     config=config or {}
     lists=deepcopy(DEFAULTS)
     lists.update({key:list(values) for key,values in config.get('student_entry_lists',{}).items() if key in DEFAULTS})
+    lists['branch']=list(config.get('student_branches',[]))
     states=deepcopy(DEFAULT_STATES)
     states.update(config.get('student_country_states',{}))
     return {'lists':lists,'states_by_country':states,'labels':LABELS,'record_version':config.get('entry_lists_version',0)}

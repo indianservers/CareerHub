@@ -486,85 +486,155 @@ Future<List<dynamic>?> gridSortBuilder<T>(
 Future<bool?> gridColumnSettings<T>(
   BuildContext context,
   List<GridColumnDefinition<T>> columns,
-  Set<String> hidden,
-  Map<String, double> widths,
-  Map<String, String> pins,
-  List<String> order,
-) {
-  final fields = <String>{...order, ...columns.map((c) => c.field)}
+  Set<String> hiddenInput,
+  Map<String, double> widthsInput,
+  Map<String, String> pinsInput,
+  List<String> orderInput,
+) async {
+  final hidden = Set<String>.from(hiddenInput);
+  final widths = Map<String, double>.from(widthsInput);
+  final pins = Map<String, String>.from(pinsInput);
+  final fields = <String>{...orderInput, ...columns.map((c) => c.field)}
       .where(
-        (field) => ![
-          'id',
-          'student_id',
-          'record_version',
-          'updated_at',
-          'rule_version_id',
-          'drive_id',
-          'interview_id',
-        ].contains(field),
+        (field) =>
+            columns.any((column) => column.field == field) &&
+            ![
+              'id',
+              'student_id',
+              'record_version',
+              'updated_at',
+              'rule_version_id',
+              'drive_id',
+              'interview_id',
+            ].contains(field),
       )
       .toList();
-  return showDialog<bool>(
+  void move(int from, int to, StateSetter change) => change(() {
+    final field = fields.removeAt(from);
+    fields.insert(to, field);
+  });
+  final accepted = await showDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, change) => AlertDialog(
-        title: const Text('Column layout'),
+        title: Row(
+          children: [
+            const Expanded(child: Text('Column layout')),
+            IconButton(
+              tooltip: 'Close column layout',
+              onPressed: () => Navigator.pop(c, false),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
         content: SizedBox(
           width: 680,
           height: 460,
           child: ReorderableListView(
-            onReorderItem: (from, to) => change(() {
-              final field = fields.removeAt(from);
-              fields.insert(to, field);
-              order
-                ..clear()
-                ..addAll(fields);
-            }),
+            buildDefaultDragHandles: false,
+            onReorderItem: (from, to) => move(from, to, change),
             children: [
-              for (final field in fields)
-                ListTile(
-                  key: ValueKey(field),
-                  dense: true,
-                  leading: Checkbox(
-                    value: !hidden.contains(field),
-                    onChanged: (v) => change(
-                      () =>
-                          v == true ? hidden.remove(field) : hidden.add(field),
-                    ),
-                  ),
-                  title: Text(
-                    columns.firstWhere((col) => col.field == field).title,
-                  ),
-                  subtitle: Text(
-                    '${(widths[field] ?? 160).round()} px · drag header edge to resize',
-                  ),
-                  trailing: SizedBox(
-                    width: 120,
-                    child: DropdownButtonFormField<String>(
-                      isDense: true,
-                      initialValue: pins[field] ?? 'none',
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'none',
-                          child: Text('Unpinned'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'left',
-                          child: Text('Pin left'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'right',
-                          child: Text('Pin right'),
-                        ),
-                      ],
-                      onChanged: (v) => change(() => pins[field] = v!),
-                    ),
+              for (var i = 0; i < fields.length; i++)
+                Padding(
+                  key: ValueKey(fields[i]),
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          ReorderableDragStartListener(
+                            index: i,
+                            child: const Icon(Icons.drag_indicator, size: 20),
+                          ),
+                          Checkbox(
+                            semanticLabel:
+                                'Show ${columns.firstWhere((col) => col.field == fields[i]).title}',
+                            value: !hidden.contains(fields[i]),
+                            onChanged: (v) => change(
+                              () => v == true
+                                  ? hidden.remove(fields[i])
+                                  : hidden.add(fields[i]),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              columns
+                                  .firstWhere((col) => col.field == fields[i])
+                                  .title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip:
+                                'Move ${columns.firstWhere((col) => col.field == fields[i]).title} up',
+                            onPressed: i == 0
+                                ? null
+                                : () => move(i, i - 1, change),
+                            icon: const Icon(Icons.arrow_upward, size: 18),
+                          ),
+                          IconButton(
+                            tooltip:
+                                'Move ${columns.firstWhere((col) => col.field == fields[i]).title} down',
+                            onPressed: i == fields.length - 1
+                                ? null
+                                : () => move(i, i + 1, change),
+                            icon: const Icon(Icons.arrow_downward, size: 18),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${(widths[fields[i]] ?? 160).round()} px · drag header edge to resize',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: muted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 140,
+                            child: DropdownButtonFormField<String>(
+                              key: ValueKey('pin:${fields[i]}'),
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Pin position',
+                              ),
+                              initialValue: pins[fields[i]] ?? 'none',
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'none',
+                                  child: Text('Unpinned'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'left',
+                                  child: Text('Pin left'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'right',
+                                  child: Text('Pin right'),
+                                ),
+                              ],
+                              onChanged: (v) =>
+                                  change(() => pins[fields[i]] = v!),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
             ],
           ),
         ),
         actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Apply layout'),
@@ -573,6 +643,21 @@ Future<bool?> gridColumnSettings<T>(
       ),
     ),
   );
+  if (accepted == true) {
+    hiddenInput
+      ..clear()
+      ..addAll(hidden);
+    widthsInput
+      ..clear()
+      ..addAll(widths);
+    pinsInput
+      ..clear()
+      ..addAll(pins);
+    orderInput
+      ..clear()
+      ..addAll(fields);
+  }
+  return accepted;
 }
 
 class GridFilterCanvas<T> extends StatefulWidget {
@@ -924,54 +1009,16 @@ Future<Map<String, dynamic>?> gridMobileEdit<T>(
 }
 
 Future<void> showStudentGridPreview(BuildContext context, String id) async {
-  final mobile = MediaQuery.sizeOf(context).width < 700;
-  Widget body(BuildContext c) => SafeArea(
-    child: SizedBox(
-      width: mobile
-          ? MediaQuery.sizeOf(c).width
-          : (MediaQuery.sizeOf(c).width * .38).clamp(450, 650),
-      height: MediaQuery.sizeOf(c).height * .94,
-      child: Column(
-        children: [
-          ListTile(
-            title: const Text('Student 360° preview'),
-            trailing: IconButton(
-              tooltip: 'Close preview',
-              onPressed: () => Navigator.pop(c),
-              icon: const Icon(Icons.close),
-            ),
-          ),
-          Expanded(
-            child: StudentWorkspacePreview(
-              studentId: id,
-              onOpenFull: () {
-                Navigator.pop(c);
-                context.go('/students/$id');
-              },
-            ),
-          ),
-        ],
-      ),
-    ),
+  final uri = GoRouterState.of(context).uri;
+  context.go(
+    Uri(
+      path: '/students/$id',
+      queryParameters: {
+        'section': 'overview',
+        if (uri.path == '/students') 'returnTo': uri.toString(),
+      },
+    ).toString(),
   );
-  if (mobile) {
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: body,
-    );
-  } else {
-    await showDialog(
-      context: context,
-      builder: (c) => Dialog(
-        alignment: Alignment.centerRight,
-        insetPadding: EdgeInsets.zero,
-        shape: const RoundedRectangleBorder(),
-        child: body(c),
-      ),
-    );
-  }
 }
 
 Future<void> showGridRecordPreview(

@@ -51,3 +51,15 @@ class StudentIntakeDraft(Scoped, Base):
     payload: Mapped[dict] = mapped_column(JSON)
     record_version: Mapped[int] = mapped_column(default=1)
     student_id: Mapped[str | None] = mapped_column(ForeignKey('students.id'))
+
+
+class StudentIntakeAttachment(Scoped, Base):
+    __tablename__ = 'student_intake_attachments'
+    draft_id: Mapped[str] = mapped_column(ForeignKey('student_intake_drafts.id'), index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    filename: Mapped[str] = mapped_column(String(200))
+    document_type: Mapped[str | None] = mapped_column(String(60))
+    target_key: Mapped[str | None] = mapped_column(String(100))
+    storage_key: Mapped[str] = mapped_column(String(200))
+    checksum: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int]

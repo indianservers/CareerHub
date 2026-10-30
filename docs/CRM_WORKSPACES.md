@@ -49,3 +49,11 @@ Screenshots in the project workspace:
 - `.runtime/crm-contacts-mobile.png`
 
 The preview render also tested that closing an unsaved call asks before discarding its draft. Production data was not changed for visual verification; live write checks used the separately labeled synthetic college.
+
+## Combined company onboarding
+
+The company add/edit action collects company details and new or existing HR contacts in one guided flow. Completed steps are persisted to a private, versioned draft per officer/company, allowing recovery after refresh. Existing contacts retain fields outside the editor. Removing a new contact only removes its draft; existing contacts are not silently deleted.
+
+`POST /api/v1/crm/onboarding` reuses the existing company/contact validation and save services in one database transaction. Any invalid contact rolls back the entire change. A user-scoped request receipt makes retries return the original result; altered content with a reused key is rejected. Duplicate review applies per contact, and at most one submitted contact can be primary. Shared editors and the drive wizard use paginated server-side company search rather than relying on the first 1,000 catalog entries.
+
+`frontend/test/crm_onboarding_test.dart` covers create/edit payloads, multiple contacts, required-field validation, API errors and atomic retry at 390px. `backend/tests/test_workspace_completion.py` verifies rollback, retries, editing versions, draft ownership and search pagination.

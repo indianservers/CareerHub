@@ -18,3 +18,11 @@ Analytics reconciled against independent SQL: unique placed students, live offer
 Recorded hardware: {"processor": "Intel64 Family 6 Model 151 Stepping 5, GenuineIntel", "logical_cpus": 12}.
 
 Rich-directory latency remains a tuning opportunity. These numbers do not establish mobile-device responsiveness, release frame rate, sustained hundreds-of-request concurrency or remote production latency. Previous working-database benchmark results use different query/data states and are not a controlled before/after comparison.
+
+## Current module-completion measurements
+
+The new release run `.runtime/release-validation-2f2nhl_f` passed 20,000-student stress and reconciliation checks. Full HTTP p95 values (20 samples, concurrency four): search 103.101 ms; advanced filters 281.808 ms; grouping 79.982 ms; multi-sort 959.823 ms; rich directory 4,333.219 ms. These remain local measurements.
+
+A subsequent authoritative attempt-history fold removed a redundant full-history scan/join while retaining latest/best grading and backlog history. A controlled before/after direct-service benchmark on the same retained fixture produced identical responses across 20,000 students; p95 decreased from 2,177.004 to 1,789.757 ms (20 samples per variant, concurrency four). This measurement excludes HTTP and must not be presented as a replacement for the earlier HTTP percentile or as a production/mobile guarantee. Evidence is retained in `directory-optimization.json` and the query-plan files alongside the release validation.
+
+PostgreSQL statement and idle-transaction budgets now bound future expensive requests. A pre-existing read-only directory statement running over 13 hours was cancelled to unblock the local additive schema upgrade. It was not a write transaction.

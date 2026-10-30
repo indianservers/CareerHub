@@ -36,7 +36,7 @@ class ConsentInput(Strict):
     source:str=Field(min_length=3,max_length=200)
 class ConfigurationInput(Strict):
     channel:Literal['email','whatsapp']
-    mode:Literal['local']='local'
+    mode:Literal['local','external']='local'
     sender:str=Field(default='',max_length=254)
     enabled:bool=True
     expected_version:int|None=None
@@ -72,10 +72,12 @@ async def dispatch_draft(id:UUID,data:DraftDispatchInput,request:Request,actor=D
 @router.get('/configuration')
 async def configuration(actor=Depends(require('companies.read')),session=Depends(db)):
     rows=(await session.scalars(select(ChannelConfiguration).where(ChannelConfiguration.institution_id==actor.institution_id))).all()
-    return {'items':[ops.raw(r)for r in rows],'external_delivery_enabled':False,'mode':'local','description':'Local preview/outbox only. No email or WhatsApp delivery is claimed. Provider secrets must never be entered into this screen.'}
+    return {'items':[ops.raw(r)for r in rows],'external_delivery_enabled':__import__('backend.app.core',fromlist=['settings']).settings().external_delivery_enabled,'mode':'configured','description':'Local preview/outbox only. No email or WhatsApp delivery is claimed. Provider secrets must never be entered into this screen.'}
 
 @router.post('/configuration')
 async def save_configuration(data:ConfigurationInput,request:Request,actor=Depends(require('admin.write')),session=Depends(db)):
+    from ..core import settings
+    if data.mode=='external' and not settings().external_delivery_enabled:raise HTTPException(409,'External delivery must first be configured by the deployment administrator')
     row=await session.scalar(select(ChannelConfiguration).where(ChannelConfiguration.institution_id==actor.institution_id,ChannelConfiguration.channel==data.channel).with_for_update())
     if row:await ops.version(session,row,data.expected_version)
     else:row=ChannelConfiguration(institution_id=actor.institution_id,channel=data.channel,record_version=1);session.add(row)
@@ -208,3 +210,26 @@ async def callback(request:Request,session=Depends(db)):
                     if row.status not in {'delivered','read'}:row.status='failed';row.error_code='provider_failed'
                 elif rank.get(target,-1)>rank.get(row.status,-1):row.status=target;row.error_code=None
     await session.commit();return {'received':True}
+
+
+class ReconciliationInput(Strict):
+    expected_status:Literal['reconciliation_required']
+    outcome:Literal['not_sent','submitted','delivered','failed']
+    evidence:str=Field(min_length=10,max_length=1000)
+    provider_id:str|None=Field(default=None,max_length=200)
+
+@router.post('/deliveries/{id}/reconcile')
+async def reconcile(id:UUID,data:ReconciliationInput,request:Request,actor=Depends(require('admin.write')),session=Depends(db)):
+    row=await ops.get(session,MessageDelivery,str(id),actor,True)
+    if row.status!=data.expected_status:raise HTTPException(409,'Delivery status changed; refresh before reconciliation')
+    if data.outcome=='not_sent':
+        if row.provider_id:raise HTTPException(409,'A known provider submission cannot be requeued as not sent')
+        if row.attempts>=6:raise HTTPException(409,'Delivery retry limit reached')
+        row.status='queued';row.next_attempt_at=now()+__import__('datetime').timedelta(seconds=30)
+    else:
+        if data.outcome in {'submitted','delivered'} and not (data.provider_id or row.provider_id):raise HTTPException(422,'Record the confirmed provider reference')
+        row.status=data.outcome
+        if data.provider_id:row.provider_id=data.provider_id
+    row.error_code=None
+    ops.audit(session,request,actor,'communication.reconcile',row,{'outcome':data.outcome,'evidence':data.evidence})
+    await session.commit();return ops.raw(row)

@@ -276,6 +276,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
                           child: TextField(
                             controller: searchController,
                             decoration: InputDecoration(
+                              labelText: 'Search records',
                               prefixIcon: const Icon(Icons.search, size: 20),
                               hintText: widget.student
                                   ? 'Name, roll or registration number'

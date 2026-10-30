@@ -83,6 +83,7 @@ class UserRole(Base):
 
 class Refresh(Record, Base):
     __tablename__ = 'refresh_sessions'
+    mfa_verified: Mapped[bool] = mapped_column(default=False, server_default=__import__('sqlalchemy').false())
     user_id: Mapped[str] = mapped_column(ForeignKey('users.id'), index=True)
     digest: Mapped[str] = mapped_column(String(64), unique=True)
     family: Mapped[str] = mapped_column(String(36), index=True)

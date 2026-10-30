@@ -4,7 +4,7 @@ const crmRoot = '/v1/crm';
 const crmInk = Color(0xFF0D2145),
     crmAccent = Color(0xFF0962FF),
     crmLine = Color(0xFFE1E8F4),
-    crmMuted = Color(0xFF7182A2);
+    crmMuted = Color(0xFF596A82);
 String crmLabel(dynamic value) =>
     value == null || '$value'.isEmpty ? 'Not available' : '$value';
 String crmTime(dynamic row, String key) =>
@@ -41,7 +41,7 @@ Widget crmBadge(String text, {Color color = const Color(0xFF087A4B)}) =>
         text,
         style: TextStyle(
           fontFamily: 'Segoe UI',
-          color: color,
+          color: badgeInk(color),
           fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
@@ -234,6 +234,15 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
   @override
   void initState() {
     super.initState();
+    workspaceDrafts[this] = (
+      dirty: () =>
+          callKey.currentState?.dirty == true ||
+          followKey.currentState?.dirty == true,
+      busy: () =>
+          saving ||
+          callKey.currentState?.busy == true ||
+          followKey.currentState?.busy == true,
+    );
     selectedId = widget.initialId;
     if (widget.companyId != null) state['company_id'] = widget.companyId;
     load();
@@ -241,6 +250,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
 
   @override
   void dispose() {
+    workspaceDrafts.remove(this);
     debounce?.cancel();
     cancel?.cancel();
     search.dispose();
@@ -389,8 +399,25 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
   }
 
   Future<void> editCompany([dynamic initial]) async {
+    final entryCatalog = await api.request('/catalog');
+    if (!mounted) return;
+    final industries = masterRecords(
+      entryCatalog,
+      'roles',
+    ).map((r) => '${r['industry']}').toSet();
     final fields = [
-      ...companyOperationFields,
+      for (final field in companyOperationFields)
+        field.key == 'industry' && industries.isNotEmpty
+            ? FieldSpec(
+                'industry',
+                'Industry',
+                options: {
+                  for (final value in industries) value: value,
+                  if (initial?['industry'] != null)
+                    initial['industry']: initial['industry'],
+                },
+              )
+            : field,
       const FieldSpec('description', 'Description', type: 'multiline'),
       const FieldSpec('address', 'Address / locations', type: 'multiline'),
       const FieldSpec(
@@ -410,18 +437,12 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
         options: {for (final u in catalog?['users'] ?? []) u['id']: u['name']},
       ),
     ];
-    final saved = await showEditor(
-      scaffold.currentContext ?? context,
-      initial == null ? 'Add Company' : 'Edit Company',
-      fields,
-      initial ?? {'status': 'prospect', 'hiring_status': 'unknown'},
-      (values) => api.request(
-        '$operationsRoot/companies${initial == null ? '' : '/${initial['id']}?expected_version=${initial['record_version']}'}',
-        method: initial == null ? 'POST' : 'PATCH',
-        data: values,
-      ),
+    final saved = await showDialog<bool>(
+      context: scaffold.currentContext ?? context,
+      barrierDismissible: false,
+      builder: (_) => CRMCompanyOnboarding(fields: fields, initial: initial),
     );
-    if (saved) await reload();
+    if (saved == true) await reload();
   }
 
   Future<void> editContact([dynamic initial]) async {
@@ -847,7 +868,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
     width: 212,
     color: const Color(0xFF102540),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 18),
-    child: Column(
+    child: ListView(
       children: [
         const Padding(
           padding: EdgeInsets.only(bottom: 34, top: 3),
@@ -891,7 +912,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
           ('Follow-ups', Icons.task_alt_outlined, '/follow-ups'),
           ('Reports', Icons.bar_chart_outlined, '/reports'),
           ('Settings', Icons.settings_outlined, '/settings'),
-        ])
+        ].where((entry) => canOpenWorkspace(entry.$3)))
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Material(
@@ -1101,6 +1122,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
           controller: search,
           style: const TextStyle(fontFamily: 'Segoe UI', fontSize: 12),
           decoration: InputDecoration(
+            labelText: 'Search records',
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 10,
               vertical: 10,
@@ -1429,6 +1451,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                   SizedBox(
                     width: 30,
                     child: Checkbox(
+                      semanticLabel: 'Select all records on this page',
                       value: rows.every((r) => selected.contains(r['id'])),
                       onChanged: (v) => setState(() {
                         for (final row in rows) {
@@ -1520,8 +1543,10 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                     color: crmMuted,
                   ),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 8,
                   children: [
                     IconButton(
                       tooltip: 'Previous page',
@@ -1675,6 +1700,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
               SizedBox(
                 width: 30,
                 child: Checkbox(
+                  semanticLabel: 'Select $name',
                   value: selected.contains(row['id']),
                   onChanged: (v) => setState(() {
                     if (v == true) {
@@ -4108,5 +4134,340 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
           child: const Text('Confirm import'),
         ),
     ],
+  );
+}
+
+/// One transaction saves the company and contacts; drafts survive refresh.
+class CRMCompanyOnboarding extends StatefulWidget {
+  final List<FieldSpec> fields;
+  final dynamic initial;
+  const CRMCompanyOnboarding({super.key, required this.fields, this.initial});
+  @override
+  State<CRMCompanyOnboarding> createState() => _CRMCompanyOnboardingState();
+}
+
+class _CRMCompanyOnboardingState extends State<CRMCompanyOnboarding> {
+  Map<String, dynamic>? company;
+  final contacts = <Map<String, dynamic>>[];
+  bool busy = true,
+      changed = false,
+      closing = false,
+      duplicate = false,
+      acknowledge = false;
+  String? error;
+  int? draftVersion, failedContact, companyVersion;
+  String requestKey =
+      'onboard-${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 30)}';
+  String get draftPath =>
+      '$crmRoot/onboarding/drafts/${widget.initial?['id'] ?? 'new'}';
+  @override
+  void initState() {
+    super.initState();
+    companyVersion = widget.initial?['record_version'];
+    workspaceDrafts[this] = (dirty: () => changed, busy: () => busy);
+    restore();
+  }
+
+  @override
+  void dispose() {
+    workspaceDrafts.remove(this);
+    super.dispose();
+  }
+
+  Future<void> restore() async {
+    try {
+      final result = await api.request(draftPath);
+      if (!mounted) return;
+      final draft = result['draft'];
+      draftVersion = result['record_version'];
+      if (draft != null) {
+        requestKey = draft['request_key'] ?? requestKey;
+        companyVersion = draft['company_version'] ?? companyVersion;
+        company = (draft['company'] as Map).isEmpty
+            ? null
+            : Map<String, dynamic>.from(draft['company']);
+        contacts.addAll(
+          (draft['contacts'] as List).map((c) => Map<String, dynamic>.from(c)),
+        );
+      } else {
+        for (final c in widget.initial?['contacts'] ?? []) {
+          contacts.add({
+            for (final f in hrOperationFields) f.key: c[f.key],
+            'id': c['id'],
+            'expected_version': c['record_version'],
+          });
+        }
+      }
+    } catch (e) {
+      error = 'Could not restore draft: ${errorText(e)}';
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> persistDraft() async {
+    final result = await api.request(
+      draftPath,
+      method: 'PUT',
+      data: {
+        'company': company ?? {},
+        'contacts': contacts,
+        'expected_version': draftVersion,
+        'request_key': requestKey,
+        'company_version': companyVersion,
+      },
+    );
+    draftVersion = result['record_version'];
+  }
+
+  void modified() {
+    changed = true;
+    requestKey =
+        'onboard-${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 30)}';
+    acknowledge = false;
+  }
+
+  Future<void> editCompany() async {
+    await showEditor(
+      context,
+      'Step 1: Company details',
+      widget.fields,
+      company ??
+          widget.initial ??
+          {'status': 'prospect', 'hiring_status': 'unknown'},
+      (values) async {
+        final previous = company;
+        company = values;
+        modified();
+        try {
+          await persistDraft();
+        } catch (_) {
+          company = previous;
+          rethrow;
+        }
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  Future<void> editContact([int? index]) async {
+    await showEditor(
+      context,
+      'Step 2: HR contact',
+      hrOperationFields,
+      index == null
+          ? {
+              'preferred_channel': 'email',
+              'contact_status': 'active',
+              'is_primary': 'false',
+            }
+          : contacts[index],
+      (values) async {
+        final previous = index == null ? null : contacts[index];
+        final contact = {...?previous, ...values};
+        if (index == null) {
+          contacts.add(contact);
+        } else {
+          contacts[index] = contact;
+        }
+        modified();
+        try {
+          await persistDraft();
+        } catch (_) {
+          if (index == null) {
+            contacts.removeLast();
+          } else {
+            contacts[index] = previous!;
+          }
+          rethrow;
+        }
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  Future<void> close() async {
+    if (busy) return;
+    setState(() => closing = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) Navigator.pop(context, false);
+  }
+
+  Future<void> save() async {
+    setState(() {
+      busy = true;
+      error = null;
+      duplicate = false;
+    });
+    try {
+      if (acknowledge && failedContact != null) {
+        contacts[failedContact!]['acknowledge_duplicates'] = true;
+      }
+      await persistDraft();
+      await api.request(
+        '$crmRoot/onboarding',
+        method: 'POST',
+        data: {
+          'company': company,
+          'company_id': widget.initial?['id'],
+          'expected_version': companyVersion,
+          'request_key': requestKey,
+          'contacts': [
+            for (final contact in contacts)
+              {
+                ...contact,
+                'is_primary':
+                    contact['is_primary'] == true ||
+                    contact['is_primary'] == 'true',
+              },
+          ],
+        },
+      );
+      try {
+        await api.request(
+          draftPath,
+          method: 'DELETE',
+          query: {'expected_version': draftVersion},
+        );
+      } catch (_) {
+        /* already committed */
+      }
+      if (mounted) {
+        changed = false;
+        setState(() => closing = true);
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) {
+          Navigator.pop(context, true);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = errorText(e);
+          if (e is DioException) {
+            final detail = e.response?.data?['detail'];
+            if (detail is Map) {
+              failedContact = detail['contact_index'];
+              duplicate = detail['duplicates'] != null;
+              if (failedContact != null) {
+                error = 'HR contact ${failedContact! + 1}: $error';
+              }
+            }
+          }
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: closing,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && !busy) close();
+    },
+    child: AlertDialog(
+      title: Text(
+        widget.initial == null
+            ? 'Company & HR onboarding'
+            : 'Edit company & HR contacts',
+      ),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                '1. Enter company details. 2. Add or edit HR contacts. 3. Save together. Completed steps are saved as a private draft.',
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: busy ? null : editCompany,
+                child: Text(
+                  company == null
+                      ? 'Enter company details'
+                      : 'Edit company details',
+                ),
+              ),
+              if (company != null) Text('${company!['name'] ?? ''}'),
+              for (int i = 0; i < contacts.length; i++)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${contacts[i]['full_name']}'),
+                  subtitle: Text(
+                    contacts[i]['id'] == null
+                        ? 'New contact'
+                        : 'Existing contact',
+                  ),
+                  onTap: busy ? null : () => editContact(i),
+                  trailing: contacts[i]['id'] != null
+                      ? null
+                      : IconButton(
+                          tooltip: 'Remove draft contact',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  final removed = contacts.removeAt(i);
+                                  setState(() => busy = true);
+                                  modified();
+                                  try {
+                                    await persistDraft();
+                                    if (mounted) {
+                                      setState(modified);
+                                    }
+                                  } catch (e) {
+                                    contacts.insert(i, removed);
+                                    if (mounted) {
+                                      setState(() => error = errorText(e));
+                                    }
+                                  } finally {
+                                    if (mounted) setState(() => busy = false);
+                                  }
+                                },
+                        ),
+                ),
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => editContact(),
+                icon: const Icon(Icons.person_add_outlined),
+                label: const Text('Add HR contact'),
+              ),
+              if (error != null)
+                Text(error!, style: const TextStyle(color: Colors.red)),
+              if (duplicate)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'I reviewed this duplicate. Keep as a separate contact.',
+                  ),
+                  value: acknowledge,
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() {
+                          acknowledge = v!;
+                          requestKey =
+                              'onboard-${DateTime.now().microsecondsSinceEpoch}';
+                        }),
+                ),
+              if (busy) const LinearProgressIndicator(),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : close,
+          child: const Text('Close (keep draft)'),
+        ),
+        FilledButton(
+          onPressed: busy || company == null || company!.isEmpty ? null : save,
+          child: const Text('Save company & contacts'),
+        ),
+      ],
+    ),
   );
 }

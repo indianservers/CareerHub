@@ -34,6 +34,7 @@ Pygments==2.21.0
 PyJWT==2.15.1
 pypdf==6.21.4
 pytest==9.2.0
+phonenumbers==9.0.42
 pytest-asyncio==1.4.1
 python-dotenv==1.2.4
 python-multipart==0.0.32
@@ -45,3 +46,5 @@ typing_extensions==4.16.0
 uvicorn==0.54.0
 watchfiles==1.3.0
 websockets==17.3
+
+cryptography==47.0.0

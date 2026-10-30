@@ -184,6 +184,8 @@ async def import_results(request:Request,drive_id:str=Form(...),file:UploadFile=
     if len(content)>5_000_000:raise HTTPException(413,'Result import limit is 5 MB')
     try:
         if(file.filename or '').lower().endswith('.xlsx'):
+            from ..private_files import check_workbook_archive
+            check_workbook_archive(content)
             from zipfile import ZipFile
             with ZipFile(io.BytesIO(content))as archive:
                 if sum(info.file_size for info in archive.infolist())>20_000_000:raise ValueError('Workbook too large')
@@ -196,5 +198,5 @@ async def import_results(request:Request,drive_id:str=Form(...),file:UploadFile=
         for row in source:
             scores={str(key)[6:]:value for key,value in row.items()if str(key).startswith('score:')and value is not None}
             rows.append({'interview_id':row['interview_id'],'expected_version':int(row['expected_version']),'scores':scores,'recommendation':row['recommendation'],'factual_notes':row.get('factual_notes')or'','confidential_comments':row.get('confidential_comments')or''})
-    except Exception as error:raise HTTPException(422,'Invalid result file: '+str(error)[:200])
+    except Exception:raise HTTPException(422,'Invalid result file; check workbook structure, columns and values')
     return await make_preview(session,actor,'results',ops.student_svc.valid_id(drive_id),{'rows':rows},secrets.token_hex(16),request)

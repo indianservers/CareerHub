@@ -7,14 +7,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from pypdf import PdfReader
+from pypdf.generic import IndirectObject, DictionaryObject, ArrayObject
 from sqlalchemy import select
 from ..core import db, settings
 from ..models import Document, now
 from ..security import current, require
 from .models import DocumentType, DocumentVersion, DocumentVerification, DocumentAccessLog, FieldPermission
 from . import service as svc
+from ..database_security import commit_access_audit
+from ..private_files import private_path
 
-router = APIRouter(prefix='/api/v1', tags=['Student documents'])
+router = APIRouter(prefix='/api/v1', tags=['Student documents'],dependencies=[Depends(svc.profile_mutation_guard)])
 DOCUMENT_TYPES = {'class10_marksheet': 'Class 10 marksheet', 'class12_marksheet': 'Class 12 marksheet',
  'diploma_record': 'Diploma record', 'semester_marksheet': 'Semester marksheet', 'consolidated_memo': 'Consolidated marks memo',
  'provisional_degree': 'Provisional degree', 'degree_certificate': 'Degree certificate', 'transfer_certificate': 'Transfer certificate',
@@ -48,14 +51,30 @@ async def store(file):
     content = await file.read(5_000_001)
     if len(content) > 5_000_000:
         raise HTTPException(413, 'Maximum document size is 5 MB')
-    if file.content_type not in {'application/pdf', 'application/octet-stream'} or not content.startswith(b'%PDF-'):
+    if Path(file.filename or '').suffix.lower()!='.pdf' or file.content_type not in {'application/pdf', 'application/octet-stream'} or not content.startswith(b'%PDF-'):
         raise HTTPException(422, 'Only PDF files with a valid signature are accepted')
     try:
         reader = PdfReader(io.BytesIO(content), strict=True)
         if reader.is_encrypted or not 1 <= len(reader.pages) <= 300:
             raise ValueError()
-        if any(key in reader.trailer['/Root'] for key in ['/OpenAction', '/AA', '/JavaScript']):
-            raise ValueError()
+        # Active content can be nested in annotations, name trees, form actions
+        # or embedded objects; checking only the catalog misses those cases.
+        queue=[reader.trailer];seen=set();inspected=0
+        forbidden={'/OpenAction','/AA','/JS','/JavaScript','/EmbeddedFiles','/EmbeddedFile','/RichMedia','/XFA'}
+        while queue:
+            obj=queue.pop();inspected+=1
+            if inspected>50000:raise ValueError()
+            if isinstance(obj,IndirectObject):
+                key=(obj.idnum,obj.generation)
+                if key in seen:continue
+                seen.add(key);obj=obj.get_object()
+            if isinstance(obj,DictionaryObject):
+                if forbidden.intersection(obj.keys()) or str(obj.get('/S','')) in {'/JavaScript','/Launch','/SubmitForm','/ImportData','/GoToR'}:raise ValueError()
+                if '/URI'in obj:
+                    from urllib.parse import urlsplit
+                    if urlsplit(str(obj['/URI'])).scheme.lower()not in {'http','https','mailto'}:raise ValueError()
+                queue.extend(obj.values())
+            elif isinstance(obj,(ArrayObject,list,tuple)):queue.extend(obj)
     except Exception:
         raise HTTPException(422, 'The PDF is invalid, encrypted, oversized or contains active actions')
     folder = Path(settings().storage_path)
@@ -64,6 +83,9 @@ async def store(file):
     path = folder / key
     path.write_bytes(content)
     scan_status = 'not_configured'
+    if settings().environment=='production'and not settings().malware_scanner:
+        path.unlink(missing_ok=True)
+        raise HTTPException(503,'Document scanning must be configured before accepting uploads')
     if settings().malware_scanner:
         try:
             result = subprocess.run([settings().malware_scanner, '--no-summary', str(path.resolve())], capture_output=True, timeout=30)
@@ -76,7 +98,9 @@ async def store(file):
     return key, len(content), hashlib.sha256(content).hexdigest(), scan_status
 
 
-async def upload(session, actor, owner, file, code, request, previous=None, expected_version=None):
+async def upload(session, actor, owner, file, code, request, previous=None, expected_version=None, commit=True):
+    if 'students.read'not in await svc.permissions(session,actor):
+        raise HTTPException(403,'Student profiles are read-only')
     if 'student' in await svc.role_names(session, actor) and code not in {'certification_evidence', 'resume'}:
         raise HTTPException(403, 'Students may submit certification evidence or a resume')
     if 'assistant' in await svc.role_names(session, actor):
@@ -109,7 +133,7 @@ async def upload(session, actor, owner, file, code, request, previous=None, expe
                 claim.record_version = (claim.record_version or 1) + 1
                 svc.history(session, request, actor, owner.id, 'certifications', claim, 'evidence_replaced', before={'verification': old_status}, after={'verification': 'pending', 'document_version': number})
         svc.history(session, request, actor, owner.id, 'documents', row, 'upload', after={'filename': row.filename, 'document_type': code, 'version': number, 'scan_status': scan})
-        await session.commit()
+        if commit:await session.commit()
         return await svc.serialize(session, actor, 'documents', row)
     except Exception:
         (Path(settings().storage_path) / key).unlink(missing_ok=True)
@@ -158,7 +182,7 @@ async def download(id: UUID, request: Request, version: int | None = None, actor
     row = await svc.get(session, Document, str(id), actor)
     allowed = await may_download(session, actor, row)
     session.add(DocumentAccessLog(institution_id=actor.institution_id, document_id=row.id, actor_id=actor.id, action='download', allowed=allowed, correlation_id=request.state.correlation_id))
-    await session.commit()
+    await commit_access_audit(session)
     if not allowed:
         raise HTTPException(403, 'Restricted certificate files are available only to authorized staff')
     key = row.storage_key
@@ -167,7 +191,7 @@ async def download(id: UUID, request: Request, version: int | None = None, actor
         if not previous:
             raise HTTPException(404, 'Document version not found')
         key = previous.storage_key
-    path = Path(settings().storage_path) / key
+    path = private_path(key)
     if not path.is_file():
         raise HTTPException(404, 'Document file is unavailable')
     return FileResponse(path, filename=row.filename, media_type='application/pdf', headers={'Content-Security-Policy': "sandbox; default-src 'none'"})
