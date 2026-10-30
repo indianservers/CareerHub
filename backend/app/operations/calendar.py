@@ -25,14 +25,14 @@ async def resource(data:dict,request:Request,actor=Depends(require('companies.wr
 async def events(date_from:datetime|None=None,date_to:datetime|None=None,company_id:str|None=None,department_id:str|None=None,student_id:str|None=None,status:str='',event_type:str='',hr_contact_id:str|None=None,page:int=Query(1,ge=1),size:int=Query(1000,ge=1,le=1000),actor=Depends(require('companies.read')),session=Depends(db)):
     if date_from and not date_from.tzinfo or date_to and not date_to.tzinfo:raise HTTPException(422,'Calendar filters require timezone offsets')
     query=select(CalendarEvent).outerjoin(Drive,Drive.id==CalendarEvent.drive_id).where(CalendarEvent.institution_id==actor.institution_id)
-    if date_from:query=query.where(CalendarEvent.ends_at>=date_from)
-    if date_to:query=query.where(CalendarEvent.starts_at<=date_to)
+    if date_from:query=query.where(CalendarEvent.ends_at>date_from)
+    if date_to:query=query.where(CalendarEvent.starts_at<date_to)
     if company_id:query=query.where(func.coalesce(CalendarEvent.company_id,Drive.company_id)==svc.student_svc.valid_id(company_id))
     if status:query=query.where(CalendarEvent.status==status)
     if event_type:query=query.where(CalendarEvent.event_type==event_type)
     if hr_contact_id:query=query.where(CalendarEvent.hr_contact_id==svc.student_svc.valid_id(hr_contact_id))
     if student_id:query=query.where(select(Interview.id).where(Interview.calendar_event_id==CalendarEvent.id,Interview.student_id==svc.student_svc.valid_id(student_id),Interview.institution_id==actor.institution_id).exists())
-    rows=(await session.scalars(query.order_by(CalendarEvent.starts_at).limit(10001))).all()
+    rows=(await session.scalars(query.order_by(CalendarEvent.starts_at))).all()
     if department_id:rows=[row for row in rows if department_id in row.department_ids]
     items=[svc.raw(row)for row in rows]
     # Milestones derive from authoritative records and are edited through their source workflow.
@@ -57,12 +57,23 @@ async def events(date_from:datetime|None=None,date_to:datetime|None=None,company
         if date_from:source=source.where(func.date(column)>=date_from.date())
         if date_to:source=source.where(func.date(column)<=date_to.date())
         if status:source=source.where((Drive.status if event_kind=='application_deadline'else Offer.status)==status)
-        for row in(await session.execute(source.order_by(column).limit(10001))).mappings():
+        for row in(await session.execute(source.order_by(column))).mappings():
             stamp=row['stamp']
             if not isinstance(stamp,datetime):stamp=datetime.combine(stamp,datetime.min.time(),tzinfo=timezone.utc)
             elif stamp.tzinfo is None:stamp=stamp.replace(tzinfo=timezone.utc)
             items.append({'id':event_kind+':'+row['id'],'drive_id':row['drive_id'],'title':row['title']+' · '+event_kind.replace('_',' '),'event_type':event_kind,'starts_at':stamp,'ends_at':stamp+timedelta(minutes=1),'status':row['status'],'read_only':True,'source_id':row['id']})
-    items.sort(key=lambda item:(item['starts_at'].replace(tzinfo=timezone.utc),item['id']))
+    # Apply exact half-open overlap to derived milestones too.
+    for item in items:
+        for key in ['starts_at', 'ends_at']:
+            stamp = item[key]
+            item[key] = stamp.replace(tzinfo=timezone.utc) if stamp.tzinfo is None else stamp.astimezone(timezone.utc)
+    items = [item for item in items if (not date_from or item['ends_at'] > date_from) and (not date_to or item['starts_at'] < date_to)]
+    from .calendar_workspace import CalendarDetail
+    details = (await session.scalars(select(CalendarDetail).where(CalendarDetail.institution_id == actor.institution_id, CalendarDetail.event_id.in_([item['id'] for item in items if not item.get('read_only')])))).all()
+    detail_map = {row.event_id: {**row.data, 'detail_version': row.record_version} for row in details}
+    for item in items:
+        item['planning'] = detail_map.get(item['id'], {})
+    items.sort(key=lambda item:(item['starts_at'].astimezone(timezone.utc),item['id']))
     return {'items':items[(page-1)*size:page*size],'total':len(items),'page':page,'truncated':len(items)>page*size,'limit_notice':'Narrow the calendar date range if more records remain.'}
 
 
@@ -71,7 +82,9 @@ async def create_event(data:CalendarInput,request:Request,actor=Depends(require(
     values=svc.values(data.model_dump());drive=await svc.get(session,Drive,values['drive_id'],actor)
     await svc.lock_calendar(session,actor);await svc.validate_event(session,actor,values,drive)
     collisions=await svc.conflicts(session,actor,values['starts_at'],values['ends_at'],values['resource_ids'],values.get('coordinator_id'),drive_id=drive.id)
-    if collisions:raise HTTPException(409,{'message':'Venue, resource or coordinator conflict','conflicts':[svc.raw(row)for row in collisions]})
+    from .calendar_workspace import planning_conflicts
+    collisions = [svc.raw(row) for row in collisions] + await planning_conflicts(session,actor,values['starts_at'],values['ends_at'],values['resource_ids'],values.get('coordinator_id'),values.get('department_ids'))
+    if collisions:raise HTTPException(409,{'message':'Venue, resource or coordinator conflict','conflicts':collisions})
     row=CalendarEvent(institution_id=actor.institution_id,**values);session.add(row);await session.flush()
     session.add(DriveEvent(institution_id=actor.institution_id,drive_id=drive.id,actor_id=actor.id,event_type='calendar_created',detail={'event_id':row.id,'starts_at':row.starts_at.isoformat()}))
     svc.audit(session,request,actor,'calendar.create',row);await session.commit();return svc.raw(row)
@@ -96,12 +109,14 @@ async def reschedule_preview(id:UUID,data:dict,request:Request,actor=Depends(req
         try:await move_interview(session,actor,{'interview_id':linked.id,'starts_at':starts.isoformat(),'expected_version':linked.record_version},row.drive_id,request)
         finally:await savepoint.rollback()
         await session.refresh(row);collisions=[]
+    from .calendar_workspace import planning_conflicts
+    planning = await planning_conflicts(session,actor,starts,ends,row.resource_ids,row.coordinator_id,row.department_ids,row.id)
     drive=await svc.get(session,Drive,row.drive_id,actor)
     proposal=RescheduleProposal(institution_id=actor.institution_id,event_id=row.id,actor_id=actor.id,expected_version=row.record_version,starts_at=starts,ends_at=ends,expires_at=now()+timedelta(minutes=5))
     session.add(proposal);await session.flush()
     contact_id=row.hr_contact_id or drive.hr_contact_id
     contact=await svc.get(session,HR,contact_id,actor)if contact_id else None
-    result={'proposal_id':proposal.id,'expected_version':row.record_version,'starts_at':starts,'ends_at':ends,'conflicts':[svc.raw(item)for item in collisions],
+    result={'proposal_id':proposal.id,'expected_version':row.record_version,'starts_at':starts,'ends_at':ends,'conflicts':[svc.raw(item)for item in collisions] + planning,
         'affected_students':[student for student in await svc.affected(session,actor,row.drive_id)if not linked_student or student['id']==linked_student],'hr_contacts':[{'name':contact.full_name,'email':contact.official_email}]if contact else [],'notifications_sent':False,'expires_at':proposal.expires_at}
     await session.commit();return result
 
@@ -114,6 +129,9 @@ async def reschedule(id:UUID,data:dict,request:Request,actor=Depends(require('co
     if proposal.used or proposal.expires_at.replace(tzinfo=timezone.utc)<now():raise HTTPException(409,'Proposal expired or already used; preview again')
     row=await svc.get(session,CalendarEvent,str(id),actor)
     if row.opportunity_id:raise HTTPException(409,'Reschedule internal outreach meetings from their opportunity workspace')
+    from .calendar_workspace import planning_conflicts
+    planning = await planning_conflicts(session,actor,proposal.starts_at,proposal.ends_at,row.resource_ids,row.coordinator_id,row.department_ids,row.id)
+    if planning:raise HTTPException(409,{'message':'Planning constraints changed; preview again','conflicts':planning})
     linked=await session.scalar(select(Interview).where(Interview.calendar_event_id==row.id,Interview.institution_id==actor.institution_id))
     if linked:
         from ..lifecycle.bulk import reschedule as move_interview

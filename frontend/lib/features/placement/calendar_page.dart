@@ -29,473 +29,1019 @@ class RecruitmentCalendar extends StatefulWidget {
 }
 
 class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
-  DateTime anchor = DateTime.now();
-  String view = 'month',
-      company = '',
-      department = '',
-      status = '',
-      eventType = '',
-      hr = '',
-      studentFilter = '';
-  int revision = 0;
+  static const root = '/v1/operations/calendar-workspace';
+  DateTime anchor = calendarDate(calendarWall(DateTime.now(), 'Asia/Kolkata'));
+  String view = 'week', zone = 'Asia/Kolkata', query = '';
+  final filters = <String, String>{};
+  Map<String, dynamic> catalog = {}, workspace = {};
+  List<Map<String, dynamic>> events = [];
+  bool loading = true, sidebar = true;
+  String? error;
+  int generation = 0, preferenceVersion = 0, workStart = 9, workEnd = 18;
+  List<int> workDays = [1, 2, 3, 4, 5];
+  Timer? ticker, saveTimer;
+  final timelineScroll = ScrollController(initialScrollOffset: 540);
+  Future<void> preferenceWrites = Future.value();
+  DateTime wall(dynamic value) =>
+      calendarWall(value is DateTime ? value : DateTime.parse('$value'), zone);
+  DateTime instant(DateTime value) => calendarInstant(value, zone);
+  String stamp(DateTime value) =>
+      '${calendarDateLabel(value)} ${calendarClock(value)} ${zone == 'Asia/Kolkata' ? 'IST' : 'UTC'}';
+  bool get canWrite => api.can('companies.write');
+  DateTime get from => view == 'month'
+      ? DateTime.utc(anchor.year, anchor.month, 1).subtract(
+          Duration(
+            days: DateTime.utc(anchor.year, anchor.month, 1).weekday - 1,
+          ),
+        )
+      : view == 'week'
+      ? anchor.subtract(Duration(days: anchor.weekday - 1))
+      : anchor;
+  DateTime get until => from.add(
+    Duration(
+      days: view == 'month'
+          ? 42
+          : view == 'week'
+          ? 7
+          : view == 'agenda'
+          ? 30
+          : 1,
+    ),
+  );
+  List<Map<String, dynamic>> get visible =>
+      [...events, ...blocks].where((event) {
+          final text =
+              '${event['title']} ${event['event_type']} ${event['status']}'
+                  .toLowerCase();
+          if (query.isNotEmpty && !text.contains(query.toLowerCase()))
+            return false;
+          if (filters['mine'] == 'true' &&
+              event['coordinator_id'] != api.user?['id'])
+            return false;
+          return true;
+        }).toList()
+        ..sort((a, b) => '${a['starts_at']}'.compareTo('${b['starts_at']}'));
+  List<Map<String, dynamic>> get blocks => [
+    for (final row in workspace['blocks'] as List? ?? [])
+      if (calendarOverlaps(
+        DateTime.parse(row['data']['starts_at']),
+        DateTime.parse(row['data']['ends_at']),
+        instant(from),
+        instant(until),
+      ))
+        {
+          'id': row['id'],
+          'title': row['title'],
+          'starts_at': row['data']['starts_at'],
+          'ends_at': row['data']['ends_at'],
+          'event_type': 'blackout',
+          'status': row['data']['kind'],
+          'read_only': true,
+          'block': true,
+          ...Map<String, dynamic>.from(row['data']),
+        },
+  ];
+  List<Map<String, dynamic>> onDay(DateTime day) => visible
+      .where(
+        (event) => calendarOverlaps(
+          wall(event['starts_at']),
+          wall(event['ends_at']),
+          day,
+          day.add(const Duration(days: 1)),
+        ),
+      )
+      .toList();
+
   @override
-  Widget build(BuildContext context) => Remote(
-    key: ValueKey('catalog-$revision'),
-    path: '$operationsRoot/catalog',
-    builder: (catalog, _) => Remote(
-      key: ValueKey(revision),
-      path:
-          '$operationsRoot/calendar?${Uri(queryParameters: {'date_from': DateTime(anchor.year, anchor.month - 1, 1).toUtc().toIso8601String(), 'date_to': DateTime(anchor.year, anchor.month + 2, 1).toUtc().toIso8601String(), if (company.isNotEmpty) 'company_id': company, if (department.isNotEmpty) 'department_id': department, if (status.isNotEmpty) 'status': status, if (eventType.isNotEmpty) 'event_type': eventType, if (hr.isNotEmpty) 'hr_contact_id': hr, if (studentFilter.isNotEmpty) 'student_id': studentFilter}).query}',
-      builder: (data, reload) {
-        final events = data['items'] as List;
-        return PageContent(
+  void initState() {
+    super.initState();
+    initialize();
+    ticker = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    timelineScroll.dispose();
+    ticker?.cancel();
+    saveTimer?.cancel();
+    generation++;
+    super.dispose();
+  }
+
+  Future<void> initialize() async {
+    try {
+      final result = await Future.wait([
+        api.request('$root/catalog'),
+        api.request('$root/state'),
+      ]);
+      if (!mounted) return;
+      catalog = Map<String, dynamic>.from(result[0]);
+      workspace = Map<String, dynamic>.from(result[1]);
+      final pref = workspace['preference'];
+      if (pref != null) {
+        preferenceVersion = pref['record_version'];
+        restore(Map<String, dynamic>.from(pref['data']));
+      }
+      await load();
+    } catch (e) {
+      if (mounted)
+        setState(() {
+          error = errorText(e);
+          loading = false;
+        });
+    }
+  }
+
+  void restore(Map<String, dynamic> data) {
+    view = data['view'] ?? 'week';
+    zone = ['Asia/Kolkata', 'UTC'].contains(data['timezone'])
+        ? data['timezone']
+        : 'Asia/Kolkata';
+    anchor = calendarDate(
+      DateTime.tryParse(data['date'] ?? '') ?? wall(DateTime.now()),
+    );
+    workStart = data['work_start'] ?? 9;
+    workEnd = data['work_end'] ?? 18;
+    workDays = List<int>.from(data['work_days'] ?? [1, 2, 3, 4, 5]);
+    filters
+      ..clear()
+      ..addAll(Map<String, String>.from(data['filters'] ?? {}));
+    query = filters.remove('q') ?? '';
+  }
+
+  Map<String, dynamic> get preference => {
+    'date': anchor.toIso8601String(),
+    'view': view,
+    'timezone': zone,
+    'work_start': workStart,
+    'work_end': workEnd,
+    'work_days': workDays,
+    'filters': {...filters, 'q': query},
+  };
+  void remember() {
+    saveTimer?.cancel();
+    saveTimer = Timer(const Duration(milliseconds: 500), () {
+      final data = Map<String, dynamic>.from(preference);
+      preferenceWrites = preferenceWrites.then((_) async {
+        if (!mounted) return;
+        try {
+          final row = await api.request(
+            '$root/preferences',
+            method: 'PUT',
+            data: {...data, 'expected_version': preferenceVersion},
+          );
+          preferenceVersion = row['record_version'];
+        } catch (e) {
+          if (mounted)
+            toast(
+              context,
+              'Calendar preferences were not saved: ${errorText(e)}',
+            );
+        }
+      });
+    });
+  }
+
+  Future<void> load() async {
+    final requestGeneration = ++generation;
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final all = <Map<String, dynamic>>[];
+      var page = 1;
+      while (true) {
+        final data = await api.request(
+          '$operationsRoot/calendar?${Uri(queryParameters: {
+            'date_from': instant(from).toIso8601String(),
+            'date_to': instant(until).toIso8601String(),
+            'page': '$page',
+            'size': '1000',
+            for (final e in filters.entries)
+              if (e.value.isNotEmpty && !['mine'].contains(e.key)) switch (e.key) {
+                  'company' => 'company_id',
+                  'department' => 'department_id',
+                  'hr' => 'hr_contact_id',
+                  'student' => 'student_id',
+                  _ => e.key,
+                }: e.value,
+          }).query}',
+        );
+        if (!mounted || requestGeneration != generation) return;
+        all.addAll(
+          (data['items'] as List).map((e) => Map<String, dynamic>.from(e)),
+        );
+        if (data['truncated'] != true) break;
+        page++;
+      }
+      if (mounted && requestGeneration == generation)
+        setState(() {
+          events = all;
+          loading = false;
+        });
+    } catch (e) {
+      if (mounted && requestGeneration == generation)
+        setState(() {
+          error = errorText(e);
+          loading = false;
+        });
+    }
+  }
+
+  void change(VoidCallback update) {
+    setState(update);
+    remember();
+    load();
+  }
+
+  void navigate(int direction) => change(
+    () => anchor = view == 'month'
+        ? DateTime.utc(anchor.year, anchor.month + direction, 1)
+        : anchor.add(
+            Duration(
+              days:
+                  direction *
+                  (view == 'week'
+                      ? 7
+                      : view == 'agenda'
+                      ? 30
+                      : 1),
+            ),
+          ),
+  );
+  Future<void> chooseDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: anchor,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2040),
+    );
+    if (date != null) change(() => anchor = calendarDate(date));
+  }
+
+  @override
+  Widget build(BuildContext context) => Shortcuts(
+    shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): _CalendarIntent(
+        'previous',
+      ),
+      SingleActivator(LogicalKeyboardKey.arrowRight, alt: true):
+          _CalendarIntent('next'),
+      SingleActivator(LogicalKeyboardKey.keyT, alt: true): _CalendarIntent(
+        'today',
+      ),
+      SingleActivator(LogicalKeyboardKey.keyN, alt: true): _CalendarIntent(
+        'new',
+      ),
+    },
+    child: Actions(
+      actions: {
+        _CalendarIntent: CallbackAction<_CalendarIntent>(
+          onInvoke: (intent) {
+            if (intent.action == 'previous') navigate(-1);
+            if (intent.action == 'next') navigate(1);
+            if (intent.action == 'today')
+              change(() => anchor = calendarDate(wall(DateTime.now())));
+            if (intent.action == 'new' && canWrite) addEvent();
+            return null;
+          },
+        ),
+      },
+      child: Focus(
+        autofocus: true,
+        child: PageContent(
           children: [
-            if (data['truncated'] == true)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  'Showing a bounded calendar page. Narrow the date range or filters to see remaining records (${data['total']}).',
-                ),
-              ),
-            if (api.can('companies.write'))
-              OutlinedButton.icon(
-                icon: const Icon(Icons.meeting_room_outlined),
-                label: const Text('Add venue / resource'),
-                onPressed: () async {
-                  await showEditor(
-                    context,
-                    'Calendar resource',
-                    const [
-                      FieldSpec('name', 'Resource name', required: true),
-                      FieldSpec(
-                        'kind',
-                        'Kind (venue / lab / equipment)',
-                        required: true,
-                      ),
-                    ],
-                    {'kind': 'venue'},
-                    (values) => api.request(
-                      '$operationsRoot/calendar/resources',
-                      method: 'POST',
-                      data: values,
-                    ),
-                  );
-                  if (mounted) setState(() => revision++);
-                },
-              ),
             Heading(
               'Recruitment calendar',
-              'Coordinate venues, resources and recruitment schedules.',
-              action: !api.can('companies.write')
-                  ? const Tooltip(
-                      message: 'Scheduling requires placement staff permission',
-                      child: Text('View-only calendar'),
-                    )
-                  : FilledButton.icon(
-                      onPressed: () => addEvent(catalog),
+              'Schedules, readiness and interview operations in one place.',
+              action: canWrite
+                  ? FilledButton.icon(
+                      onPressed: () => addEvent(),
                       icon: const Icon(Icons.add),
-                      label: const Text('Add activity'),
-                    ),
+                      label: const Text('Create activity'),
+                    )
+                  : const Text('View only'),
             ),
-            Panel(
-              'Calendar views & filters',
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  IconButton(
-                    tooltip: 'Previous period',
-                    onPressed: () => setState(
-                      () => anchor = view == 'month'
-                          ? DateTime(anchor.year, anchor.month - 1, 1)
-                          : anchor.subtract(
-                              Duration(days: view == 'week' ? 7 : 1),
-                            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'Show date navigator',
+                  onPressed: () => setState(() => sidebar = !sidebar),
+                  icon: const Icon(Icons.calendar_view_month),
+                ),
+                OutlinedButton(
+                  onPressed: () =>
+                      change(() => anchor = calendarDate(wall(DateTime.now()))),
+                  child: const Text('Today'),
+                ),
+                IconButton(
+                  tooltip: 'Previous period · Alt+Left',
+                  onPressed: () => navigate(-1),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                TextButton(
+                  onPressed: chooseDate,
+                  child: Text(
+                    view == 'month'
+                        ? '${calendarDateLabel(DateTime.utc(anchor.year, anchor.month, 1)).substring(2)}'
+                        : calendarDateLabel(anchor),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next period · Alt+Right',
+                  onPressed: () => navigate(1),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+                for (final mode in [
+                  'month',
+                  'week',
+                  'day',
+                  'agenda',
+                  'resources',
+                ])
+                  ChoiceChip(
+                    label: Text(fieldLabel(mode)),
+                    selected: view == mode,
+                    onSelected: (_) => change(() => view = mode),
+                  ),
+                SizedBox(
+                  width: 200,
+                  child: TextFormField(
+                    initialValue: query,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Search loaded events',
                     ),
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Text(
-                    '${anchor.year}-${anchor.month.toString().padLeft(2, '0')}-${anchor.day.toString().padLeft(2, '0')}',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  IconButton(
-                    tooltip: 'Next period',
-                    onPressed: () => setState(
-                      () => anchor = view == 'month'
-                          ? DateTime(anchor.year, anchor.month + 1, 1)
-                          : anchor.add(Duration(days: view == 'week' ? 7 : 1)),
-                    ),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() => anchor = DateTime.now()),
-                    child: const Text('Today'),
-                  ),
-                  for (final key in ['month', 'week', 'day', 'agenda'])
-                    ChoiceChip(
-                      label: Text(fieldLabel(key)),
-                      selected: view == key,
-                      onSelected: (_) => setState(() => view = key),
-                    ),
-                  SizedBox(
-                    width: 190,
-                    child: SearchableOptionField(
-                      value: company,
-                      label: 'Company',
-                      options: {
-                        '': 'All companies',
-                        for (final row in catalog['companies'])
-                          '${row['id']}': '${row['name']}',
-                      },
-                      onChanged: (v) => setState(() => company = v ?? ''),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 180,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: eventType,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Event type',
-                      ),
-                      items:
-                          [
-                                '',
-                                'company_visit',
-                                'pre_placement_talk',
-                                'application_deadline',
-                                'online_assessment',
-                                'aptitude_test',
-                                'group_discussion',
-                                'technical_interview',
-                                'hr_interview',
-                                'offer_announcement',
-                                'joining_deadline',
-                              ]
-                              .map(
-                                (key) => DropdownMenuItem(
-                                  value: key,
-                                  child: Text(
-                                    key.isEmpty
-                                        ? 'All events'
-                                        : fieldLabel(key),
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                      onChanged: (v) => setState(() => eventType = v!),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: filterEditor,
-                    icon: const Icon(Icons.tune),
-                    label: const Text('More filters'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final id = await selectCalendarStudent(context);
-                      if (id != null) setState(() => studentFilter = id);
+                    onChanged: (value) {
+                      setState(() => query = value);
+                      remember();
                     },
-                    icon: const Icon(Icons.person_search_outlined),
-                    label: Text(
-                      studentFilter.isEmpty
-                          ? 'Student-wise view'
-                          : 'Change student',
-                    ),
                   ),
-                  if (studentFilter.isNotEmpty)
-                    TextButton(
-                      onPressed: () => setState(() => studentFilter = ''),
-                      child: const Text('All students'),
+                ),
+                IconButton(
+                  tooltip: 'Filters and saved views',
+                  onPressed: filterEditor,
+                  icon: const Icon(Icons.tune),
+                ),
+                IconButton(
+                  tooltip: 'Refresh calendar',
+                  onPressed: loading ? null : load,
+                  icon: const Icon(Icons.refresh),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Calendar tools',
+                  onSelected: openTool,
+                  itemBuilder: (_) => [
+                    for (final tool in {
+                      'slots': 'Find a slot',
+                      'batch': 'Batch interviews',
+                      'live': 'Interview-day desk',
+                      'blocks': 'Blackouts & holds',
+                      if (canWrite) 'resource': 'Add venue / resource',
+                      'settings': 'Working hours & timezone',
+                      'export': 'Export ICS',
+                      'import': 'Import ICS',
+                      'integrations': 'Calendar connections',
+                    }.entries)
+                      PopupMenuItem(value: tool.key, child: Text(tool.value)),
+                  ],
+                ),
+              ],
+            ),
+            if (filters.isNotEmpty || query.isNotEmpty)
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final entry in filters.entries.where(
+                    (e) => e.value.isNotEmpty,
+                  ))
+                    InputChip(
+                      label: Text(
+                        '${fieldLabel(entry.key)}: ${labelFor(entry.key, entry.value)}',
+                      ),
+                      onDeleted: () => change(() => filters.remove(entry.key)),
                     ),
+                  TextButton(
+                    onPressed: () => change(() {
+                      filters.clear();
+                      query = '';
+                    }),
+                    child: const Text('Clear all'),
+                  ),
+                ],
+              ),
+            const SizedBox(height: 12),
+            Text(
+              '${calendarDateLabel(from)} – ${calendarDateLabel(until.subtract(const Duration(days: 1)))} · ${zone == 'Asia/Kolkata' ? 'IST · UTC+05:30' : 'UTC'} · ${visible.length} activities',
+              style: const TextStyle(color: muted),
+            ),
+            if (loading) const LinearProgressIndicator(),
+            if (error != null)
+              MaterialBanner(
+                content: Text(error!),
+                actions: [
+                  TextButton(onPressed: load, child: const Text('Retry')),
+                ],
+              ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, box) => Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (sidebar && box.maxWidth >= 1100) ...[
+                    SizedBox(width: 220, child: miniNavigator()),
+                    const SizedBox(width: 16),
+                  ],
+                  Expanded(
+                    child: box.maxWidth < 700 || view == 'agenda'
+                        ? agenda()
+                        : view == 'month'
+                        ? monthGrid()
+                        : timeline(),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            LayoutBuilder(
-              builder: (context, box) {
-                if (view == 'agenda' || box.maxWidth < 650) {
-                  return Panel(
-                    'Recruitment agenda',
-                    child: events.isEmpty
-                        ? const Empty(
-                            'No scheduled activities',
-                            'Add a drive activity or adjust the calendar filters.',
-                          )
-                        : Column(
-                            children: events
-                                .map<Widget>((event) => eventTile(event))
-                                .toList(),
-                          ),
-                  );
-                }
-                if (view == 'day') {
-                  final daily = events
-                      .where(
-                        (event) => sameDate(
-                          DateTime.parse(event['starts_at']).toLocal(),
-                          anchor,
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                for (final type in [
+                  'technical_interview',
+                  'application_deadline',
+                  'company_visit',
+                  'blackout',
+                ])
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, size: 9, color: calendarColor(type)),
+                      const SizedBox(width: 5),
+                      Text(
+                        type == 'blackout'
+                            ? 'Blackouts / holds'
+                            : calendarTypes[type]!,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Alt+Left/Right: navigate · Alt+T: today · Alt+N: create. Drag events to preview a move. External calendars are not connected.',
+              style: TextStyle(color: muted, fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  String labelFor(String key, String value) {
+    final collection = switch (key) {
+      'company' => 'companies',
+      'department' => 'departments',
+      'hr' => 'contacts',
+      'student' => 'students',
+      _ => '',
+    };
+    for (final row in catalog[collection] as List? ?? []) {
+      if (row['id'] == value) return row['name'] ?? row['full_name'] ?? value;
+    }
+    return key == 'mine' ? 'My coordination' : fieldLabel(value);
+  }
+
+  Widget miniNavigator() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      CalendarDatePicker(
+        key: ValueKey(anchor),
+        initialDate: anchor,
+        firstDate: DateTime(2020),
+        lastDate: DateTime(2040),
+        onDateChanged: (date) => change(() => anchor = calendarDate(date)),
+      ),
+      const Divider(),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('My coordination'),
+        value: filters['mine'] == 'true',
+        onChanged: (value) => change(
+          () =>
+              value == true ? filters['mine'] = 'true' : filters.remove('mine'),
+        ),
+      ),
+      TextButton.icon(
+        onPressed: saveView,
+        icon: const Icon(Icons.bookmark_add_outlined),
+        label: const Text('Save this view'),
+      ),
+      for (final row in workspace['views'] as List? ?? [])
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.bookmark_outline),
+          title: Text(row['name']),
+          onTap: () => change(
+            () => restore(Map<String, dynamic>.from(row['filters']['state'])),
+          ),
+        ),
+    ],
+  );
+  Widget agenda() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (visible.isEmpty)
+        const Empty(
+          'No activities in this period',
+          'Choose another date, clear filters, or create an activity.',
+        ),
+      for (
+        var day = from;
+        day.isBefore(until);
+        day = day.add(const Duration(days: 1))
+      )
+        if (onDay(day).isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(
+              '${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][day.weekday - 1]} · ${calendarDateLabel(day)}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final event in onDay(day))
+            ListTile(
+              leading: Icon(
+                event['block'] == true
+                    ? Icons.block
+                    : event['read_only'] == true
+                    ? Icons.flag_outlined
+                    : Icons.event_outlined,
+                color: calendarColor(event['event_type']),
+              ),
+              title: Text(event['title']),
+              subtitle: Text(
+                '${calendarClock(wall(event['starts_at']))} – ${calendarClock(wall(event['ends_at']))} · ${fieldLabel(event['status'] ?? 'scheduled')}',
+              ),
+              trailing: canWrite && event['read_only'] != true
+                  ? IconButton(
+                      tooltip: 'Reschedule',
+                      icon: const Icon(Icons.edit_calendar),
+                      onPressed: () => reschedulePicker(event),
+                    )
+                  : null,
+              onTap: () => eventDetails(event),
+            ),
+        ],
+    ],
+  );
+  Widget monthGrid() => Column(
+    children: [
+      Row(
+        children: [
+          for (final day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  day,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: muted),
+                ),
+              ),
+            ),
+        ],
+      ),
+      for (var week = 0; week < 6; week++)
+        SizedBox(
+          height: 160,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var day = 0; day < 7; day++)
+                Expanded(
+                  child: monthCell(from.add(Duration(days: week * 7 + day))),
+                ),
+            ],
+          ),
+        ),
+    ],
+  );
+  Widget monthCell(DateTime day) {
+    final rows = onDay(day);
+    return DragTarget<Map<String, dynamic>>(
+      onWillAcceptWithDetails: (_) => canWrite,
+      onAcceptWithDetails: (details) => moveEvent(details.data, day),
+      builder: (context, candidates, rejected) => Container(
+        decoration: BoxDecoration(
+          color: candidates.isNotEmpty
+              ? const Color(0xFFE8F0FE)
+              : day.month == anchor.month
+              ? Colors.white
+              : const Color(0xFFF5F7FA),
+          border: Border.all(color: workspaceLine),
+        ),
+        padding: const EdgeInsets.all(5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => change(() {
+                anchor = day;
+                view = 'day';
+              }),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Text(
+                  '${day.day}',
+                  style: TextStyle(
+                    color:
+                        calendarDate(day) == calendarDate(wall(DateTime.now()))
+                        ? blue
+                        : navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            for (final event in rows.take(3)) eventChip(event),
+            if (rows.length > 3)
+              InkWell(
+                onTap: () => change(() {
+                  anchor = day;
+                  view = 'day';
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Text(
+                    '+${rows.length - 3} more',
+                    style: const TextStyle(color: blue, fontSize: 11),
+                  ),
+                ),
+              )
+            else if (canWrite)
+              Expanded(
+                child: InkWell(
+                  onTap: () =>
+                      addEvent(start: day.add(Duration(hours: workStart))),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget eventChip(Map<String, dynamic> event) =>
+      Draggable<Map<String, dynamic>>(
+        data: event,
+        maxSimultaneousDrags: canWrite && event['read_only'] != true ? 1 : 0,
+        feedback: Material(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(event['title']),
+          ),
+        ),
+        child: Semantics(
+          button: true,
+          label: '${event['title']}, ${stamp(wall(event['starts_at']))}',
+          child: InkWell(
+            onTap: () => eventDetails(event),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 3),
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: calendarColor(event['event_type'])
+                    .withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                '${calendarClock(wall(event['starts_at']))} ${event['title']}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: calendarColor(event['event_type']),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+  Widget timeline() {
+    final lanes = <({String title, DateTime day, String? resource})>[];
+    if (view == 'resources') {
+      for (final resource in catalog['resources'] as List? ?? [])
+        lanes.add((
+          title: resource['name'] as String,
+          day: anchor,
+          resource: resource['id'] as String,
+        ));
+      lanes.add((title: 'Unassigned', day: anchor, resource: ''));
+    } else {
+      for (var i = 0; i < (view == 'week' ? 7 : 1); i++) {
+        final day = from.add(Duration(days: i));
+        lanes.add((
+          title:
+              '${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][day.weekday - 1]} ${day.day}',
+          day: day,
+          resource: null,
+        ));
+      }
+    }
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: math.max(box.maxWidth, lanes.length * 125.0 + 52),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const SizedBox(width: 52),
+                  for (final lane in lanes)
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => change(() {
+                          anchor = lane.day;
+                          view = 'day';
+                        }),
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Text(lane.title, textAlign: TextAlign.center),
                         ),
-                      )
-                      .toList();
-                  return Panel(
-                    'Day schedule',
-                    child: Column(
-                      children: [
-                        for (final event in daily) eventTile(event),
-                        if (daily.isEmpty)
-                          const Empty(
-                            'No activities this day',
-                            'Choose another date or add an activity.',
-                          ),
-                      ],
+                      ),
                     ),
-                  );
-                }
-                final start = view == 'week'
-                    ? DateTime(
-                        anchor.year,
-                        anchor.month,
-                        anchor.day,
-                      ).subtract(Duration(days: anchor.weekday - 1))
-                    : DateTime(anchor.year, anchor.month, 1).subtract(
-                        Duration(
-                          days:
-                              DateTime(anchor.year, anchor.month, 1).weekday -
-                              1,
-                        ),
-                      );
-                final length = view == 'week' ? 7 : 42;
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
+                ],
+              ),
+              SizedBox(
+                height: 640,
+                child: SingleChildScrollView(
+                  controller: timelineScroll,
+                  child: SizedBox(
+                    height: 1440,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children:
-                              ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-                                  .map(
-                                    (name) => Expanded(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(10),
-                                        child: Text(
-                                          name,
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: muted,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
+                        SizedBox(
+                          width: 52,
+                          child: Stack(
+                            children: [
+                              for (var hour = 0; hour < 24; hour++)
+                                Positioned(
+                                  top: hour * 60.0,
+                                  left: 0,
+                                  child: Text(
+                                    '${hour.toString().padLeft(2, '0')}:00',
+                                    style: const TextStyle(
+                                      color: muted,
+                                      fontSize: 10,
                                     ),
-                                  )
-                                  .toList(),
-                        ),
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 7,
-                                childAspectRatio: view == 'week' ? 0.5 : 0.85,
-                              ),
-                          itemCount: length,
-                          itemBuilder: (context, index) {
-                            final date = start.add(Duration(days: index));
-                            final daily = events
-                                .where(
-                                  (event) => sameDate(
-                                    DateTime.parse(event['starts_at'])
-                                        .toLocal(),
-                                    date,
-                                  ),
-                                )
-                                .toList();
-                            return DragTarget<Map<String, dynamic>>(
-                              onWillAcceptWithDetails: (_) => true,
-                              onAcceptWithDetails: (details) =>
-                                  moveEvent(details.data, date),
-                              builder: (context, candidates, rejected) => Container(
-                                padding: const EdgeInsets.all(7),
-                                decoration: BoxDecoration(
-                                  color: candidates.isNotEmpty
-                                      ? const Color(0xFFDDE8FF)
-                                      : date.month == anchor.month
-                                      ? Colors.white
-                                      : const Color(0xFFF5F7FC),
-                                  border: Border.all(
-                                    color: const Color(0xFFE7ECF4),
                                   ),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${date.day}',
-                                      style: TextStyle(
-                                        fontWeight:
-                                            sameDate(date, DateTime.now())
-                                            ? FontWeight.w800
-                                            : FontWeight.normal,
-                                        color: sameDate(date, DateTime.now())
-                                            ? blue
-                                            : muted,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Expanded(
-                                      child: SingleChildScrollView(
-                                        child: Column(
-                                          children: daily
-                                              .map<Widget>(
-                                                (
-                                                  event,
-                                                ) => Draggable<Map<String, dynamic>>(
-                                                  maxSimultaneousDrags:
-                                                      event['read_only'] == true
-                                                      ? 0
-                                                      : 1,
-                                                  data:
-                                                      Map<String, dynamic>.from(
-                                                        event,
-                                                      ),
-                                                  feedback: Material(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          8,
-                                                        ),
-                                                    color: blue,
-                                                    child: Padding(
-                                                      padding:
-                                                          const EdgeInsets.all(
-                                                            12,
-                                                          ),
-                                                      child: Text(
-                                                        event['title'],
-                                                        style: const TextStyle(
-                                                          color: Colors.white,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  child: InkWell(
-                                                    onTap: () =>
-                                                        eventDetails(event),
-                                                    child: Container(
-                                                      width: double.infinity,
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                            bottom: 5,
-                                                          ),
-                                                      padding:
-                                                          const EdgeInsets.all(
-                                                            6,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: const Color(
-                                                          0xFFEAF0FF,
-                                                        ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              6,
-                                                            ),
-                                                      ),
-                                                      child: Text(
-                                                        event['title'],
-                                                        maxLines: 3,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: const TextStyle(
-                                                          fontSize: 10,
-                                                          color: blue,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              )
-                                              .toList(),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
+                            ],
+                          ),
                         ),
+                        for (final lane in lanes)
+                          Expanded(child: timeLane(lane.day, lane.resource)),
                       ],
                     ),
                   ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Drag an activity to preview a reschedule. The confirmation shows affected students, HR contacts and conflicts. External notifications are not sent.',
-              style: TextStyle(color: muted, height: 1.6),
-            ),
-          ],
-        );
-      },
-    ),
-  );
-  bool sameDate(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-  Widget eventTile(dynamic event) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: const CircleAvatar(child: Icon(Icons.event_outlined)),
-    title: Text(event['title']),
-    subtitle: Text(
-      '${localTime(event['starts_at'])}\n${fieldLabel(event['event_type'])}',
-    ),
-    isThreeLine: true,
-    trailing: event['read_only'] == true || !api.can('companies.write')
-        ? const Tooltip(
-            message: 'Edit this milestone in its drive or offer workflow.',
-            child: Icon(Icons.link),
-          )
-        : TextButton(
-            onPressed: () async {
-              final target = await pickRecruitmentTime(
-                context,
-                DateTime.parse(event['starts_at']).toLocal(),
-              );
-              if (target != null) {
-                await moveEvent(
-                  Map<String, dynamic>.from(event),
-                  target,
-                  exactTime: true,
-                );
-              }
-            },
-            child: const Text('Reschedule'),
+                ),
+              ),
+            ],
           ),
-    onTap: () => eventDetails(event),
-  );
-  Future<void> eventDetails(dynamic event) async {
-    await showDialog(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(event['title']),
-        content: Text(
-          '${fieldLabel(event['event_type'])}\nStarts: ${localTime(event['starts_at'])}\nEnds: ${localTime(event['ends_at'])}\nStatus: ${fieldLabel(event['status'])}',
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
+  }
+
+  Widget timeLane(DateTime day, String? resource) {
+    final rows = onDay(day)
+        .where(
+          (e) =>
+              resource == null ||
+              (resource.isEmpty
+                  ? (e['resource_ids'] as List? ?? []).isEmpty
+                  : (e['resource_ids'] as List? ?? []).contains(resource)),
+        )
+        .toList();
+    final layout = calendarColumns(rows);
+    final current = wall(DateTime.now());
+    double? rangeStart, rangeEnd;
+    return LayoutBuilder(
+      builder: (context, box) => DragTarget<Map<String, dynamic>>(
+        onWillAcceptWithDetails: (_) => canWrite,
+        onAcceptWithDetails: (details) {
+          final render = context.findRenderObject() as RenderBox;
+          final y = render.globalToLocal(details.offset).dy;
+          moveEvent(
+            details.data,
+            day.add(Duration(minutes: (y / 15).round().clamp(0, 95) * 15)),
+            exactTime: true,
+          );
+        },
+        builder: (context, candidates, rejected) => GestureDetector(
+          onVerticalDragStart: canWrite
+              ? (details) {
+                  rangeStart = details.localPosition.dy;
+                  rangeEnd = rangeStart;
+                }
+              : null,
+          onVerticalDragUpdate: canWrite
+              ? (details) => rangeEnd = details.localPosition.dy
+              : null,
+          onVerticalDragEnd: canWrite
+              ? (details) {
+                  if (rangeStart != null) {
+                    final minutes =
+                        (math.min(rangeStart!, rangeEnd ?? rangeStart!) / 15)
+                            .floor()
+                            .clamp(0, 95) *
+                        15;
+                    addEvent(
+                      start: day.add(Duration(minutes: minutes)),
+                      end: day.add(
+                        Duration(
+                          minutes:
+                              (math.max(rangeStart!, rangeEnd ?? rangeStart!) /
+                                      15)
+                                  .ceil()
+                                  .clamp(1, 96) *
+                              15,
+                        ),
+                      ),
+                      resource: resource,
+                    );
+                  }
+                }
+              : null,
+          child: Stack(
+            children: [
+              for (var half = 0; half < 48; half++)
+                Positioned(
+                  top: half * 30.0,
+                  left: 0,
+                  right: 0,
+                  height: 30,
+                  child: InkWell(
+                    onTap: canWrite
+                        ? () => addEvent(
+                            start: day.add(Duration(minutes: half * 30)),
+                            resource: resource,
+                          )
+                        : null,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color:
+                            !workDays.contains(day.weekday) ||
+                                half / 2 < workStart ||
+                                half / 2 >= workEnd
+                            ? const Color(0xFFF3F5F8)
+                            : Colors.white,
+                        border: Border(
+                          top: BorderSide(
+                            color: half.isEven
+                                ? workspaceLine
+                                : const Color(0xFFF0F2F5),
+                          ),
+                          left: const BorderSide(color: workspaceLine),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              for (final row in layout) ...[
+                () {
+                  final event = row.event;
+                  final start = wall(event['starts_at']);
+                  final end = wall(event['ends_at']);
+                  final top = math
+                      .max(0, start.difference(day).inMinutes)
+                      .toDouble();
+                  final bottom = math
+                      .min(1440, end.difference(day).inMinutes)
+                      .toDouble();
+                  final width = box.maxWidth / row.columns;
+                  double resizeDelta = 0;
+                  return Positioned(
+                    top: top,
+                    left: row.column * width + 2,
+                    width: math.max(20, width - 4),
+                    height: math.max(22, bottom - top),
+                    child: Draggable<Map<String, dynamic>>(
+                      data: event,
+                      maxSimultaneousDrags:
+                          canWrite && event['read_only'] != true ? 1 : 0,
+                      feedback: Material(
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Text(event['title']),
+                        ),
+                      ),
+                      child: Material(
+                        color: calendarColor(event['event_type'])
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(4),
+                        child: InkWell(
+                          onTap: () => eventDetails(event),
+                          child: Stack(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Text(
+                                  '${calendarClock(start)} ${event['title']}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: calendarColor(event['event_type']),
+                                  ),
+                                  overflow: TextOverflow.fade,
+                                ),
+                              ),
+                              if (canWrite && event['read_only'] != true)
+                                Positioned(
+                                  bottom: 0,
+                                  left: 0,
+                                  right: 0,
+                                  height: 8,
+                                  child: GestureDetector(
+                                    onVerticalDragStart: (_) => resizeDelta = 0,
+                                    onVerticalDragUpdate: (details) =>
+                                        resizeDelta += details.delta.dy,
+                                    onVerticalDragEnd: (_) {
+                                      final minutes =
+                                          (resizeDelta / 15).round() * 15;
+                                      if (minutes != 0)
+                                        moveEvent(
+                                          event,
+                                          start,
+                                          exactTime: true,
+                                          resizedEnd: end.add(
+                                            Duration(minutes: minutes),
+                                          ),
+                                        );
+                                    },
+                                    child: const MouseRegion(
+                                      cursor: SystemMouseCursors.resizeUpDown,
+                                      child: Center(
+                                        child: Icon(
+                                          Icons.drag_handle,
+                                          size: 10,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }(),
+              ],
+              if (calendarDate(day) == calendarDate(current))
+                Positioned(
+                  top: current.hour * 60.0 + current.minute,
+                  left: 0,
+                  right: 0,
+                  child: Container(height: 2, color: const Color(0xFFBD3232)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> reschedulePicker(Map<String, dynamic> event) async {
+    final picked = await pickRecruitmentTime(context, wall(event['starts_at']));
+    if (picked != null)
+      await moveEvent(
+        event,
+        DateTime.utc(
+          picked.year,
+          picked.month,
+          picked.day,
+          picked.hour,
+          picked.minute,
+        ),
+        exactTime: true,
+      );
   }
 
   Future<void> moveEvent(
     Map<String, dynamic> event,
     DateTime day, {
     bool exactTime = false,
+    DateTime? resizedEnd,
   }) async {
     if (!api.can('companies.write')) {
       toast(context, 'Scheduling requires placement staff permission.');
@@ -505,8 +1051,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       await eventDetails(event);
       return;
     }
-    final oldStart = DateTime.parse(event['starts_at']).toLocal(),
-        oldEnd = DateTime.parse(event['ends_at']).toLocal();
+    final oldStart = wall(event['starts_at']), oldEnd = wall(event['ends_at']);
     final start = exactTime
         ? day
         : DateTime(
@@ -516,14 +1061,14 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
             oldStart.hour,
             oldStart.minute,
           );
-    final end = start.add(oldEnd.difference(oldStart));
+    final end = resizedEnd ?? start.add(oldEnd.difference(oldStart));
     try {
       final proposal = await api.request(
         '$operationsRoot/calendar/${event['id']}/reschedule-preview',
         method: 'POST',
         data: {
-          'starts_at': start.toUtc().toIso8601String(),
-          'ends_at': end.toUtc().toIso8601String(),
+          'starts_at': instant(start).toIso8601String(),
+          'ends_at': instant(end).toIso8601String(),
         },
       );
       if (!mounted) {
@@ -537,18 +1082,18 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${event['title']}\n$start → $end'),
+                Text('${event['title']}\n$start â†’ $end'),
                 const SizedBox(height: 16),
                 Text(
                   'Affected students: ${(proposal['affected_students'] as List).length}',
                 ),
                 for (final student
                     in (proposal['affected_students'] as List).take(10))
-                  Text('${student['name']} · ${student['roll_number']}'),
+                  Text('${student['name']} Â· ${student['roll_number']}'),
                 const SizedBox(height: 12),
                 const Text('HR contacts:'),
                 for (final hr in proposal['hr_contacts'])
-                  Text('${hr['name']} · ${hr['email']}'),
+                  Text('${hr['name']} Â· ${hr['email']}'),
                 const SizedBox(height: 12),
                 Text('Conflicts: ${(proposal['conflicts'] as List).length}'),
                 for (final conflict in proposal['conflicts'])
@@ -585,7 +1130,8 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
           data: {'proposal_id': proposal['proposal_id']},
         );
         if (mounted) {
-          setState(() => revision++);
+          await load();
+          if (mounted) toast(context, 'Schedule updated');
         }
       }
     } catch (e) {
@@ -595,137 +1141,238 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
     }
   }
 
-  Future<void> addEvent(dynamic catalog) async {
-    final drives = await api.request('$operationsRoot/drives?size=100');
-    if (!mounted) {
+  Future<void> addEvent({
+    DateTime? start,
+    DateTime? end,
+    String? resource,
+  }) async {
+    if (!canWrite) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CalendarActivityEditor(
+        start: start ?? anchor.add(Duration(hours: workStart)),
+        end: end,
+        zone: zone,
+        catalog: catalog,
+        resource: resource,
+      ),
+    );
+    if (saved == true && mounted) await load();
+  }
+
+  Future<void> eventDetails(dynamic raw) async {
+    final event = Map<String, dynamic>.from(raw);
+    if (event['block'] == true) {
+      await showDialog(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(event['title']),
+          content: Text(
+            '${stamp(wall(event['starts_at']))} – ${stamp(wall(event['ends_at']))}\n${fieldLabel(event['status'])}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
       return;
     }
-    if (await showEditor(
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 720),
+      builder: (_) => CalendarEventPanel(
+        event: event,
+        catalog: catalog,
+        zone: zone,
+        onReschedule: () => reschedulePicker(event),
+      ),
+    );
+    if (changed == true && mounted) await load();
+  }
+
+  Future<void> saveView() async {
+    final saved = await showEditor(
       context,
-      'Schedule recruitment activity',
-      [
-        FieldSpec(
-          'drive_id',
-          'Recruitment drive',
-          required: true,
-          options: {
-            for (final drive in drives['items']) drive['id']: drive['title'],
-          },
-        ),
-        const FieldSpec('title', 'Activity title', required: true),
-        const FieldSpec(
-          'event_type',
-          'Activity type',
-          required: true,
-          options: {
-            'company_visit': 'Company visit',
-            'pre_placement_talk': 'Pre-placement talk',
-            'application_deadline': 'Application deadline',
-            'online_assessment': 'Online assessment',
-            'aptitude_test': 'Aptitude test',
-            'group_discussion': 'Group discussion',
-            'technical_interview': 'Technical interview',
-            'hr_interview': 'HR interview',
-            'offer_announcement': 'Offer announcement',
-            'joining_deadline': 'Joining deadline',
-          },
-        ),
-        FieldSpec(
-          'resource',
-          'Venue / resource',
-          options: {for (final r in catalog['resources']) r['id']: r['name']},
-        ),
-        FieldSpec(
-          'coordinator_id',
-          'Coordinator',
-          options: {
-            for (final user in catalog['users']) user['id']: user['name'],
-          },
-        ),
-        const FieldSpec(
-          'starts_at',
-          'Starts (ISO date/time with timezone)',
-          required: true,
-        ),
-        const FieldSpec(
-          'ends_at',
-          'Ends (ISO date/time with timezone)',
-          required: true,
-        ),
-      ],
-      {
-        'starts_at': anchor
-            .add(const Duration(days: 1))
-            .toUtc()
-            .toIso8601String(),
-        'ends_at': anchor
-            .add(const Duration(days: 1, hours: 1))
-            .toUtc()
-            .toIso8601String(),
-      },
-      (values) {
-        final resource = values.remove('resource');
-        values['resource_ids'] = resource == null ? [] : [resource];
-        return api.request(
-          '$operationsRoot/calendar',
-          method: 'POST',
-          data: values,
-        );
-      },
-    )) {
-      setState(() => revision++);
+      'Save calendar view',
+      const [FieldSpec('name', 'View name', required: true)],
+      {},
+      (values) => api.request(
+        '$root/views',
+        method: 'POST',
+        data: {'name': values['name'], 'state': preference},
+      ),
+    );
+    if (saved && mounted) {
+      workspace = Map<String, dynamic>.from(await api.request('$root/state'));
+      if (mounted) setState(() {});
     }
   }
 
   Future<void> filterEditor() async {
-    final reference = await api.request('/catalog');
-    final contacts = await api.request('$operationsRoot/contacts?size=100');
-    if (!mounted) return;
-    await showEditor(
-      context,
-      'Calendar filters',
-      [
-        FieldSpec(
-          'department',
-          'Department',
-          options: {
-            for (final row in reference['departments']) row['id']: row['name'],
-          },
+    await showDialog(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Calendar filters'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final field in {
+                  'company': 'companies',
+                  'hr': 'contacts',
+                  'department': 'departments',
+                }.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: CalendarRemoteChoice(
+                      label: fieldLabel(field.key),
+                      path: field.key == 'company'
+                          ? '$operationsRoot/companies'
+                          : field.key == 'hr'
+                          ? '$operationsRoot/contacts'
+                          : '/catalog',
+                      collection: field.key == 'department'
+                          ? 'departments'
+                          : null,
+                      value: filters[field.key],
+                      onChanged: (id) =>
+                          change(() => filters[field.key] = id ?? ''),
+                    ),
+                  ),
+                SearchableOptionField(
+                  label: 'Activity type',
+                  value: filters['event_type'],
+                  options: {'': 'All types', ...calendarTypes},
+                  onChanged: (id) =>
+                      change(() => filters['event_type'] = id ?? ''),
+                ),
+                const SizedBox(height: 12),
+                SearchableOptionField(
+                  label: 'Status',
+                  value: filters['status'],
+                  options: {
+                    '': 'All statuses',
+                    for (final status in [
+                      'scheduled',
+                      'published',
+                      'applications_open',
+                      'applications_closed',
+                      'in_progress',
+                      'completed',
+                      'cancelled',
+                    ])
+                      status: fieldLabel(status),
+                  },
+                  onChanged: (id) => change(() => filters['status'] = id ?? ''),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final id = await selectCalendarStudent(context);
+                    if (id != null && mounted)
+                      change(() => filters['student'] = id);
+                  },
+                  child: const Text('Choose student'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialog);
+                    saveView();
+                  },
+                  child: const Text('Save current view'),
+                ),
+                for (final row in workspace['views'] as List? ?? [])
+                  ListTile(
+                    title: Text(row['name']),
+                    onTap: () {
+                      Navigator.pop(dialog);
+                      change(
+                        () => restore(
+                          Map<String, dynamic>.from(row['filters']['state']),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
         ),
-        FieldSpec(
-          'hr',
-          'HR contact',
-          options: {
-            for (final row in contacts['items']) row['id']: row['full_name'],
-          },
-        ),
-        const FieldSpec(
-          'status',
-          'Drive status',
-          options: {
-            'draft': 'Draft',
-            'scheduled': 'Scheduled',
-            'published': 'Published',
-            'applications_open': 'Applications open',
-            'applications_closed': 'Applications closed',
-            'in_progress': 'In progress',
-            'completed': 'Completed',
-            'cancelled': 'Cancelled',
-          },
-        ),
-      ],
-      {
-        'department': department,
-        'hr': hr,
-        'status': status.isEmpty ? null : status,
-      },
-      (values) async {
-        setState(() {
-          department = values['department'] ?? '';
-          hr = values['hr'] ?? '';
-          status = values['status'] ?? '';
-        });
-      },
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
     );
   }
+
+  Future<void> openTool(String tool) async {
+    if (tool == 'resource') {
+      final saved = await showEditor(
+        context,
+        'Add venue / resource',
+        const [
+          FieldSpec('name', 'Name', required: true),
+          FieldSpec(
+            'kind',
+            'Kind',
+            options: {'venue': 'Venue', 'lab': 'Lab', 'equipment': 'Equipment'},
+          ),
+        ],
+        {'kind': 'venue'},
+        (values) => api.request(
+          '$operationsRoot/calendar/resources',
+          method: 'POST',
+          data: values,
+        ),
+      );
+      if (saved && mounted) {
+        final data = await api.request('$root/catalog');
+        if (mounted) setState(() => catalog = Map<String, dynamic>.from(data));
+      }
+      return;
+    }
+    if (tool == 'export') {
+      await exportCalendarIcs(events);
+      return;
+    }
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CalendarToolsDialog(
+        tool: tool,
+        anchor: anchor,
+        zone: zone,
+        catalog: catalog,
+        workspace: workspace,
+        preference: preference,
+      ),
+    );
+    if (changed == true && mounted) {
+      final state = await api.request('$root/state');
+      if (!mounted) return;
+      setState(() => workspace = Map<String, dynamic>.from(state));
+      if (tool == 'settings') {
+        final pref = workspace['preference'];
+        if (pref != null) {
+          preferenceVersion = pref['record_version'];
+          restore(Map<String, dynamic>.from(pref['data']));
+        }
+      }
+      await load();
+    }
+  }
+}
+
+class _CalendarIntent extends Intent {
+  final String action;
+  const _CalendarIntent(this.action);
 }

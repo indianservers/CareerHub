@@ -1,0 +1,2608 @@
+{
+  "examples": 200,
+  "correct": 200,
+  "results": [
+    {
+      "text": "Bring me the most recently updated students",
+      "command_id": "students.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.list",
+        "query": "",
+        "confidence": 0.7216,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for students",
+      "command_id": "students.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.count",
+        "query": "",
+        "confidence": 0.7325,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate students mentioning \"Case200\"",
+      "command_id": "students.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "department-wise summary of students",
+      "command_id": "students.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.group",
+        "query": "",
+        "confidence": 0.7553,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back students marked as active",
+      "command_id": "students.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.first",
+        "query": "",
+        "confidence": 0.9001,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back students marked as passed",
+      "command_id": "students.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.second",
+        "query": "",
+        "confidence": 0.9109,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which students have an empty department?",
+      "command_id": "students.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.missing",
+        "query": "",
+        "confidence": 0.9743,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which students have a populated department?",
+      "command_id": "students.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.recorded",
+        "query": "",
+        "confidence": 0.8975,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange students using cgpa, small to large",
+      "command_id": "students.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.ascending",
+        "query": "",
+        "confidence": 0.7423,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange students using cgpa, large to small",
+      "command_id": "students.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.descending",
+        "query": "",
+        "confidence": 0.7423,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated academic records",
+      "command_id": "academics.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.list",
+        "query": "",
+        "confidence": 0.7454,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for academic records",
+      "command_id": "academics.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.count",
+        "query": "",
+        "confidence": 0.756,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate academic records mentioning \"Case200\"",
+      "command_id": "academics.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "department-wise summary of academic records",
+      "command_id": "academics.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.group",
+        "query": "",
+        "confidence": 0.7765,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back academic records marked as verified",
+      "command_id": "academics.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.first",
+        "query": "",
+        "confidence": 0.9397,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back academic records marked as pending",
+      "command_id": "academics.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.second",
+        "query": "",
+        "confidence": 0.9387,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which academic records have an empty sgpa?",
+      "command_id": "academics.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.missing",
+        "query": "",
+        "confidence": 0.9774,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which academic records have a populated sgpa?",
+      "command_id": "academics.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.recorded",
+        "query": "",
+        "confidence": 0.9133,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange academic records using sgpa, small to large",
+      "command_id": "academics.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.ascending",
+        "query": "",
+        "confidence": 0.7768,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange academic records using sgpa, large to small",
+      "command_id": "academics.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.descending",
+        "query": "",
+        "confidence": 0.7768,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated backlog attempts",
+      "command_id": "backlogs.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.list",
+        "query": "",
+        "confidence": 0.7754,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for backlog attempts",
+      "command_id": "backlogs.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.count",
+        "query": "",
+        "confidence": 0.7854,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate backlog attempts mentioning \"Case200\"",
+      "command_id": "backlogs.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "department-wise summary of backlog attempts",
+      "command_id": "backlogs.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.group",
+        "query": "",
+        "confidence": 0.7945,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back backlog attempts marked as failed",
+      "command_id": "backlogs.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.first",
+        "query": "",
+        "confidence": 0.9208,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back backlog attempts marked as absent",
+      "command_id": "backlogs.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.second",
+        "query": "",
+        "confidence": 0.9208,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which backlog attempts have an empty exam date?",
+      "command_id": "backlogs.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.missing",
+        "query": "",
+        "confidence": 0.984,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which backlog attempts have a populated exam date?",
+      "command_id": "backlogs.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.recorded",
+        "query": "",
+        "confidence": 0.9335,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange backlog attempts using attempt, small to large",
+      "command_id": "backlogs.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.ascending",
+        "query": "",
+        "confidence": 0.8105,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange backlog attempts using attempt, large to small",
+      "command_id": "backlogs.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.descending",
+        "query": "",
+        "confidence": 0.8105,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated student skills",
+      "command_id": "skills.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.list",
+        "query": "",
+        "confidence": 0.7793,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for student skills",
+      "command_id": "skills.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.count",
+        "query": "",
+        "confidence": 0.7892,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate student skills mentioning \"Case200\"",
+      "command_id": "skills.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "skill-wise summary of student skills",
+      "command_id": "skills.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.group",
+        "query": "",
+        "confidence": 0.8063,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back student skills marked as verified",
+      "command_id": "skills.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.first",
+        "query": "",
+        "confidence": 0.9196,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back student skills marked as pending",
+      "command_id": "skills.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.second",
+        "query": "",
+        "confidence": 0.9179,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which student skills have an empty proficiency?",
+      "command_id": "skills.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.missing",
+        "query": "",
+        "confidence": 0.9816,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which student skills have a populated proficiency?",
+      "command_id": "skills.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.recorded",
+        "query": "",
+        "confidence": 0.9241,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange student skills using skill, small to large",
+      "command_id": "skills.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.ascending",
+        "query": "",
+        "confidence": 0.8063,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange student skills using skill, large to small",
+      "command_id": "skills.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.descending",
+        "query": "",
+        "confidence": 0.8063,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated certifications",
+      "command_id": "certifications.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.list",
+        "query": "",
+        "confidence": 0.7216,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for certifications",
+      "command_id": "certifications.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.count",
+        "query": "",
+        "confidence": 0.7325,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate certifications mentioning \"Case200\"",
+      "command_id": "certifications.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "issuer-wise summary of certifications",
+      "command_id": "certifications.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.group",
+        "query": "",
+        "confidence": 0.7925,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back certifications marked as verified",
+      "command_id": "certifications.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.first",
+        "query": "",
+        "confidence": 0.9001,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back certifications marked as pending",
+      "command_id": "certifications.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.second",
+        "query": "",
+        "confidence": 0.8972,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which certifications have an empty expiry date?",
+      "command_id": "certifications.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.missing",
+        "query": "",
+        "confidence": 0.9799,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which certifications have a populated expiry date?",
+      "command_id": "certifications.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.recorded",
+        "query": "",
+        "confidence": 0.9181,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange certifications using expiry date, small to large",
+      "command_id": "certifications.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.ascending",
+        "query": "",
+        "confidence": 0.7962,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange certifications using expiry date, large to small",
+      "command_id": "certifications.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.descending",
+        "query": "",
+        "confidence": 0.7962,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated companies",
+      "command_id": "companies.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.list",
+        "query": "",
+        "confidence": 0.7216,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for companies",
+      "command_id": "companies.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.count",
+        "query": "",
+        "confidence": 0.7325,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate companies mentioning \"Case200\"",
+      "command_id": "companies.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "industry-wise summary of companies",
+      "command_id": "companies.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.group",
+        "query": "",
+        "confidence": 0.7925,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back companies marked as active",
+      "command_id": "companies.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.first",
+        "query": "",
+        "confidence": 0.9001,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back companies marked as prospect",
+      "command_id": "companies.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.second",
+        "query": "",
+        "confidence": 0.9109,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which companies have an empty website?",
+      "command_id": "companies.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.missing",
+        "query": "",
+        "confidence": 0.9777,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which companies have a populated website?",
+      "command_id": "companies.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.recorded",
+        "query": "",
+        "confidence": 0.9097,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange companies using name, small to large",
+      "command_id": "companies.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.ascending",
+        "query": "",
+        "confidence": 0.7428,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange companies using name, large to small",
+      "command_id": "companies.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.descending",
+        "query": "",
+        "confidence": 0.7428,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated HR contacts",
+      "command_id": "contacts.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.list",
+        "query": "",
+        "confidence": 0.7793,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for HR contacts",
+      "command_id": "contacts.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.count",
+        "query": "",
+        "confidence": 0.7892,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate HR contacts mentioning \"Case200\"",
+      "command_id": "contacts.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company-wise summary of HR contacts",
+      "command_id": "contacts.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.group",
+        "query": "",
+        "confidence": 0.7822,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back HR contacts marked as active",
+      "command_id": "contacts.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.first",
+        "query": "",
+        "confidence": 0.9196,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back HR contacts marked as inactive",
+      "command_id": "contacts.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.second",
+        "query": "",
+        "confidence": 0.9261,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which HR contacts have an empty designation?",
+      "command_id": "contacts.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.missing",
+        "query": "",
+        "confidence": 0.9816,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which HR contacts have a populated designation?",
+      "command_id": "contacts.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.recorded",
+        "query": "",
+        "confidence": 0.9241,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange HR contacts using name, small to large",
+      "command_id": "contacts.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.ascending",
+        "query": "",
+        "confidence": 0.7926,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange HR contacts using name, large to small",
+      "command_id": "contacts.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.descending",
+        "query": "",
+        "confidence": 0.7926,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated company follow-ups",
+      "command_id": "follow-ups.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.list",
+        "query": "",
+        "confidence": 0.8096,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for company follow-ups",
+      "command_id": "follow-ups.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.count",
+        "query": "",
+        "confidence": 0.8185,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate company follow-ups mentioning \"Case200\"",
+      "command_id": "follow-ups.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "priority-wise summary of company follow-ups",
+      "command_id": "follow-ups.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.group",
+        "query": "",
+        "confidence": 0.8401,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back company follow-ups marked as pending",
+      "command_id": "follow-ups.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.first",
+        "query": "",
+        "confidence": 0.9289,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back company follow-ups marked as completed",
+      "command_id": "follow-ups.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.second",
+        "query": "",
+        "confidence": 0.9317,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which company follow-ups have an empty due at?",
+      "command_id": "follow-ups.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.missing",
+        "query": "",
+        "confidence": 0.9844,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which company follow-ups have a populated due at?",
+      "command_id": "follow-ups.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.recorded",
+        "query": "",
+        "confidence": 0.9348,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange company follow-ups using due at, small to large",
+      "command_id": "follow-ups.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.ascending",
+        "query": "",
+        "confidence": 0.8392,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange company follow-ups using due at, large to small",
+      "command_id": "follow-ups.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.descending",
+        "query": "",
+        "confidence": 0.8392,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated communication deliveries",
+      "command_id": "communications.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.list",
+        "query": "",
+        "confidence": 0.7793,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for communication deliveries",
+      "command_id": "communications.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.count",
+        "query": "",
+        "confidence": 0.7892,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate communication deliveries mentioning \"Case200\"",
+      "command_id": "communications.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "channel-wise summary of communication deliveries",
+      "command_id": "communications.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.group",
+        "query": "",
+        "confidence": 0.8224,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back communication deliveries marked as sent",
+      "command_id": "communications.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.first",
+        "query": "",
+        "confidence": 0.9261,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back communication deliveries marked as failed",
+      "command_id": "communications.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.second",
+        "query": "",
+        "confidence": 0.922,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which communication deliveries have an empty read at?",
+      "command_id": "communications.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.missing",
+        "query": "",
+        "confidence": 0.9835,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which communication deliveries have a populated read at?",
+      "command_id": "communications.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.recorded",
+        "query": "",
+        "confidence": 0.9316,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange communication deliveries using attempts, small to large",
+      "command_id": "communications.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.ascending",
+        "query": "",
+        "confidence": 0.7765,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange communication deliveries using attempts, large to small",
+      "command_id": "communications.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.descending",
+        "query": "",
+        "confidence": 0.7765,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated job openings",
+      "command_id": "jobs.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.list",
+        "query": "",
+        "confidence": 0.7754,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for job openings",
+      "command_id": "jobs.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.count",
+        "query": "",
+        "confidence": 0.7854,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate job openings mentioning \"Case200\"",
+      "command_id": "jobs.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company-wise summary of job openings",
+      "command_id": "jobs.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.group",
+        "query": "",
+        "confidence": 0.7787,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back job openings marked as open",
+      "command_id": "jobs.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.first",
+        "query": "",
+        "confidence": 0.9251,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back job openings marked as closed",
+      "command_id": "jobs.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.second",
+        "query": "",
+        "confidence": 0.9251,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which job openings have an empty deadline?",
+      "command_id": "jobs.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.missing",
+        "query": "",
+        "confidence": 0.9789,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which job openings have a populated deadline?",
+      "command_id": "jobs.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.recorded",
+        "query": "",
+        "confidence": 0.9141,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange job openings using deadline, small to large",
+      "command_id": "jobs.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.ascending",
+        "query": "",
+        "confidence": 0.7874,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange job openings using deadline, large to small",
+      "command_id": "jobs.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.descending",
+        "query": "",
+        "confidence": 0.7874,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated recruitment drives",
+      "command_id": "drives.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.list",
+        "query": "",
+        "confidence": 0.7793,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for recruitment drives",
+      "command_id": "drives.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.count",
+        "query": "",
+        "confidence": 0.7892,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate recruitment drives mentioning \"Case200\"",
+      "command_id": "drives.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "academic year-wise summary of recruitment drives",
+      "command_id": "drives.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.group",
+        "query": "",
+        "confidence": 0.8456,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back recruitment drives marked as published",
+      "command_id": "drives.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.first",
+        "query": "",
+        "confidence": 0.9261,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back recruitment drives marked as draft",
+      "command_id": "drives.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.second",
+        "query": "",
+        "confidence": 0.922,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which recruitment drives have an empty scheduled at?",
+      "command_id": "drives.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.missing",
+        "query": "",
+        "confidence": 0.9805,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which recruitment drives have a populated scheduled at?",
+      "command_id": "drives.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.recorded",
+        "query": "",
+        "confidence": 0.9202,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange recruitment drives using scheduled at, small to large",
+      "command_id": "drives.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.ascending",
+        "query": "",
+        "confidence": 0.8042,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange recruitment drives using scheduled at, large to small",
+      "command_id": "drives.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.descending",
+        "query": "",
+        "confidence": 0.8042,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated applications",
+      "command_id": "applications.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.list",
+        "query": "",
+        "confidence": 0.7216,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for applications",
+      "command_id": "applications.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.count",
+        "query": "",
+        "confidence": 0.7325,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate applications mentioning \"Case200\"",
+      "command_id": "applications.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company-wise summary of applications",
+      "command_id": "applications.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.group",
+        "query": "",
+        "confidence": 0.7316,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back applications marked as shortlisted",
+      "command_id": "applications.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.first",
+        "query": "",
+        "confidence": 0.9109,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back applications marked as rejected",
+      "command_id": "applications.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.second",
+        "query": "",
+        "confidence": 0.9042,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which applications have an empty job role?",
+      "command_id": "applications.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.missing",
+        "query": "",
+        "confidence": 0.9815,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which applications have a populated job role?",
+      "command_id": "applications.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.recorded",
+        "query": "",
+        "confidence": 0.9238,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange applications using applied at, small to large",
+      "command_id": "applications.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.ascending",
+        "query": "",
+        "confidence": 0.8001,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange applications using applied at, large to small",
+      "command_id": "applications.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.descending",
+        "query": "",
+        "confidence": 0.8001,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated interviews",
+      "command_id": "interviews.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.list",
+        "query": "",
+        "confidence": 0.7216,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for interviews",
+      "command_id": "interviews.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.count",
+        "query": "",
+        "confidence": 0.7325,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate interviews mentioning \"Case200\"",
+      "command_id": "interviews.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company-wise summary of interviews",
+      "command_id": "interviews.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.group",
+        "query": "",
+        "confidence": 0.7316,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back interviews marked as scheduled",
+      "command_id": "interviews.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.first",
+        "query": "",
+        "confidence": 0.852,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back interviews marked as completed",
+      "command_id": "interviews.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.second",
+        "query": "",
+        "confidence": 0.9042,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which interviews have an empty venue?",
+      "command_id": "interviews.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.missing",
+        "query": "",
+        "confidence": 0.9777,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which interviews have a populated venue?",
+      "command_id": "interviews.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.recorded",
+        "query": "",
+        "confidence": 0.9097,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange interviews using scheduled at, small to large",
+      "command_id": "interviews.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.ascending",
+        "query": "",
+        "confidence": 0.7605,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange interviews using scheduled at, large to small",
+      "command_id": "interviews.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.descending",
+        "query": "",
+        "confidence": 0.7605,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated interview attendance records",
+      "command_id": "attendance.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.list",
+        "query": "",
+        "confidence": 0.7962,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for interview attendance records",
+      "command_id": "attendance.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.count",
+        "query": "",
+        "confidence": 0.8056,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate interview attendance records mentioning \"Case200\"",
+      "command_id": "attendance.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company-wise summary of interview attendance records",
+      "command_id": "attendance.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.group",
+        "query": "",
+        "confidence": 0.8014,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back interview attendance records marked as present",
+      "command_id": "attendance.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.first",
+        "query": "",
+        "confidence": 0.946,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back interview attendance records marked as absent",
+      "command_id": "attendance.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.second",
+        "query": "",
+        "confidence": 0.951,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which interview attendance records have an empty scheduled at?",
+      "command_id": "attendance.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.missing",
+        "query": "",
+        "confidence": 0.9818,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which interview attendance records have a populated scheduled at?",
+      "command_id": "attendance.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.recorded",
+        "query": "",
+        "confidence": 0.929,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange interview attendance records using scheduled at, small to large",
+      "command_id": "attendance.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.ascending",
+        "query": "",
+        "confidence": 0.8213,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange interview attendance records using scheduled at, large to small",
+      "command_id": "attendance.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.descending",
+        "query": "",
+        "confidence": 0.8213,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated assessment results",
+      "command_id": "results.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.list",
+        "query": "",
+        "confidence": 0.7649,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for assessment results",
+      "command_id": "results.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.count",
+        "query": "",
+        "confidence": 0.7751,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate assessment results mentioning \"Case200\"",
+      "command_id": "results.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "title-wise summary of assessment results",
+      "command_id": "results.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.group",
+        "query": "",
+        "confidence": 0.8163,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back assessment results marked as cleared",
+      "command_id": "results.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.first",
+        "query": "",
+        "confidence": 0.9244,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back assessment results marked as rejected",
+      "command_id": "results.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.second",
+        "query": "",
+        "confidence": 0.9198,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which assessment results have an empty score?",
+      "command_id": "results.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.missing",
+        "query": "",
+        "confidence": 0.979,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which assessment results have a populated score?",
+      "command_id": "results.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.recorded",
+        "query": "",
+        "confidence": 0.9167,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange assessment results using score, small to large",
+      "command_id": "results.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.ascending",
+        "query": "",
+        "confidence": 0.7899,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange assessment results using score, large to small",
+      "command_id": "results.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.descending",
+        "query": "",
+        "confidence": 0.7899,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated offers",
+      "command_id": "offers.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.list",
+        "query": "",
+        "confidence": 0.7216,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for offers",
+      "command_id": "offers.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.count",
+        "query": "",
+        "confidence": 0.7325,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate offers mentioning \"Case200\"",
+      "command_id": "offers.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "currency-wise summary of offers",
+      "command_id": "offers.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.group",
+        "query": "",
+        "confidence": 0.7925,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back offers marked as released",
+      "command_id": "offers.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.first",
+        "query": "",
+        "confidence": 0.9042,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back offers marked as accepted",
+      "command_id": "offers.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.second",
+        "query": "",
+        "confidence": 0.9001,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which offers have an empty deadline?",
+      "command_id": "offers.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.missing",
+        "query": "",
+        "confidence": 0.9741,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which offers have a populated deadline?",
+      "command_id": "offers.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.recorded",
+        "query": "",
+        "confidence": 0.897,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange offers using offered at, small to large",
+      "command_id": "offers.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.ascending",
+        "query": "",
+        "confidence": 0.7852,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange offers using offered at, large to small",
+      "command_id": "offers.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.descending",
+        "query": "",
+        "confidence": 0.7852,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated joining records",
+      "command_id": "joining.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.list",
+        "query": "",
+        "confidence": 0.7429,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for joining records",
+      "command_id": "joining.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.count",
+        "query": "",
+        "confidence": 0.7537,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate joining records mentioning \"Case200\"",
+      "command_id": "joining.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company-wise summary of joining records",
+      "command_id": "joining.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.group",
+        "query": "",
+        "confidence": 0.7547,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back joining records marked as joined",
+      "command_id": "joining.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.first",
+        "query": "",
+        "confidence": 0.9435,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back joining records marked as accepted",
+      "command_id": "joining.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.second",
+        "query": "",
+        "confidence": 0.9392,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which joining records have an empty joining date?",
+      "command_id": "joining.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.missing",
+        "query": "",
+        "confidence": 0.9816,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which joining records have a populated joining date?",
+      "command_id": "joining.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.recorded",
+        "query": "",
+        "confidence": 0.928,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange joining records using joining date, small to large",
+      "command_id": "joining.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.ascending",
+        "query": "",
+        "confidence": 0.8171,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange joining records using joining date, large to small",
+      "command_id": "joining.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.descending",
+        "query": "",
+        "confidence": 0.8171,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated placement records",
+      "command_id": "reports.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.list",
+        "query": "",
+        "confidence": 0.748,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for placement records",
+      "command_id": "reports.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.count",
+        "query": "",
+        "confidence": 0.7586,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate placement records mentioning \"Case200\"",
+      "command_id": "reports.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company-wise summary of placement records",
+      "command_id": "reports.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.group",
+        "query": "",
+        "confidence": 0.7591,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back placement records marked as accepted",
+      "command_id": "reports.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.first",
+        "query": "",
+        "confidence": 0.9402,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back placement records marked as released",
+      "command_id": "reports.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.second",
+        "query": "",
+        "confidence": 0.9416,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which placement records have an empty joining date?",
+      "command_id": "reports.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.missing",
+        "query": "",
+        "confidence": 0.9792,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which placement records have a populated joining date?",
+      "command_id": "reports.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.recorded",
+        "query": "",
+        "confidence": 0.9195,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange placement records using offered at, small to large",
+      "command_id": "reports.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.ascending",
+        "query": "",
+        "confidence": 0.8051,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange placement records using offered at, large to small",
+      "command_id": "reports.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.descending",
+        "query": "",
+        "confidence": 0.8051,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated shortlists",
+      "command_id": "shortlists.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.list",
+        "query": "",
+        "confidence": 0.7216,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for shortlists",
+      "command_id": "shortlists.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.count",
+        "query": "",
+        "confidence": 0.7325,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate shortlists mentioning \"Case200\"",
+      "command_id": "shortlists.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "drive-wise summary of shortlists",
+      "command_id": "shortlists.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.group",
+        "query": "",
+        "confidence": 0.7925,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back shortlists marked as finalized",
+      "command_id": "shortlists.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.first",
+        "query": "",
+        "confidence": 0.9109,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back shortlists marked as draft",
+      "command_id": "shortlists.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.second",
+        "query": "",
+        "confidence": 0.9042,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which shortlists have an empty approved at?",
+      "command_id": "shortlists.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.missing",
+        "query": "",
+        "confidence": 0.9805,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which shortlists have a populated approved at?",
+      "command_id": "shortlists.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.recorded",
+        "query": "",
+        "confidence": 0.9202,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange shortlists using name, small to large",
+      "command_id": "shortlists.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.ascending",
+        "query": "",
+        "confidence": 0.7428,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange shortlists using name, large to small",
+      "command_id": "shortlists.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.descending",
+        "query": "",
+        "confidence": 0.7428,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring me the most recently updated eligibility results",
+      "command_id": "eligible.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.list",
+        "query": "",
+        "confidence": 0.7649,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Give total count for eligibility results",
+      "command_id": "eligible.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.count",
+        "query": "",
+        "confidence": 0.7751,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Locate eligibility results mentioning \"Case200\"",
+      "command_id": "eligible.search",
+      "query": "Case200",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.search",
+        "query": "Case200",
+        "confidence": 1.0,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "department-wise summary of eligibility results",
+      "command_id": "eligible.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.group",
+        "query": "",
+        "confidence": 0.7887,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back eligibility results marked as eligible",
+      "command_id": "eligible.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.first",
+        "query": "",
+        "confidence": 0.9244,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Bring back eligibility results marked as ineligible",
+      "command_id": "eligible.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.second",
+        "query": "",
+        "confidence": 0.9244,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which eligibility results have an empty cgpa?",
+      "command_id": "eligible.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.missing",
+        "query": "",
+        "confidence": 0.978,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Which eligibility results have a populated cgpa?",
+      "command_id": "eligible.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.recorded",
+        "query": "",
+        "confidence": 0.9133,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange eligibility results using cgpa, small to large",
+      "command_id": "eligible.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.ascending",
+        "query": "",
+        "confidence": 0.7817,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "Arrange eligibility results using cgpa, large to small",
+      "command_id": "eligible.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.descending",
+        "query": "",
+        "confidence": 0.7817,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    }
+  ],
+  "limitation": "Synthetic development challenge used to improve v2; not a blind real-world accuracy estimate.",
+  "baseline_correct": 0
+}

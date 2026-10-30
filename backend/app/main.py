@@ -97,7 +97,7 @@ app = FastAPI(title='PlacementOfficer API', version='0.5.0', lifespan=lifespan,d
     openapi_url=None if settings().environment=='production' else '/openapi.json')
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=settings().allowed_hosts)
 app.add_middleware(CORSMiddleware, allow_origins=settings().cors_origins, allow_credentials=True,
-                   allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allow_headers=['Authorization', 'Content-Type', 'If-Match'])
+                   allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allow_headers=['Authorization', 'Content-Type', 'If-Match', 'X-Candidate-Token'])
 app.add_middleware(SecurityLimitsMiddleware)
 from .drive_storage import router as drive_storage_router
 app.include_router(drive_storage_router)
@@ -297,7 +297,8 @@ async def me(user=Depends(current), session=Depends(db)):
     student = await session.scalar(select(Student).where(Student.user_id == user.id))
     institution = await session.get(Institution, user.institution_id)
     return {**public(user, ('password_hash', 'failures', 'locked_until')), 'permissions': sorted(await permissions(session, user)),
-            'student_id': student.id if student else None, 'editable_fields': institution.editable_fields}
+            'student_id': student.id if student else None, 'editable_fields': institution.editable_fields,
+            'ruhi_access': 'officer' in await student_service.role_names(session, user) and 'student' not in await student_service.role_names(session, user)}
 
 
 @app.post('/api/auth/reset-request')
@@ -875,3 +876,7 @@ from .outreach.analytics import router as outreach_analytics_router
 app.include_router(outreach_analytics_router)
 from .ruhi import router as ruhi_router
 app.include_router(ruhi_router)
+from .pool.router import router as pool_router
+app.include_router(pool_router)
+from .operations.calendar_workspace import router as calendar_workspace_router
+app.include_router(calendar_workspace_router)

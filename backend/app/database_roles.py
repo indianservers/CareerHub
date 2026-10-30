@@ -26,6 +26,16 @@ STUDENT_WRITE={'student_skills','student_certifications','student_projects','stu
     'application_status_events','offer_status_events','interview_checkin_tokens','communication_consents',
     'placement_notification_events','student_change_history'}
 WORKER_WRITE={'placement_message_events','placement_watchlists','placement_discovery_alerts','company_relationship_events','calendar_events','company_discovery_usage','report_schedules','report_runs','export_jobs','communication_deliveries','communication_batches','placement_notification_events','crm_follow_ups'}
+BLOCK_READ.add('ruhi_resume_analyses')
+BLOCK_READ.update({'calendar_details', 'calendar_blocks', 'calendar_preferences', 'calendar_bookings'})
+POOL_GATEWAY = {'pool_drive_settings', 'pool_colleges', 'drive_participating_colleges',
+    'external_candidates', 'pool_drive_applications', 'recruitment_audit_events',
+    'form_definitions', 'form_versions', 'form_responses', 'external_candidate_sessions',
+    'registration_verifications', 'pool_saved_views', 'form_campaigns'}
+BLOCK_READ.update(POOL_GATEWAY)
+PUBLIC_DATA.add('pool_drive_settings')
+BLOCK_READ.difference_update({'pool_drive_settings', 'pool_drive_applications'})
+STUDENT_WRITE.update({'pool_drive_applications', 'recruitment_audit_events'})
 
 def identifier(value):
     if not re.fullmatch(r'[a-z_][a-z0-9_]*',value):raise ValueError('Unsupported catalog identifier')
@@ -122,10 +132,15 @@ async def provision(connection,passwords):
             cols=','.join(identifier(col)for col in columns if col in table.c)
             await connection.execute(f'GRANT UPDATE({cols}) ON {qualified} TO campus_student_write')
         if name in AUTH_TABLES:await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
+        if name in POOL_GATEWAY:await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
+        if name == 'external_candidate_sessions':await connection.execute(f'GRANT DELETE ON {qualified} TO campus_auth')
+        if name == 'recruitment_drives':await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
         if name in {'refresh_sessions','password_resets','user_mfa_factors','auth_request_budgets'}:await connection.execute(f'GRANT INSERT,UPDATE,DELETE ON {qualified} TO campus_auth')
         if name=='users':await connection.execute(f'GRANT UPDATE(password_hash,failures,locked_until,updated_at) ON {qualified} TO campus_auth')
         if name=='students':await connection.execute(f'GRANT SELECT(id,user_id,institution_id) ON {qualified} TO campus_auth')
         if name=='document_access_logs':await connection.execute(f'GRANT INSERT ON {qualified} TO campus_auth')
+        if name=='placement_ai_usage':await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
+        if name=='document_types':await connection.execute(f'GRANT SELECT,INSERT ON {qualified} TO campus_auth')
         scoped='institution_id'in table.c or name in {'institutions','user_role_assignments','refresh_sessions','password_resets'}
         if not scoped:continue
         await connection.execute(f'ALTER TABLE {qualified} ENABLE ROW LEVEL SECURITY')

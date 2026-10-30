@@ -27,6 +27,15 @@ async def document_type(session, actor, code):
         raise HTTPException(422, 'Unknown document type')
     row = await session.scalar(select(DocumentType).where(DocumentType.institution_id == actor.institution_id, DocumentType.code == code))
     if not row:
+        # Separated student credentials cannot create shared document types.
+        # The narrow auth service initializes only the own-resume type.
+        if code == 'resume' and settings().student_database_url and 'student' in await svc.role_names(session, actor):
+            from ..database_security import factory
+            from sqlalchemy.dialects.postgresql import insert
+            async with factory(settings().auth_database_url)() as types:
+                await types.execute(insert(DocumentType).values(institution_id=actor.institution_id, code='resume', name='Resume', restricted=False).on_conflict_do_nothing(index_elements=['institution_id', 'code']))
+                await types.commit()
+            return await session.scalar(select(DocumentType).where(DocumentType.institution_id == actor.institution_id, DocumentType.code == 'resume'))
         row = DocumentType(institution_id=actor.institution_id, code=code, name=DOCUMENT_TYPES[code], restricted=code != 'resume')
         session.add(row)
         await session.flush()
@@ -103,7 +112,8 @@ async def store(file, institution=None):
 
 
 async def upload(session, actor, owner, file, code, request, previous=None, expected_version=None, commit=True):
-    if 'students.read'not in await svc.permissions(session,actor):
+    own_resume = code == 'resume' and owner.user_id == actor.id and 'student' in await svc.role_names(session, actor)
+    if 'students.read'not in await svc.permissions(session,actor) and not own_resume:
         raise HTTPException(403,'Student profiles are read-only')
     if 'student' in await svc.role_names(session, actor) and code not in {'certification_evidence', 'resume'}:
         raise HTTPException(403, 'Students may submit certification evidence or a resume')

@@ -17,6 +17,10 @@ import 'core/api/platform.dart';
 part 'core/widgets/widgets.dart';
 part 'features/auth/login_page.dart';
 part 'app/shell.dart';
+part 'features/placement/pool_workspace.dart';
+part 'features/placement/pool_form_builder.dart';
+part 'features/placement/pool_drive_wizard.dart';
+part 'features/placement/pool_public.dart';
 part 'app/workspace_navigation.dart';
 part 'shared/design_tokens.dart';
 part 'shared/workspace_chrome.dart';
@@ -51,7 +55,10 @@ part 'features/placement/eligibility_builder.dart';
 part 'features/placement/eligibility_workspace.dart';
 part 'features/placement/placement_intelligence.dart';
 part 'features/placement/connected_outreach.dart';
+part 'features/placement/ruhi.dart';
 part 'features/placement/calendar_page.dart';
+part 'features/placement/calendar_layout.dart';
+part 'features/placement/calendar_tools.dart';
 part 'features/placement/opportunities_page.dart';
 part 'features/placement/lifecycle_pages.dart';
 part 'features/placement/selection_studio.dart';
@@ -82,6 +89,11 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
     router = GoRouter(
       refreshListenable: api,
       redirect: (_, state) {
+        if (state.uri.path.startsWith('/public/calendar/') ||
+            state.uri.path.startsWith('/public/pool/') ||
+            state.uri.path.startsWith('/public/forms/')) {
+          return null;
+        }
         if (!api.ready) {
           if (!['/loading', '/login'].contains(state.matchedLocation)) {
             pendingLocation = state.uri.toString();
@@ -100,6 +112,23 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
       },
       routes: [
         GoRoute(
+          path: '/public/calendar/:token',
+          builder: (_, s) =>
+              CalendarPublicBooking(token: s.pathParameters['token']!),
+        ),
+        GoRoute(
+          path: '/public/pool/:token',
+          builder: (_, s) => PoolPublicPage(token: s.pathParameters['token']!),
+        ),
+        GoRoute(
+          path: '/public/forms/:token',
+          builder: (_, s) => PoolPublicPage(
+            token: s.pathParameters['token']!,
+            isForm: true,
+            campaign: s.uri.queryParameters['campaign'],
+          ),
+        ),
+        GoRoute(
           onExit: confirmWorkspaceExit,
           path: '/loading',
           builder: (_, _) =>
@@ -110,6 +139,46 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
           builder: (_, state, child) =>
               AppShell(path: state.uri.path, child: child),
           routes: [
+            GoRoute(onExit: confirmWorkspaceExit, path: '/pool-drives',
+              builder: (_, _) => const PoolWorkspace(),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/external-students',
+              builder: (_, _) => const PoolWorkspace(mode: 'external'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/pool-applications',
+              builder: (_, _) => const PoolWorkspace(mode: 'applications'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/pool-pipeline',
+              builder: (_, _) => const PoolWorkspace(mode: 'pipeline'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/pool-analytics',
+              builder: (_, _) => const PoolWorkspace(mode: 'analytics'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/forms',
+              builder: (_, _) => const PoolWorkspace(mode: 'forms'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/published',
+              builder: (_, _) => const PoolWorkspace(mode: 'published'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/templates',
+              builder: (_, _) => const PoolWorkspace(mode: 'templates'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/responses',
+              builder: (_, _) => const PoolWorkspace(mode: 'responses'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/analytics',
+              builder: (_, _) => const PoolWorkspace(mode: 'form-analytics'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/campaigns',
+              builder: (_, _) => const PoolWorkspace(mode: 'campaigns'),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/builder',
+              builder: (_, _) => const PoolBuilderEntry(),
+            ),
+            GoRoute(onExit: confirmWorkspaceExit, path: '/career-preparation/:module',
+              builder: (_, s) =>
+                  CareerPreparationPage(module: s.pathParameters['module']!),
+            ),
             GoRoute(path: '/', builder: (_, _) => const Dashboard()),
             GoRoute(
               onExit: confirmWorkspaceExit,
@@ -325,6 +394,14 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               path: '/placement/intelligence',
               onExit: confirmWorkspaceExit,
               builder: (_, s) => const PlacementIntelligencePage(),
+            ),
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/placement/resumes',
+              builder: (_, state) => ResumeAnalyzerPage(
+                initialSearch: state.uri.queryParameters['q'] ?? '',
+                documentId: state.uri.queryParameters['document'],
+              ),
             ),
             GoRoute(
               path: '/placement/requirements',

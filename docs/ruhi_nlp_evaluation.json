@@ -1,0 +1,2611 @@
+{
+  "model": "ruhi-tfidf-2",
+  "training_examples": 1400,
+  "development_examples": 400,
+  "heldout_examples": 200,
+  "commands": 200,
+  "correct": 200,
+  "results": [
+    {
+      "text": "display students latest",
+      "command_id": "students.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.list",
+        "query": "",
+        "confidence": 0.9299,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "students total count",
+      "command_id": "students.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.count",
+        "query": "",
+        "confidence": 0.7658,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find students for \"HoldoutValue\"",
+      "command_id": "students.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.search",
+        "query": "HoldoutValue",
+        "confidence": 0.7809,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group students counts by department",
+      "command_id": "students.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.group",
+        "query": "",
+        "confidence": 0.8248,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "active students only",
+      "command_id": "students.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.first",
+        "query": "",
+        "confidence": 0.9783,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "passed students only",
+      "command_id": "students.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.second",
+        "query": "",
+        "confidence": 0.9776,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "students missing department",
+      "command_id": "students.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.missing",
+        "query": "",
+        "confidence": 0.8715,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded department in students",
+      "command_id": "students.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.recorded",
+        "query": "",
+        "confidence": 0.8057,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending students by cgpa",
+      "command_id": "students.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.ascending",
+        "query": "",
+        "confidence": 0.9824,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending students by cgpa",
+      "command_id": "students.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "students.descending",
+        "query": "",
+        "confidence": 0.9824,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display academic records latest",
+      "command_id": "academics.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.list",
+        "query": "",
+        "confidence": 0.9365,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "academic records total count",
+      "command_id": "academics.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.count",
+        "query": "",
+        "confidence": 0.796,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find academic records for \"HoldoutValue\"",
+      "command_id": "academics.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8112,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group academic records counts by department",
+      "command_id": "academics.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.group",
+        "query": "",
+        "confidence": 0.8422,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "verified academic records only",
+      "command_id": "academics.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.first",
+        "query": "",
+        "confidence": 0.98,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "pending academic records only",
+      "command_id": "academics.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.second",
+        "query": "",
+        "confidence": 0.9805,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "academic records missing sgpa",
+      "command_id": "academics.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.missing",
+        "query": "",
+        "confidence": 0.8846,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded sgpa in academic records",
+      "command_id": "academics.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.recorded",
+        "query": "",
+        "confidence": 0.8341,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending academic records by sgpa",
+      "command_id": "academics.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.ascending",
+        "query": "",
+        "confidence": 0.9815,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending academic records by sgpa",
+      "command_id": "academics.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "academics.descending",
+        "query": "",
+        "confidence": 0.9815,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display backlog attempts latest",
+      "command_id": "backlogs.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.list",
+        "query": "",
+        "confidence": 0.9447,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "backlog attempts total count",
+      "command_id": "backlogs.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.count",
+        "query": "",
+        "confidence": 0.8207,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find backlog attempts for \"HoldoutValue\"",
+      "command_id": "backlogs.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8237,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group backlog attempts counts by department",
+      "command_id": "backlogs.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.group",
+        "query": "",
+        "confidence": 0.8488,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "failed backlog attempts only",
+      "command_id": "backlogs.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.first",
+        "query": "",
+        "confidence": 0.9817,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "absent backlog attempts only",
+      "command_id": "backlogs.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.second",
+        "query": "",
+        "confidence": 0.9817,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "backlog attempts missing exam date",
+      "command_id": "backlogs.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.missing",
+        "query": "",
+        "confidence": 0.9168,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded exam date in backlog attempts",
+      "command_id": "backlogs.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.recorded",
+        "query": "",
+        "confidence": 0.8828,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending backlog attempts by attempt",
+      "command_id": "backlogs.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.ascending",
+        "query": "",
+        "confidence": 0.9851,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending backlog attempts by attempt",
+      "command_id": "backlogs.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "backlogs.descending",
+        "query": "",
+        "confidence": 0.9851,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display student skills latest",
+      "command_id": "skills.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.list",
+        "query": "",
+        "confidence": 0.9458,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "student skills total count",
+      "command_id": "skills.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.count",
+        "query": "",
+        "confidence": 0.8245,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find student skills for \"HoldoutValue\"",
+      "command_id": "skills.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8267,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group student skills counts by skill",
+      "command_id": "skills.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.group",
+        "query": "",
+        "confidence": 0.8589,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "verified student skills only",
+      "command_id": "skills.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.first",
+        "query": "",
+        "confidence": 0.9826,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "pending student skills only",
+      "command_id": "skills.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.second",
+        "query": "",
+        "confidence": 0.9831,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "student skills missing proficiency",
+      "command_id": "skills.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.missing",
+        "query": "",
+        "confidence": 0.905,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded proficiency in student skills",
+      "command_id": "skills.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.recorded",
+        "query": "",
+        "confidence": 0.8608,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending student skills by skill",
+      "command_id": "skills.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.ascending",
+        "query": "",
+        "confidence": 0.9846,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending student skills by skill",
+      "command_id": "skills.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "skills.descending",
+        "query": "",
+        "confidence": 0.9846,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display certifications latest",
+      "command_id": "certifications.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.list",
+        "query": "",
+        "confidence": 0.9299,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "certifications total count",
+      "command_id": "certifications.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.count",
+        "query": "",
+        "confidence": 0.7658,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find certifications for \"HoldoutValue\"",
+      "command_id": "certifications.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.search",
+        "query": "HoldoutValue",
+        "confidence": 0.7809,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group certifications counts by issuer",
+      "command_id": "certifications.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.group",
+        "query": "",
+        "confidence": 0.8532,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "verified certifications only",
+      "command_id": "certifications.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.first",
+        "query": "",
+        "confidence": 0.9783,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "pending certifications only",
+      "command_id": "certifications.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.second",
+        "query": "",
+        "confidence": 0.9787,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "certifications missing expiry date",
+      "command_id": "certifications.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.missing",
+        "query": "",
+        "confidence": 0.8974,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded expiry date in certifications",
+      "command_id": "certifications.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.recorded",
+        "query": "",
+        "confidence": 0.8527,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending certifications by expiry date",
+      "command_id": "certifications.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.ascending",
+        "query": "",
+        "confidence": 0.9868,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending certifications by expiry date",
+      "command_id": "certifications.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "certifications.descending",
+        "query": "",
+        "confidence": 0.9868,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display companies latest",
+      "command_id": "companies.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.list",
+        "query": "",
+        "confidence": 0.9299,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "companies total count",
+      "command_id": "companies.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.count",
+        "query": "",
+        "confidence": 0.7658,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find companies for \"HoldoutValue\"",
+      "command_id": "companies.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.search",
+        "query": "HoldoutValue",
+        "confidence": 0.7809,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group companies counts by industry",
+      "command_id": "companies.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.group",
+        "query": "",
+        "confidence": 0.8532,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "active companies only",
+      "command_id": "companies.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.first",
+        "query": "",
+        "confidence": 0.9783,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "prospect companies only",
+      "command_id": "companies.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.second",
+        "query": "",
+        "confidence": 0.9776,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "companies missing website",
+      "command_id": "companies.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.missing",
+        "query": "",
+        "confidence": 0.8869,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded website in companies",
+      "command_id": "companies.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.recorded",
+        "query": "",
+        "confidence": 0.8314,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending companies by name",
+      "command_id": "companies.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.ascending",
+        "query": "",
+        "confidence": 0.9845,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending companies by name",
+      "command_id": "companies.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "companies.descending",
+        "query": "",
+        "confidence": 0.9845,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display HR contacts latest",
+      "command_id": "contacts.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.list",
+        "query": "",
+        "confidence": 0.9458,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "HR contacts total count",
+      "command_id": "contacts.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.count",
+        "query": "",
+        "confidence": 0.8245,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find HR contacts for \"HoldoutValue\"",
+      "command_id": "contacts.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8267,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group HR contacts counts by company",
+      "command_id": "contacts.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.group",
+        "query": "",
+        "confidence": 0.8387,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "active HR contacts only",
+      "command_id": "contacts.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.first",
+        "query": "",
+        "confidence": 0.9826,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "inactive HR contacts only",
+      "command_id": "contacts.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.second",
+        "query": "",
+        "confidence": 0.9815,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "HR contacts missing designation",
+      "command_id": "contacts.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.missing",
+        "query": "",
+        "confidence": 0.905,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded designation in HR contacts",
+      "command_id": "contacts.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.recorded",
+        "query": "",
+        "confidence": 0.8608,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending HR contacts by name",
+      "command_id": "contacts.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.ascending",
+        "query": "",
+        "confidence": 0.9879,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending HR contacts by name",
+      "command_id": "contacts.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "contacts.descending",
+        "query": "",
+        "confidence": 0.9879,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display company follow-ups latest",
+      "command_id": "follow-ups.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.list",
+        "query": "",
+        "confidence": 0.9538,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company follow-ups total count",
+      "command_id": "follow-ups.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.count",
+        "query": "",
+        "confidence": 0.8527,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find company follow-ups for \"HoldoutValue\"",
+      "command_id": "follow-ups.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8506,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group company follow-ups counts by priority",
+      "command_id": "follow-ups.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.group",
+        "query": "",
+        "confidence": 0.8832,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "pending company follow-ups only",
+      "command_id": "follow-ups.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.first",
+        "query": "",
+        "confidence": 0.9854,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "completed company follow-ups only",
+      "command_id": "follow-ups.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.second",
+        "query": "",
+        "confidence": 0.9843,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "company follow-ups missing due at",
+      "command_id": "follow-ups.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.missing",
+        "query": "",
+        "confidence": 0.9184,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded due at in company follow-ups",
+      "command_id": "follow-ups.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.recorded",
+        "query": "",
+        "confidence": 0.8857,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending company follow-ups by due at",
+      "command_id": "follow-ups.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.ascending",
+        "query": "",
+        "confidence": 0.9936,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending company follow-ups by due at",
+      "command_id": "follow-ups.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "follow-ups.descending",
+        "query": "",
+        "confidence": 0.9936,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display communication deliveries latest",
+      "command_id": "communications.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.list",
+        "query": "",
+        "confidence": 0.9458,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "communication deliveries total count",
+      "command_id": "communications.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.count",
+        "query": "",
+        "confidence": 0.8245,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find communication deliveries for \"HoldoutValue\"",
+      "command_id": "communications.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8267,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group communication deliveries counts by channel",
+      "command_id": "communications.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.group",
+        "query": "",
+        "confidence": 0.8718,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "sent communication deliveries only",
+      "command_id": "communications.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.first",
+        "query": "",
+        "confidence": 0.9815,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "failed communication deliveries only",
+      "command_id": "communications.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.second",
+        "query": "",
+        "confidence": 0.982,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "communication deliveries missing read at",
+      "command_id": "communications.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.missing",
+        "query": "",
+        "confidence": 0.9145,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded read at in communication deliveries",
+      "command_id": "communications.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.recorded",
+        "query": "",
+        "confidence": 0.8797,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending communication deliveries by attempts",
+      "command_id": "communications.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.ascending",
+        "query": "",
+        "confidence": 0.9821,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending communication deliveries by attempts",
+      "command_id": "communications.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "communications.descending",
+        "query": "",
+        "confidence": 0.9821,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display job openings latest",
+      "command_id": "jobs.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.list",
+        "query": "",
+        "confidence": 0.9447,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "job openings total count",
+      "command_id": "jobs.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.count",
+        "query": "",
+        "confidence": 0.8207,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find job openings for \"HoldoutValue\"",
+      "command_id": "jobs.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8237,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group job openings counts by company",
+      "command_id": "jobs.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.group",
+        "query": "",
+        "confidence": 0.8365,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "open job openings only",
+      "command_id": "jobs.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.first",
+        "query": "",
+        "confidence": 0.9812,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "closed job openings only",
+      "command_id": "jobs.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.second",
+        "query": "",
+        "confidence": 0.9812,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "job openings missing deadline",
+      "command_id": "jobs.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.missing",
+        "query": "",
+        "confidence": 0.8924,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded deadline in job openings",
+      "command_id": "jobs.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.recorded",
+        "query": "",
+        "confidence": 0.8453,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending job openings by deadline",
+      "command_id": "jobs.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.ascending",
+        "query": "",
+        "confidence": 0.9831,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending job openings by deadline",
+      "command_id": "jobs.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "jobs.descending",
+        "query": "",
+        "confidence": 0.9831,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display recruitment drives latest",
+      "command_id": "drives.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.list",
+        "query": "",
+        "confidence": 0.9458,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recruitment drives total count",
+      "command_id": "drives.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.count",
+        "query": "",
+        "confidence": 0.8245,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find recruitment drives for \"HoldoutValue\"",
+      "command_id": "drives.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8267,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group recruitment drives counts by academic year",
+      "command_id": "drives.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.group",
+        "query": "",
+        "confidence": 0.8867,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "published recruitment drives only",
+      "command_id": "drives.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.first",
+        "query": "",
+        "confidence": 0.9815,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "draft recruitment drives only",
+      "command_id": "drives.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.second",
+        "query": "",
+        "confidence": 0.982,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recruitment drives missing scheduled at",
+      "command_id": "drives.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.missing",
+        "query": "",
+        "confidence": 0.9,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded scheduled at in recruitment drives",
+      "command_id": "drives.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.recorded",
+        "query": "",
+        "confidence": 0.8601,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending recruitment drives by scheduled at",
+      "command_id": "drives.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.ascending",
+        "query": "",
+        "confidence": 0.9918,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending recruitment drives by scheduled at",
+      "command_id": "drives.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "drives.descending",
+        "query": "",
+        "confidence": 0.9918,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display applications latest",
+      "command_id": "applications.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.list",
+        "query": "",
+        "confidence": 0.9299,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "applications total count",
+      "command_id": "applications.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.count",
+        "query": "",
+        "confidence": 0.7658,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find applications for \"HoldoutValue\"",
+      "command_id": "applications.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.search",
+        "query": "HoldoutValue",
+        "confidence": 0.7809,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group applications counts by company",
+      "command_id": "applications.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.group",
+        "query": "",
+        "confidence": 0.808,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "shortlisted applications only",
+      "command_id": "applications.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.first",
+        "query": "",
+        "confidence": 0.9776,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "rejected applications only",
+      "command_id": "applications.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.second",
+        "query": "",
+        "confidence": 0.9778,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "applications missing job role",
+      "command_id": "applications.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.missing",
+        "query": "",
+        "confidence": 0.9046,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded job role in applications",
+      "command_id": "applications.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.recorded",
+        "query": "",
+        "confidence": 0.8601,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending applications by applied at",
+      "command_id": "applications.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.ascending",
+        "query": "",
+        "confidence": 0.9918,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending applications by applied at",
+      "command_id": "applications.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "applications.descending",
+        "query": "",
+        "confidence": 0.9918,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display interviews latest",
+      "command_id": "interviews.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.list",
+        "query": "",
+        "confidence": 0.9299,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "interviews total count",
+      "command_id": "interviews.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.count",
+        "query": "",
+        "confidence": 0.7658,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find interviews for \"HoldoutValue\"",
+      "command_id": "interviews.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.search",
+        "query": "HoldoutValue",
+        "confidence": 0.7809,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group interviews counts by company",
+      "command_id": "interviews.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.group",
+        "query": "",
+        "confidence": 0.808,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "scheduled interviews only",
+      "command_id": "interviews.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.first",
+        "query": "",
+        "confidence": 0.9685,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "completed interviews only",
+      "command_id": "interviews.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.second",
+        "query": "",
+        "confidence": 0.9778,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "interviews missing venue",
+      "command_id": "interviews.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.missing",
+        "query": "",
+        "confidence": 0.8869,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded venue in interviews",
+      "command_id": "interviews.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.recorded",
+        "query": "",
+        "confidence": 0.8314,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending interviews by scheduled at",
+      "command_id": "interviews.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.ascending",
+        "query": "",
+        "confidence": 0.9897,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending interviews by scheduled at",
+      "command_id": "interviews.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "interviews.descending",
+        "query": "",
+        "confidence": 0.9897,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display interview attendance records latest",
+      "command_id": "attendance.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.list",
+        "query": "",
+        "confidence": 0.9503,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "interview attendance records total count",
+      "command_id": "attendance.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.count",
+        "query": "",
+        "confidence": 0.8447,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find interview attendance records for \"HoldoutValue\"",
+      "command_id": "attendance.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8494,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group interview attendance records counts by company",
+      "command_id": "attendance.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.group",
+        "query": "",
+        "confidence": 0.8551,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "present interview attendance records only",
+      "command_id": "attendance.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.first",
+        "query": "",
+        "confidence": 0.98,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "absent interview attendance records only",
+      "command_id": "attendance.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.second",
+        "query": "",
+        "confidence": 0.9833,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "interview attendance records missing scheduled at",
+      "command_id": "attendance.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.missing",
+        "query": "",
+        "confidence": 0.9056,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded scheduled at in interview attendance records",
+      "command_id": "attendance.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.recorded",
+        "query": "",
+        "confidence": 0.8736,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending interview attendance records by scheduled at",
+      "command_id": "attendance.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.ascending",
+        "query": "",
+        "confidence": 0.9923,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending interview attendance records by scheduled at",
+      "command_id": "attendance.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "attendance.descending",
+        "query": "",
+        "confidence": 0.9923,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display assessment results latest",
+      "command_id": "results.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.list",
+        "query": "",
+        "confidence": 0.9419,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "assessment results total count",
+      "command_id": "results.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.count",
+        "query": "",
+        "confidence": 0.8126,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find assessment results for \"HoldoutValue\"",
+      "command_id": "results.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8204,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group assessment results counts by title",
+      "command_id": "results.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.group",
+        "query": "",
+        "confidence": 0.8698,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "cleared assessment results only",
+      "command_id": "results.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.first",
+        "query": "",
+        "confidence": 0.9805,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "rejected assessment results only",
+      "command_id": "results.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.second",
+        "query": "",
+        "confidence": 0.9809,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "assessment results missing score",
+      "command_id": "results.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.missing",
+        "query": "",
+        "confidence": 0.8924,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded score in assessment results",
+      "command_id": "results.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.recorded",
+        "query": "",
+        "confidence": 0.8435,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending assessment results by score",
+      "command_id": "results.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.ascending",
+        "query": "",
+        "confidence": 0.983,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending assessment results by score",
+      "command_id": "results.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "results.descending",
+        "query": "",
+        "confidence": 0.983,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display offers latest",
+      "command_id": "offers.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.list",
+        "query": "",
+        "confidence": 0.9299,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "offers total count",
+      "command_id": "offers.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.count",
+        "query": "",
+        "confidence": 0.7658,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find offers for \"HoldoutValue\"",
+      "command_id": "offers.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.search",
+        "query": "HoldoutValue",
+        "confidence": 0.7809,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group offers counts by currency",
+      "command_id": "offers.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.group",
+        "query": "",
+        "confidence": 0.8532,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "released offers only",
+      "command_id": "offers.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.first",
+        "query": "",
+        "confidence": 0.9778,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "accepted offers only",
+      "command_id": "offers.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.second",
+        "query": "",
+        "confidence": 0.9783,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "offers missing deadline",
+      "command_id": "offers.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.missing",
+        "query": "",
+        "confidence": 0.8709,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded deadline in offers",
+      "command_id": "offers.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.recorded",
+        "query": "",
+        "confidence": 0.8105,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending offers by offered at",
+      "command_id": "offers.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.ascending",
+        "query": "",
+        "confidence": 0.991,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending offers by offered at",
+      "command_id": "offers.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "offers.descending",
+        "query": "",
+        "confidence": 0.991,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display joining records latest",
+      "command_id": "joining.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.list",
+        "query": "",
+        "confidence": 0.9359,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "joining records total count",
+      "command_id": "joining.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.count",
+        "query": "",
+        "confidence": 0.7935,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find joining records for \"HoldoutValue\"",
+      "command_id": "joining.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8093,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group joining records counts by company",
+      "command_id": "joining.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.group",
+        "query": "",
+        "confidence": 0.8268,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "joined joining records only",
+      "command_id": "joining.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.first",
+        "query": "",
+        "confidence": 0.979,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "accepted joining records only",
+      "command_id": "joining.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.second",
+        "query": "",
+        "confidence": 0.9799,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "joining records missing joining date",
+      "command_id": "joining.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.missing",
+        "query": "",
+        "confidence": 0.9043,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded joining date in joining records",
+      "command_id": "joining.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.recorded",
+        "query": "",
+        "confidence": 0.8712,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending joining records by joining date",
+      "command_id": "joining.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.ascending",
+        "query": "",
+        "confidence": 0.9879,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending joining records by joining date",
+      "command_id": "joining.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "joining.descending",
+        "query": "",
+        "confidence": 0.9879,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display placement records latest",
+      "command_id": "reports.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.list",
+        "query": "",
+        "confidence": 0.9373,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "placement records total count",
+      "command_id": "reports.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.count",
+        "query": "",
+        "confidence": 0.7986,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find placement records for \"HoldoutValue\"",
+      "command_id": "reports.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8131,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group placement records counts by company",
+      "command_id": "reports.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.group",
+        "query": "",
+        "confidence": 0.8294,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "accepted placement records only",
+      "command_id": "reports.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.first",
+        "query": "",
+        "confidence": 0.9802,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "released placement records only",
+      "command_id": "reports.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.second",
+        "query": "",
+        "confidence": 0.9797,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "placement records missing joining date",
+      "command_id": "reports.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.missing",
+        "query": "",
+        "confidence": 0.8929,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded joining date in placement records",
+      "command_id": "reports.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.recorded",
+        "query": "",
+        "confidence": 0.8543,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending placement records by offered at",
+      "command_id": "reports.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.ascending",
+        "query": "",
+        "confidence": 0.9916,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending placement records by offered at",
+      "command_id": "reports.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "reports.descending",
+        "query": "",
+        "confidence": 0.9916,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display shortlists latest",
+      "command_id": "shortlists.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.list",
+        "query": "",
+        "confidence": 0.9299,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "shortlists total count",
+      "command_id": "shortlists.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.count",
+        "query": "",
+        "confidence": 0.7658,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find shortlists for \"HoldoutValue\"",
+      "command_id": "shortlists.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.search",
+        "query": "HoldoutValue",
+        "confidence": 0.7809,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group shortlists counts by drive",
+      "command_id": "shortlists.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.group",
+        "query": "",
+        "confidence": 0.8532,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "finalized shortlists only",
+      "command_id": "shortlists.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.first",
+        "query": "",
+        "confidence": 0.9776,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "draft shortlists only",
+      "command_id": "shortlists.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.second",
+        "query": "",
+        "confidence": 0.9778,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "shortlists missing approved at",
+      "command_id": "shortlists.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.missing",
+        "query": "",
+        "confidence": 0.9,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded approved at in shortlists",
+      "command_id": "shortlists.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.recorded",
+        "query": "",
+        "confidence": 0.8574,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending shortlists by name",
+      "command_id": "shortlists.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.ascending",
+        "query": "",
+        "confidence": 0.9845,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending shortlists by name",
+      "command_id": "shortlists.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "shortlists.descending",
+        "query": "",
+        "confidence": 0.9845,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "display eligibility results latest",
+      "command_id": "eligible.list",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.list",
+        "query": "",
+        "confidence": 0.9419,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "eligibility results total count",
+      "command_id": "eligible.count",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.count",
+        "query": "",
+        "confidence": 0.8126,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "find eligibility results for \"HoldoutValue\"",
+      "command_id": "eligible.search",
+      "query": "HoldoutValue",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.search",
+        "query": "HoldoutValue",
+        "confidence": 0.8204,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "group eligibility results counts by department",
+      "command_id": "eligible.group",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.group",
+        "query": "",
+        "confidence": 0.8473,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "eligible eligibility results only",
+      "command_id": "eligible.first",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.first",
+        "query": "",
+        "confidence": 0.9805,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ineligible eligibility results only",
+      "command_id": "eligible.second",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.second",
+        "query": "",
+        "confidence": 0.9805,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "eligibility results missing cgpa",
+      "command_id": "eligible.missing",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.missing",
+        "query": "",
+        "confidence": 0.888,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "recorded cgpa in eligibility results",
+      "command_id": "eligible.recorded",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.recorded",
+        "query": "",
+        "confidence": 0.8364,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "ascending eligibility results by cgpa",
+      "command_id": "eligible.ascending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.ascending",
+        "query": "",
+        "confidence": 0.9852,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    },
+    {
+      "text": "descending eligibility results by cgpa",
+      "command_id": "eligible.descending",
+      "query": "",
+      "prediction": {
+        "status": "matched",
+        "command_id": "eligible.descending",
+        "query": "",
+        "confidence": 0.9852,
+        "model": "ruhi-tfidf-2"
+      },
+      "correct": true
+    }
+  ],
+  "limitation": "Synthetic template-held-out examples; not independent real-world or user-validated accuracy."
+}

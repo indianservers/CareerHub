@@ -8,7 +8,7 @@ depends_on = None
 
 
 def upgrade():
-    from backend.app.ruhi import ResumeAnalysis
+    from backend.app.ruhi_models import ResumeAnalysis
     ResumeAnalysis.__table__.create(op.get_bind())
 
 

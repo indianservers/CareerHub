@@ -78,6 +78,26 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
             response=await client.get(path);assert response.status_code==200,(path,response.status_code,response.text[:200])
         assert (await client.get(f'/api/v1/students/{ident("peer")}/360')).status_code==404
         assert (await client.get(f'/api/v1/students/{ident("foreign")}/360')).status_code==404
+        # Students may submit resumes; Ruhi itself is officer-only.
+        from .test_ruhi import pdf
+        response=await client.post(f'/api/v1/students/{ident("own")}/documents',
+            data={'document_type_code':'resume'},files={'file':('resume.pdf',pdf(),'application/pdf')})
+        assert response.status_code==201,response.text
+        assert (await client.get('/api/v1/ruhi/resumes')).status_code==403
+        import httpx
+        from pydantic import SecretStr
+        from backend.app import ruhi
+        original_client=httpx.AsyncClient
+        def provider(request):
+            return httpx.Response(200,json={'choices':[{'message':{'content':json.dumps({'intent':'my_profile','query':'','reply':'Open your profile.'})}}]})
+        with monkeypatch.context() as provider_patch:
+            provider_patch.setattr(settings(),'ruhi_api_url','https://llm.example.com/v1/chat/completions')
+            provider_patch.setattr(settings(),'ruhi_api_key',SecretStr('test-key'))
+            provider_patch.setattr(settings(),'ruhi_model','test-model')
+            provider_patch.setattr(ruhi.httpx,'AsyncClient',lambda **kwargs:original_client(transport=httpx.MockTransport(provider),**kwargs))
+            response=await client.post('/api/v1/ruhi/chat',json={'message':'Open my profile','allow_external_processing':True})
+            assert response.status_code==403,response.text
+        report['ruhi_student_upload_and_officer_only_access']=True
         response=await client.post(f'/api/v1/students/{ident("own")}/skills',json={'name':'Python','proficiency':'intermediate'})
         assert response.status_code==403,response.text
         assert (await client.post(f'/api/v1/students/{ident("peer")}/skills',json={'name':'Python'})).status_code==403

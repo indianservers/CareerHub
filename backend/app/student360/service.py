@@ -135,6 +135,11 @@ async def allowed_fields(session, actor, section):
 
 async def profile_mutation_guard(request:Request,actor=Depends(current),session=Depends(db)):
     if request.method not in {'GET','HEAD','OPTIONS'} and 'students.read'not in await permissions(session,actor):
+        # Resume submission is the only student document-write exception.
+        # upload() independently verifies ownership and document type.
+        import re
+        if request.method == 'POST' and re.fullmatch(r'/api/v1/students/[^/]+/documents(?:/[^/]+/versions)?', request.url.path) and 'student' in await role_names(session, actor):
+            return
         raise HTTPException(403,'Student profiles are read-only. Contact the placement office for corrections.')
 
 

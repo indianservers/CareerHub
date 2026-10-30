@@ -1,0 +1,4342 @@
+[
+  {
+    "id": "students.list",
+    "number": 1,
+    "category": "Students",
+    "command": "Show recent students",
+    "expected_result": "Up to 10 students, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.count",
+    "number": 2,
+    "category": "Students",
+    "command": "Count all students",
+    "expected_result": "Exact number of visible students in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.search",
+    "number": 3,
+    "category": "Students",
+    "command": "Search students for {query}",
+    "expected_result": "Up to 10 students matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.group",
+    "number": 4,
+    "category": "Students",
+    "command": "Break down students by department",
+    "expected_result": "Counts of students grouped by department. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "department"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.first",
+    "number": 5,
+    "category": "Students",
+    "command": "Show active students",
+    "expected_result": "Up to 10 students with status = active, plus the matching total.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "active"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.second",
+    "number": 6,
+    "category": "Students",
+    "command": "Show passed students",
+    "expected_result": "Up to 10 students with status = passed, plus the matching total.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "passed"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.missing",
+    "number": 7,
+    "category": "Students",
+    "command": "Show students without department",
+    "expected_result": "Up to 10 students whose department is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "department",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.recorded",
+    "number": 8,
+    "category": "Students",
+    "command": "Show students with department recorded",
+    "expected_result": "Up to 10 students whose department is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "department",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.ascending",
+    "number": 9,
+    "category": "Students",
+    "command": "Sort students by cgpa ascending",
+    "expected_result": "Up to 10 students ordered by cgpa from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "cgpa",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "students.descending",
+    "number": 10,
+    "category": "Students",
+    "command": "Sort students by cgpa descending",
+    "expected_result": "Up to 10 students ordered by cgpa from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/students/query",
+    "module": "students",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "cgpa",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/students"
+  },
+  {
+    "id": "academics.list",
+    "number": 11,
+    "category": "Academic Records",
+    "command": "Show recent academic records",
+    "expected_result": "Up to 10 academic records, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.count",
+    "number": 12,
+    "category": "Academic Records",
+    "command": "Count all academic records",
+    "expected_result": "Exact number of visible academic records in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.search",
+    "number": 13,
+    "category": "Academic Records",
+    "command": "Search academic records for {query}",
+    "expected_result": "Up to 10 academic records matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.group",
+    "number": 14,
+    "category": "Academic Records",
+    "command": "Break down academic records by department",
+    "expected_result": "Counts of academic records grouped by department. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "department"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.first",
+    "number": 15,
+    "category": "Academic Records",
+    "command": "Show verified academic records",
+    "expected_result": "Up to 10 academic records with verification = verified, plus the matching total.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "verification",
+        "operator": "eq",
+        "value": "verified"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.second",
+    "number": 16,
+    "category": "Academic Records",
+    "command": "Show pending academic records",
+    "expected_result": "Up to 10 academic records with verification = pending, plus the matching total.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "verification",
+        "operator": "eq",
+        "value": "pending"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.missing",
+    "number": 17,
+    "category": "Academic Records",
+    "command": "Show academic records without sgpa",
+    "expected_result": "Up to 10 academic records whose sgpa is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "sgpa",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.recorded",
+    "number": 18,
+    "category": "Academic Records",
+    "command": "Show academic records with sgpa recorded",
+    "expected_result": "Up to 10 academic records whose sgpa is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "sgpa",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.ascending",
+    "number": 19,
+    "category": "Academic Records",
+    "command": "Sort academic records by sgpa ascending",
+    "expected_result": "Up to 10 academic records ordered by sgpa from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "sgpa",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "academics.descending",
+    "number": 20,
+    "category": "Academic Records",
+    "command": "Sort academic records by sgpa descending",
+    "expected_result": "Up to 10 academic records ordered by sgpa from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/academics/query",
+    "module": "academics",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "sgpa",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/academics"
+  },
+  {
+    "id": "backlogs.list",
+    "number": 21,
+    "category": "Backlog Attempts",
+    "command": "Show recent backlog attempts",
+    "expected_result": "Up to 10 backlog attempts, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.count",
+    "number": 22,
+    "category": "Backlog Attempts",
+    "command": "Count all backlog attempts",
+    "expected_result": "Exact number of visible backlog attempts in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.search",
+    "number": 23,
+    "category": "Backlog Attempts",
+    "command": "Search backlog attempts for {query}",
+    "expected_result": "Up to 10 backlog attempts matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.group",
+    "number": 24,
+    "category": "Backlog Attempts",
+    "command": "Break down backlog attempts by department",
+    "expected_result": "Counts of backlog attempts grouped by department. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "department"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.first",
+    "number": 25,
+    "category": "Backlog Attempts",
+    "command": "Show failed backlog attempts",
+    "expected_result": "Up to 10 backlog attempts with result = failed, plus the matching total.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "result",
+        "operator": "eq",
+        "value": "failed"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.second",
+    "number": 26,
+    "category": "Backlog Attempts",
+    "command": "Show absent backlog attempts",
+    "expected_result": "Up to 10 backlog attempts with result = absent, plus the matching total.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "result",
+        "operator": "eq",
+        "value": "absent"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.missing",
+    "number": 27,
+    "category": "Backlog Attempts",
+    "command": "Show backlog attempts without exam date",
+    "expected_result": "Up to 10 backlog attempts whose exam date is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "exam_date",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.recorded",
+    "number": 28,
+    "category": "Backlog Attempts",
+    "command": "Show backlog attempts with exam date recorded",
+    "expected_result": "Up to 10 backlog attempts whose exam date is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "exam_date",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.ascending",
+    "number": 29,
+    "category": "Backlog Attempts",
+    "command": "Sort backlog attempts by attempt ascending",
+    "expected_result": "Up to 10 backlog attempts ordered by attempt from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "attempt",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "backlogs.descending",
+    "number": 30,
+    "category": "Backlog Attempts",
+    "command": "Sort backlog attempts by attempt descending",
+    "expected_result": "Up to 10 backlog attempts ordered by attempt from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/backlogs/query",
+    "module": "backlogs",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "attempt",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/backlogs"
+  },
+  {
+    "id": "skills.list",
+    "number": 31,
+    "category": "Student Skills",
+    "command": "Show recent student skills",
+    "expected_result": "Up to 10 student skills, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.count",
+    "number": 32,
+    "category": "Student Skills",
+    "command": "Count all student skills",
+    "expected_result": "Exact number of visible student skills in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.search",
+    "number": 33,
+    "category": "Student Skills",
+    "command": "Search student skills for {query}",
+    "expected_result": "Up to 10 student skills matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.group",
+    "number": 34,
+    "category": "Student Skills",
+    "command": "Break down student skills by skill",
+    "expected_result": "Counts of student skills grouped by skill. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "skill"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.first",
+    "number": 35,
+    "category": "Student Skills",
+    "command": "Show verified student skills",
+    "expected_result": "Up to 10 student skills with verification = verified, plus the matching total.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "verification",
+        "operator": "eq",
+        "value": "verified"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.second",
+    "number": 36,
+    "category": "Student Skills",
+    "command": "Show pending student skills",
+    "expected_result": "Up to 10 student skills with verification = pending, plus the matching total.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "verification",
+        "operator": "eq",
+        "value": "pending"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.missing",
+    "number": 37,
+    "category": "Student Skills",
+    "command": "Show student skills without proficiency",
+    "expected_result": "Up to 10 student skills whose proficiency is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "proficiency",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.recorded",
+    "number": 38,
+    "category": "Student Skills",
+    "command": "Show student skills with proficiency recorded",
+    "expected_result": "Up to 10 student skills whose proficiency is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "proficiency",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.ascending",
+    "number": 39,
+    "category": "Student Skills",
+    "command": "Sort student skills by skill ascending",
+    "expected_result": "Up to 10 student skills ordered by skill from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "skill",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "skills.descending",
+    "number": 40,
+    "category": "Student Skills",
+    "command": "Sort student skills by skill descending",
+    "expected_result": "Up to 10 student skills ordered by skill from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/skills/query",
+    "module": "skills",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "skill",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/skills"
+  },
+  {
+    "id": "certifications.list",
+    "number": 41,
+    "category": "Certifications",
+    "command": "Show recent certifications",
+    "expected_result": "Up to 10 certifications, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.count",
+    "number": 42,
+    "category": "Certifications",
+    "command": "Count all certifications",
+    "expected_result": "Exact number of visible certifications in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.search",
+    "number": 43,
+    "category": "Certifications",
+    "command": "Search certifications for {query}",
+    "expected_result": "Up to 10 certifications matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.group",
+    "number": 44,
+    "category": "Certifications",
+    "command": "Break down certifications by issuer",
+    "expected_result": "Counts of certifications grouped by issuer. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "issuer"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.first",
+    "number": 45,
+    "category": "Certifications",
+    "command": "Show verified certifications",
+    "expected_result": "Up to 10 certifications with verification = verified, plus the matching total.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "verification",
+        "operator": "eq",
+        "value": "verified"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.second",
+    "number": 46,
+    "category": "Certifications",
+    "command": "Show pending certifications",
+    "expected_result": "Up to 10 certifications with verification = pending, plus the matching total.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "verification",
+        "operator": "eq",
+        "value": "pending"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.missing",
+    "number": 47,
+    "category": "Certifications",
+    "command": "Show certifications without expiry date",
+    "expected_result": "Up to 10 certifications whose expiry date is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "expiry_date",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.recorded",
+    "number": 48,
+    "category": "Certifications",
+    "command": "Show certifications with expiry date recorded",
+    "expected_result": "Up to 10 certifications whose expiry date is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "expiry_date",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.ascending",
+    "number": 49,
+    "category": "Certifications",
+    "command": "Sort certifications by expiry date ascending",
+    "expected_result": "Up to 10 certifications ordered by expiry date from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "expiry_date",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "certifications.descending",
+    "number": 50,
+    "category": "Certifications",
+    "command": "Sort certifications by expiry date descending",
+    "expected_result": "Up to 10 certifications ordered by expiry date from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/certifications/query",
+    "module": "certifications",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "expiry_date",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/certifications"
+  },
+  {
+    "id": "companies.list",
+    "number": 51,
+    "category": "Companies",
+    "command": "Show recent companies",
+    "expected_result": "Up to 10 companies, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.count",
+    "number": 52,
+    "category": "Companies",
+    "command": "Count all companies",
+    "expected_result": "Exact number of visible companies in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.search",
+    "number": 53,
+    "category": "Companies",
+    "command": "Search companies for {query}",
+    "expected_result": "Up to 10 companies matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.group",
+    "number": 54,
+    "category": "Companies",
+    "command": "Break down companies by industry",
+    "expected_result": "Counts of companies grouped by industry. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "industry"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.first",
+    "number": 55,
+    "category": "Companies",
+    "command": "Show active companies",
+    "expected_result": "Up to 10 companies with status = active, plus the matching total.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "active"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.second",
+    "number": 56,
+    "category": "Companies",
+    "command": "Show prospect companies",
+    "expected_result": "Up to 10 companies with status = prospect, plus the matching total.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "prospect"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.missing",
+    "number": 57,
+    "category": "Companies",
+    "command": "Show companies without website",
+    "expected_result": "Up to 10 companies whose website is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "website",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.recorded",
+    "number": 58,
+    "category": "Companies",
+    "command": "Show companies with website recorded",
+    "expected_result": "Up to 10 companies whose website is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "website",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.ascending",
+    "number": 59,
+    "category": "Companies",
+    "command": "Sort companies by name ascending",
+    "expected_result": "Up to 10 companies ordered by name from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "name",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "companies.descending",
+    "number": 60,
+    "category": "Companies",
+    "command": "Sort companies by name descending",
+    "expected_result": "Up to 10 companies ordered by name from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/companies/query",
+    "module": "companies",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "name",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/companies"
+  },
+  {
+    "id": "contacts.list",
+    "number": 61,
+    "category": "Hr Contacts",
+    "command": "Show recent HR contacts",
+    "expected_result": "Up to 10 HR contacts, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.count",
+    "number": 62,
+    "category": "Hr Contacts",
+    "command": "Count all HR contacts",
+    "expected_result": "Exact number of visible HR contacts in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.search",
+    "number": 63,
+    "category": "Hr Contacts",
+    "command": "Search HR contacts for {query}",
+    "expected_result": "Up to 10 HR contacts matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.group",
+    "number": 64,
+    "category": "Hr Contacts",
+    "command": "Break down HR contacts by company",
+    "expected_result": "Counts of HR contacts grouped by company. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "company"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.first",
+    "number": 65,
+    "category": "Hr Contacts",
+    "command": "Show active HR contacts",
+    "expected_result": "Up to 10 HR contacts with status = active, plus the matching total.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "active"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.second",
+    "number": 66,
+    "category": "Hr Contacts",
+    "command": "Show inactive HR contacts",
+    "expected_result": "Up to 10 HR contacts with status = inactive, plus the matching total.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "inactive"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.missing",
+    "number": 67,
+    "category": "Hr Contacts",
+    "command": "Show HR contacts without designation",
+    "expected_result": "Up to 10 HR contacts whose designation is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "designation",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.recorded",
+    "number": 68,
+    "category": "Hr Contacts",
+    "command": "Show HR contacts with designation recorded",
+    "expected_result": "Up to 10 HR contacts whose designation is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "designation",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.ascending",
+    "number": 69,
+    "category": "Hr Contacts",
+    "command": "Sort HR contacts by name ascending",
+    "expected_result": "Up to 10 HR contacts ordered by name from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "name",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "contacts.descending",
+    "number": 70,
+    "category": "Hr Contacts",
+    "command": "Sort HR contacts by name descending",
+    "expected_result": "Up to 10 HR contacts ordered by name from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/contacts/query",
+    "module": "contacts",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "name",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/contacts"
+  },
+  {
+    "id": "follow-ups.list",
+    "number": 71,
+    "category": "Company Follow-Ups",
+    "command": "Show recent company follow-ups",
+    "expected_result": "Up to 10 company follow-ups, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.count",
+    "number": 72,
+    "category": "Company Follow-Ups",
+    "command": "Count all company follow-ups",
+    "expected_result": "Exact number of visible company follow-ups in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.search",
+    "number": 73,
+    "category": "Company Follow-Ups",
+    "command": "Search company follow-ups for {query}",
+    "expected_result": "Up to 10 company follow-ups matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.group",
+    "number": 74,
+    "category": "Company Follow-Ups",
+    "command": "Break down company follow-ups by priority",
+    "expected_result": "Counts of company follow-ups grouped by priority. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "priority"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.first",
+    "number": 75,
+    "category": "Company Follow-Ups",
+    "command": "Show pending company follow-ups",
+    "expected_result": "Up to 10 company follow-ups with status = pending, plus the matching total.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "pending"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.second",
+    "number": 76,
+    "category": "Company Follow-Ups",
+    "command": "Show completed company follow-ups",
+    "expected_result": "Up to 10 company follow-ups with status = completed, plus the matching total.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "completed"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.missing",
+    "number": 77,
+    "category": "Company Follow-Ups",
+    "command": "Show company follow-ups without due at",
+    "expected_result": "Up to 10 company follow-ups whose due at is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "due_at",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.recorded",
+    "number": 78,
+    "category": "Company Follow-Ups",
+    "command": "Show company follow-ups with due at recorded",
+    "expected_result": "Up to 10 company follow-ups whose due at is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "due_at",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.ascending",
+    "number": 79,
+    "category": "Company Follow-Ups",
+    "command": "Sort company follow-ups by due at ascending",
+    "expected_result": "Up to 10 company follow-ups ordered by due at from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "due_at",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "follow-ups.descending",
+    "number": 80,
+    "category": "Company Follow-Ups",
+    "command": "Sort company follow-ups by due at descending",
+    "expected_result": "Up to 10 company follow-ups ordered by due at from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/follow-ups/query",
+    "module": "follow-ups",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "due_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/follow-ups"
+  },
+  {
+    "id": "communications.list",
+    "number": 81,
+    "category": "Communication Deliveries",
+    "command": "Show recent communication deliveries",
+    "expected_result": "Up to 10 communication deliveries, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.count",
+    "number": 82,
+    "category": "Communication Deliveries",
+    "command": "Count all communication deliveries",
+    "expected_result": "Exact number of visible communication deliveries in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.search",
+    "number": 83,
+    "category": "Communication Deliveries",
+    "command": "Search communication deliveries for {query}",
+    "expected_result": "Up to 10 communication deliveries matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.group",
+    "number": 84,
+    "category": "Communication Deliveries",
+    "command": "Break down communication deliveries by channel",
+    "expected_result": "Counts of communication deliveries grouped by channel. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "channel"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.first",
+    "number": 85,
+    "category": "Communication Deliveries",
+    "command": "Show sent communication deliveries",
+    "expected_result": "Up to 10 communication deliveries with status = sent, plus the matching total.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "sent"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.second",
+    "number": 86,
+    "category": "Communication Deliveries",
+    "command": "Show failed communication deliveries",
+    "expected_result": "Up to 10 communication deliveries with status = failed, plus the matching total.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "failed"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.missing",
+    "number": 87,
+    "category": "Communication Deliveries",
+    "command": "Show communication deliveries without read at",
+    "expected_result": "Up to 10 communication deliveries whose read at is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "read_at",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.recorded",
+    "number": 88,
+    "category": "Communication Deliveries",
+    "command": "Show communication deliveries with read at recorded",
+    "expected_result": "Up to 10 communication deliveries whose read at is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "read_at",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.ascending",
+    "number": 89,
+    "category": "Communication Deliveries",
+    "command": "Sort communication deliveries by attempts ascending",
+    "expected_result": "Up to 10 communication deliveries ordered by attempts from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "attempts",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "communications.descending",
+    "number": 90,
+    "category": "Communication Deliveries",
+    "command": "Sort communication deliveries by attempts descending",
+    "expected_result": "Up to 10 communication deliveries ordered by attempts from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/communications/query",
+    "module": "communications",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "attempts",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/communications"
+  },
+  {
+    "id": "jobs.list",
+    "number": 91,
+    "category": "Job Openings",
+    "command": "Show recent job openings",
+    "expected_result": "Up to 10 job openings, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.count",
+    "number": 92,
+    "category": "Job Openings",
+    "command": "Count all job openings",
+    "expected_result": "Exact number of visible job openings in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.search",
+    "number": 93,
+    "category": "Job Openings",
+    "command": "Search job openings for {query}",
+    "expected_result": "Up to 10 job openings matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.group",
+    "number": 94,
+    "category": "Job Openings",
+    "command": "Break down job openings by company",
+    "expected_result": "Counts of job openings grouped by company. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "company"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.first",
+    "number": 95,
+    "category": "Job Openings",
+    "command": "Show open job openings",
+    "expected_result": "Up to 10 job openings with status = open, plus the matching total.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "open"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.second",
+    "number": 96,
+    "category": "Job Openings",
+    "command": "Show closed job openings",
+    "expected_result": "Up to 10 job openings with status = closed, plus the matching total.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "closed"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.missing",
+    "number": 97,
+    "category": "Job Openings",
+    "command": "Show job openings without deadline",
+    "expected_result": "Up to 10 job openings whose deadline is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "deadline",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.recorded",
+    "number": 98,
+    "category": "Job Openings",
+    "command": "Show job openings with deadline recorded",
+    "expected_result": "Up to 10 job openings whose deadline is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "deadline",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.ascending",
+    "number": 99,
+    "category": "Job Openings",
+    "command": "Sort job openings by deadline ascending",
+    "expected_result": "Up to 10 job openings ordered by deadline from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "deadline",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "jobs.descending",
+    "number": 100,
+    "category": "Job Openings",
+    "command": "Sort job openings by deadline descending",
+    "expected_result": "Up to 10 job openings ordered by deadline from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/jobs/query",
+    "module": "jobs",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "deadline",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/jobs"
+  },
+  {
+    "id": "drives.list",
+    "number": 101,
+    "category": "Recruitment Drives",
+    "command": "Show recent recruitment drives",
+    "expected_result": "Up to 10 recruitment drives, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.count",
+    "number": 102,
+    "category": "Recruitment Drives",
+    "command": "Count all recruitment drives",
+    "expected_result": "Exact number of visible recruitment drives in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.search",
+    "number": 103,
+    "category": "Recruitment Drives",
+    "command": "Search recruitment drives for {query}",
+    "expected_result": "Up to 10 recruitment drives matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.group",
+    "number": 104,
+    "category": "Recruitment Drives",
+    "command": "Break down recruitment drives by academic year",
+    "expected_result": "Counts of recruitment drives grouped by academic year. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "academic_year"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.first",
+    "number": 105,
+    "category": "Recruitment Drives",
+    "command": "Show published recruitment drives",
+    "expected_result": "Up to 10 recruitment drives with status = published, plus the matching total.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "published"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.second",
+    "number": 106,
+    "category": "Recruitment Drives",
+    "command": "Show draft recruitment drives",
+    "expected_result": "Up to 10 recruitment drives with status = draft, plus the matching total.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "draft"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.missing",
+    "number": 107,
+    "category": "Recruitment Drives",
+    "command": "Show recruitment drives without scheduled at",
+    "expected_result": "Up to 10 recruitment drives whose scheduled at is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "scheduled_at",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.recorded",
+    "number": 108,
+    "category": "Recruitment Drives",
+    "command": "Show recruitment drives with scheduled at recorded",
+    "expected_result": "Up to 10 recruitment drives whose scheduled at is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "scheduled_at",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.ascending",
+    "number": 109,
+    "category": "Recruitment Drives",
+    "command": "Sort recruitment drives by scheduled at ascending",
+    "expected_result": "Up to 10 recruitment drives ordered by scheduled at from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "scheduled_at",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "drives.descending",
+    "number": 110,
+    "category": "Recruitment Drives",
+    "command": "Sort recruitment drives by scheduled at descending",
+    "expected_result": "Up to 10 recruitment drives ordered by scheduled at from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/drives/query",
+    "module": "drives",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "scheduled_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/drives"
+  },
+  {
+    "id": "applications.list",
+    "number": 111,
+    "category": "Applications",
+    "command": "Show recent applications",
+    "expected_result": "Up to 10 applications, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.count",
+    "number": 112,
+    "category": "Applications",
+    "command": "Count all applications",
+    "expected_result": "Exact number of visible applications in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.search",
+    "number": 113,
+    "category": "Applications",
+    "command": "Search applications for {query}",
+    "expected_result": "Up to 10 applications matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.group",
+    "number": 114,
+    "category": "Applications",
+    "command": "Break down applications by company",
+    "expected_result": "Counts of applications grouped by company. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "company"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.first",
+    "number": 115,
+    "category": "Applications",
+    "command": "Show shortlisted applications",
+    "expected_result": "Up to 10 applications with status = shortlisted, plus the matching total.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "shortlisted"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.second",
+    "number": 116,
+    "category": "Applications",
+    "command": "Show rejected applications",
+    "expected_result": "Up to 10 applications with status = rejected, plus the matching total.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "rejected"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.missing",
+    "number": 117,
+    "category": "Applications",
+    "command": "Show applications without job role",
+    "expected_result": "Up to 10 applications whose job role is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "job_role",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.recorded",
+    "number": 118,
+    "category": "Applications",
+    "command": "Show applications with job role recorded",
+    "expected_result": "Up to 10 applications whose job role is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "job_role",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.ascending",
+    "number": 119,
+    "category": "Applications",
+    "command": "Sort applications by applied at ascending",
+    "expected_result": "Up to 10 applications ordered by applied at from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "applied_at",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "applications.descending",
+    "number": 120,
+    "category": "Applications",
+    "command": "Sort applications by applied at descending",
+    "expected_result": "Up to 10 applications ordered by applied at from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/applications/query",
+    "module": "applications",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "applied_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/applications"
+  },
+  {
+    "id": "interviews.list",
+    "number": 121,
+    "category": "Interviews",
+    "command": "Show recent interviews",
+    "expected_result": "Up to 10 interviews, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.count",
+    "number": 122,
+    "category": "Interviews",
+    "command": "Count all interviews",
+    "expected_result": "Exact number of visible interviews in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.search",
+    "number": 123,
+    "category": "Interviews",
+    "command": "Search interviews for {query}",
+    "expected_result": "Up to 10 interviews matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.group",
+    "number": 124,
+    "category": "Interviews",
+    "command": "Break down interviews by company",
+    "expected_result": "Counts of interviews grouped by company. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "company"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.first",
+    "number": 125,
+    "category": "Interviews",
+    "command": "Show scheduled interviews",
+    "expected_result": "Up to 10 interviews with status = scheduled, plus the matching total.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "scheduled"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.second",
+    "number": 126,
+    "category": "Interviews",
+    "command": "Show completed interviews",
+    "expected_result": "Up to 10 interviews with status = completed, plus the matching total.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "completed"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.missing",
+    "number": 127,
+    "category": "Interviews",
+    "command": "Show interviews without venue",
+    "expected_result": "Up to 10 interviews whose venue is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "venue",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.recorded",
+    "number": 128,
+    "category": "Interviews",
+    "command": "Show interviews with venue recorded",
+    "expected_result": "Up to 10 interviews whose venue is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "venue",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.ascending",
+    "number": 129,
+    "category": "Interviews",
+    "command": "Sort interviews by scheduled at ascending",
+    "expected_result": "Up to 10 interviews ordered by scheduled at from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "scheduled_at",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "interviews.descending",
+    "number": 130,
+    "category": "Interviews",
+    "command": "Sort interviews by scheduled at descending",
+    "expected_result": "Up to 10 interviews ordered by scheduled at from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/interviews/query",
+    "module": "interviews",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "scheduled_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/interviews"
+  },
+  {
+    "id": "attendance.list",
+    "number": 131,
+    "category": "Interview Attendance Records",
+    "command": "Show recent interview attendance records",
+    "expected_result": "Up to 10 interview attendance records, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.count",
+    "number": 132,
+    "category": "Interview Attendance Records",
+    "command": "Count all interview attendance records",
+    "expected_result": "Exact number of visible interview attendance records in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.search",
+    "number": 133,
+    "category": "Interview Attendance Records",
+    "command": "Search interview attendance records for {query}",
+    "expected_result": "Up to 10 interview attendance records matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.group",
+    "number": 134,
+    "category": "Interview Attendance Records",
+    "command": "Break down interview attendance records by company",
+    "expected_result": "Counts of interview attendance records grouped by company. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "company"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.first",
+    "number": 135,
+    "category": "Interview Attendance Records",
+    "command": "Show present interview attendance records",
+    "expected_result": "Up to 10 interview attendance records with status = present, plus the matching total.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "present"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.second",
+    "number": 136,
+    "category": "Interview Attendance Records",
+    "command": "Show absent interview attendance records",
+    "expected_result": "Up to 10 interview attendance records with status = absent, plus the matching total.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "absent"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.missing",
+    "number": 137,
+    "category": "Interview Attendance Records",
+    "command": "Show interview attendance records without scheduled at",
+    "expected_result": "Up to 10 interview attendance records whose scheduled at is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "scheduled_at",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.recorded",
+    "number": 138,
+    "category": "Interview Attendance Records",
+    "command": "Show interview attendance records with scheduled at recorded",
+    "expected_result": "Up to 10 interview attendance records whose scheduled at is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "scheduled_at",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.ascending",
+    "number": 139,
+    "category": "Interview Attendance Records",
+    "command": "Sort interview attendance records by scheduled at ascending",
+    "expected_result": "Up to 10 interview attendance records ordered by scheduled at from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "scheduled_at",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "attendance.descending",
+    "number": 140,
+    "category": "Interview Attendance Records",
+    "command": "Sort interview attendance records by scheduled at descending",
+    "expected_result": "Up to 10 interview attendance records ordered by scheduled at from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/attendance/query",
+    "module": "attendance",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "scheduled_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/attendance"
+  },
+  {
+    "id": "results.list",
+    "number": 141,
+    "category": "Assessment Results",
+    "command": "Show recent assessment results",
+    "expected_result": "Up to 10 assessment results, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.count",
+    "number": 142,
+    "category": "Assessment Results",
+    "command": "Count all assessment results",
+    "expected_result": "Exact number of visible assessment results in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.search",
+    "number": 143,
+    "category": "Assessment Results",
+    "command": "Search assessment results for {query}",
+    "expected_result": "Up to 10 assessment results matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.group",
+    "number": 144,
+    "category": "Assessment Results",
+    "command": "Break down assessment results by title",
+    "expected_result": "Counts of assessment results grouped by title. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "title"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.first",
+    "number": 145,
+    "category": "Assessment Results",
+    "command": "Show cleared assessment results",
+    "expected_result": "Up to 10 assessment results with result = cleared, plus the matching total.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "result",
+        "operator": "eq",
+        "value": "cleared"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.second",
+    "number": 146,
+    "category": "Assessment Results",
+    "command": "Show rejected assessment results",
+    "expected_result": "Up to 10 assessment results with result = rejected, plus the matching total.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "result",
+        "operator": "eq",
+        "value": "rejected"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.missing",
+    "number": 147,
+    "category": "Assessment Results",
+    "command": "Show assessment results without score",
+    "expected_result": "Up to 10 assessment results whose score is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "score",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.recorded",
+    "number": 148,
+    "category": "Assessment Results",
+    "command": "Show assessment results with score recorded",
+    "expected_result": "Up to 10 assessment results whose score is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "score",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.ascending",
+    "number": 149,
+    "category": "Assessment Results",
+    "command": "Sort assessment results by score ascending",
+    "expected_result": "Up to 10 assessment results ordered by score from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "score",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "results.descending",
+    "number": 150,
+    "category": "Assessment Results",
+    "command": "Sort assessment results by score descending",
+    "expected_result": "Up to 10 assessment results ordered by score from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/results/query",
+    "module": "results",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "score",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/results"
+  },
+  {
+    "id": "offers.list",
+    "number": 151,
+    "category": "Offers",
+    "command": "Show recent offers",
+    "expected_result": "Up to 10 offers, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.count",
+    "number": 152,
+    "category": "Offers",
+    "command": "Count all offers",
+    "expected_result": "Exact number of visible offers in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.search",
+    "number": 153,
+    "category": "Offers",
+    "command": "Search offers for {query}",
+    "expected_result": "Up to 10 offers matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.group",
+    "number": 154,
+    "category": "Offers",
+    "command": "Break down offers by currency",
+    "expected_result": "Counts of offers grouped by currency. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "currency"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.first",
+    "number": 155,
+    "category": "Offers",
+    "command": "Show released offers",
+    "expected_result": "Up to 10 offers with status = released, plus the matching total.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "released"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.second",
+    "number": 156,
+    "category": "Offers",
+    "command": "Show accepted offers",
+    "expected_result": "Up to 10 offers with status = accepted, plus the matching total.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "accepted"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.missing",
+    "number": 157,
+    "category": "Offers",
+    "command": "Show offers without deadline",
+    "expected_result": "Up to 10 offers whose deadline is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "deadline",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.recorded",
+    "number": 158,
+    "category": "Offers",
+    "command": "Show offers with deadline recorded",
+    "expected_result": "Up to 10 offers whose deadline is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "deadline",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.ascending",
+    "number": 159,
+    "category": "Offers",
+    "command": "Sort offers by offered at ascending",
+    "expected_result": "Up to 10 offers ordered by offered at from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "offered_at",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "offers.descending",
+    "number": 160,
+    "category": "Offers",
+    "command": "Sort offers by offered at descending",
+    "expected_result": "Up to 10 offers ordered by offered at from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/offers/query",
+    "module": "offers",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "offered_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/offers"
+  },
+  {
+    "id": "joining.list",
+    "number": 161,
+    "category": "Joining Records",
+    "command": "Show recent joining records",
+    "expected_result": "Up to 10 joining records, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.count",
+    "number": 162,
+    "category": "Joining Records",
+    "command": "Count all joining records",
+    "expected_result": "Exact number of visible joining records in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.search",
+    "number": 163,
+    "category": "Joining Records",
+    "command": "Search joining records for {query}",
+    "expected_result": "Up to 10 joining records matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.group",
+    "number": 164,
+    "category": "Joining Records",
+    "command": "Break down joining records by company",
+    "expected_result": "Counts of joining records grouped by company. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "company"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.first",
+    "number": 165,
+    "category": "Joining Records",
+    "command": "Show joined joining records",
+    "expected_result": "Up to 10 joining records with status = joined, plus the matching total.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "joined"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.second",
+    "number": 166,
+    "category": "Joining Records",
+    "command": "Show accepted joining records",
+    "expected_result": "Up to 10 joining records with status = accepted, plus the matching total.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "accepted"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.missing",
+    "number": 167,
+    "category": "Joining Records",
+    "command": "Show joining records without joining date",
+    "expected_result": "Up to 10 joining records whose joining date is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "joining_date",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.recorded",
+    "number": 168,
+    "category": "Joining Records",
+    "command": "Show joining records with joining date recorded",
+    "expected_result": "Up to 10 joining records whose joining date is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "joining_date",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.ascending",
+    "number": 169,
+    "category": "Joining Records",
+    "command": "Sort joining records by joining date ascending",
+    "expected_result": "Up to 10 joining records ordered by joining date from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "joining_date",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "joining.descending",
+    "number": 170,
+    "category": "Joining Records",
+    "command": "Sort joining records by joining date descending",
+    "expected_result": "Up to 10 joining records ordered by joining date from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/joining/query",
+    "module": "joining",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "joining_date",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/joining"
+  },
+  {
+    "id": "reports.list",
+    "number": 171,
+    "category": "Placement Records",
+    "command": "Show recent placement records",
+    "expected_result": "Up to 10 placement records, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.count",
+    "number": 172,
+    "category": "Placement Records",
+    "command": "Count all placement records",
+    "expected_result": "Exact number of visible placement records in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.search",
+    "number": 173,
+    "category": "Placement Records",
+    "command": "Search placement records for {query}",
+    "expected_result": "Up to 10 placement records matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.group",
+    "number": 174,
+    "category": "Placement Records",
+    "command": "Break down placement records by company",
+    "expected_result": "Counts of placement records grouped by company. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "company"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.first",
+    "number": 175,
+    "category": "Placement Records",
+    "command": "Show accepted placement records",
+    "expected_result": "Up to 10 placement records with status = accepted, plus the matching total.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "accepted"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.second",
+    "number": 176,
+    "category": "Placement Records",
+    "command": "Show released placement records",
+    "expected_result": "Up to 10 placement records with status = released, plus the matching total.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "released"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.missing",
+    "number": 177,
+    "category": "Placement Records",
+    "command": "Show placement records without joining date",
+    "expected_result": "Up to 10 placement records whose joining date is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "joining_date",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.recorded",
+    "number": 178,
+    "category": "Placement Records",
+    "command": "Show placement records with joining date recorded",
+    "expected_result": "Up to 10 placement records whose joining date is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "joining_date",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.ascending",
+    "number": 179,
+    "category": "Placement Records",
+    "command": "Sort placement records by offered at ascending",
+    "expected_result": "Up to 10 placement records ordered by offered at from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "offered_at",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "reports.descending",
+    "number": 180,
+    "category": "Placement Records",
+    "command": "Sort placement records by offered at descending",
+    "expected_result": "Up to 10 placement records ordered by offered at from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/reports/query",
+    "module": "reports",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "offered_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/reports"
+  },
+  {
+    "id": "shortlists.list",
+    "number": 181,
+    "category": "Shortlists",
+    "command": "Show recent shortlists",
+    "expected_result": "Up to 10 shortlists, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.count",
+    "number": 182,
+    "category": "Shortlists",
+    "command": "Count all shortlists",
+    "expected_result": "Exact number of visible shortlists in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.search",
+    "number": 183,
+    "category": "Shortlists",
+    "command": "Search shortlists for {query}",
+    "expected_result": "Up to 10 shortlists matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.group",
+    "number": 184,
+    "category": "Shortlists",
+    "command": "Break down shortlists by drive",
+    "expected_result": "Counts of shortlists grouped by drive. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "drive"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.first",
+    "number": 185,
+    "category": "Shortlists",
+    "command": "Show finalized shortlists",
+    "expected_result": "Up to 10 shortlists with finalized = true, plus the matching total.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "finalized",
+        "operator": "eq",
+        "value": true
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.second",
+    "number": 186,
+    "category": "Shortlists",
+    "command": "Show draft shortlists",
+    "expected_result": "Up to 10 shortlists with finalized = false, plus the matching total.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "finalized",
+        "operator": "eq",
+        "value": false
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.missing",
+    "number": 187,
+    "category": "Shortlists",
+    "command": "Show shortlists without approved at",
+    "expected_result": "Up to 10 shortlists whose approved at is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "approved_at",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.recorded",
+    "number": 188,
+    "category": "Shortlists",
+    "command": "Show shortlists with approved at recorded",
+    "expected_result": "Up to 10 shortlists whose approved at is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "approved_at",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.ascending",
+    "number": 189,
+    "category": "Shortlists",
+    "command": "Sort shortlists by name ascending",
+    "expected_result": "Up to 10 shortlists ordered by name from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "name",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "shortlists.descending",
+    "number": 190,
+    "category": "Shortlists",
+    "command": "Sort shortlists by name descending",
+    "expected_result": "Up to 10 shortlists ordered by name from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/shortlists/query",
+    "module": "shortlists",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "name",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/shortlists"
+  },
+  {
+    "id": "eligible.list",
+    "number": 191,
+    "category": "Eligibility Results",
+    "command": "Show recent eligibility results",
+    "expected_result": "Up to 10 eligibility results, most recently updated first, with the matching total.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "list",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "updated_at",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.count",
+    "number": 192,
+    "category": "Eligibility Results",
+    "command": "Count all eligibility results",
+    "expected_result": "Exact number of visible eligibility results in this institution; no individual records returned.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "count",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.search",
+    "number": 193,
+    "category": "Eligibility Results",
+    "command": "Search eligibility results for {query}",
+    "expected_result": "Up to 10 eligibility results matching the supplied text in the API’s searchable text columns, plus the total.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "search",
+    "payload": {
+      "page": 1,
+      "size": 10
+    },
+    "requires_query": true,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.group",
+    "number": 194,
+    "category": "Eligibility Results",
+    "command": "Break down eligibility results by department",
+    "expected_result": "Counts of eligibility results grouped by department. Missing values are labelled “Not recorded”.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "group",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "group": "department"
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.first",
+    "number": 195,
+    "category": "Eligibility Results",
+    "command": "Show eligible eligibility results",
+    "expected_result": "Up to 10 eligibility results with status = eligible, plus the matching total.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "first",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "eligible"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.second",
+    "number": 196,
+    "category": "Eligibility Results",
+    "command": "Show ineligible eligibility results",
+    "expected_result": "Up to 10 eligibility results with status = ineligible, plus the matching total.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "second",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "status",
+        "operator": "eq",
+        "value": "ineligible"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.missing",
+    "number": 197,
+    "category": "Eligibility Results",
+    "command": "Show eligibility results without cgpa",
+    "expected_result": "Up to 10 eligibility results whose cgpa is empty, plus the matching total. Missing does not imply failed.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "missing",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "cgpa",
+        "operator": "empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.recorded",
+    "number": 198,
+    "category": "Eligibility Results",
+    "command": "Show eligibility results with cgpa recorded",
+    "expected_result": "Up to 10 eligibility results whose cgpa is recorded, plus the matching total.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "recorded",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "filters": {
+        "field": "cgpa",
+        "operator": "not_empty"
+      }
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.ascending",
+    "number": 199,
+    "category": "Eligibility Results",
+    "command": "Sort eligibility results by cgpa ascending",
+    "expected_result": "Up to 10 eligibility results ordered by cgpa from low to high / A–Z / oldest first; nulls last.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "ascending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "cgpa",
+          "direction": "asc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  },
+  {
+    "id": "eligible.descending",
+    "number": 200,
+    "category": "Eligibility Results",
+    "command": "Sort eligibility results by cgpa descending",
+    "expected_result": "Up to 10 eligibility results ordered by cgpa from high to low / Z–A / newest first; nulls last.",
+    "api": "POST /api/v1/grids/eligible/query",
+    "module": "eligible",
+    "action": "descending",
+    "payload": {
+      "page": 1,
+      "size": 10,
+      "sorts": [
+        {
+          "field": "cgpa",
+          "direction": "desc"
+        }
+      ]
+    },
+    "requires_query": false,
+    "access": "Placement officer only",
+    "mode": "Read-only",
+    "path": "/grids/eligible"
+  }
+]

@@ -78,7 +78,14 @@ async def test_all_nonpublic_api_operations_require_authentication(client):
                   # OAuth redirects cannot carry the app's bearer token. This
                   # callback only stages an expiring code; authenticated,
                   # initiating-officer-only completion establishes credentials.
-                  '/api/v1/storage/google-drive/callback'}
+                  '/api/v1/storage/google-drive/callback',
+                  # Capability URLs publish only recruitment schemas. Candidate
+                  # profile/application routes require their separate session.
+                  '/api/v1/pool/public/drives/{token}',
+                  '/api/v1/pool/public/drives/{token}/register',
+                  '/api/v1/pool/public/verify',
+                  '/api/v1/pool/public/forms/{token}',
+                  '/api/v1/pool/public/forms/{token}/responses'}
     client.headers.pop('Authorization',None)
     # New FastAPI versions can defer included routers; OpenAPI expands them.
     for original,operations in app.openapi()['paths'].items():

@@ -25,7 +25,8 @@ async def test_student_tabs_are_read_only_even_with_old_policy_grants(client):
             # Unsupported verbs stay unsupported; registered write routes deny.
             assert response.status_code in {403,405},(method,suffix,response.text)
     response=await client.post(BASE+'/documents',data={'document_type_code':'resume'},files={'file':('resume.pdf',b'%PDF-','application/pdf')})
-    assert response.status_code==403
+    # Own-resume submission is allowed; malformed PDFs still fail validation.
+    assert response.status_code==422
     for section in ['skills','projects','certifications']:
         response=await client.post('/api/students/'+ident('own')+'/sections/'+section,json={'data':{'name':'Synthetic'}})
         assert response.status_code in {403,422}

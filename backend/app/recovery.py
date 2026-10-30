@@ -42,7 +42,10 @@ async def run():
     else:sessions=Session
     while True:
         try:
-            async with sessions() as session:await process(session)
+            async with sessions() as session:
+                await process(session)
+                from .pool.delivery import process as process_candidate_verification
+                await process_candidate_verification(session)
         except asyncio.CancelledError:raise
         except Exception:logging.getLogger('placement.security').error('Account recovery outbox iteration failed; no secret content logged')
         await asyncio.sleep(2)

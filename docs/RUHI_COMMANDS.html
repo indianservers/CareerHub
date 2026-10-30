@@ -1,0 +1,2551 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ruhi Bot · 200 officer commands</title><style>
+body{margin:0;background:#f5f7fa;color:#16243b;font:15px/1.6 system-ui,sans-serif}main{max-width:1040px;margin:auto;padding:36px 24px}header{border-bottom:1px solid #cbd5e1;padding-bottom:22px}h1{font-size:30px;margin:6px 0}h2{font-size:17px;margin:4px 0}p{margin:8px 0}small,.number{color:#58677c}input{box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:20px 0;border:1px solid #aeb9c8;border-radius:6px}article{display:flex;gap:22px;padding:22px 0;border-bottom:1px solid #d8dfe8}article[hidden]{display:none}.number{font-size:20px;min-width:48px}section{min-width:0}details{font-size:13px;color:#34445b}summary{cursor:pointer}code{overflow-wrap:anywhere}pre{overflow:auto;background:#e9eef4;padding:10px}a{color:#2156b5}
+</style><main><header><small>CAMPUSHUB / PLACEMENT OFFICERS</small><h1>Ruhi Bot: 200 commands and expected results</h1>
+<p>20 placement datasets · 10 operations each · Live, institution-scoped API results</p>
+<p>These are executable read-only commands, not 200 separate trained NLP models. Use the exact command, substitute the search text for {query}, or type “command 1” through “command 200”. Free-form paraphrases require the configured LLM and explicit processing consent.</p>
+<p>Access is restricted to the <strong>officer</strong> role; students and assistants receive HTTP 403. Students may still upload their own resume through their profile. Counts are records, not necessarily unique students. Lists return at most 10 rows; grouped results display at most 50 groups. Empty matches return zero, never invented data. Extra filters and date ranges are not supported by these fixed commands.</p>
+<p>Resume analysis remains in the officer analyzer and requires LLM setup. No command sends messages, changes records, shortlists candidates automatically, or trains on student data.</p></header>
+<input id="search" aria-label="Search commands" placeholder="Search commands, categories or expected results…"><p id="count">200 commands</p>
+<article data-search="show recent students students up to 10 students, most recently updated first, with the matching total.">
+      <div class="number">001</div><section><small>Students</small>
+      <h2>Show recent students</h2><p><strong>Expected result:</strong> Up to 10 students, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all students students exact number of visible students in this institution; no individual records returned.">
+      <div class="number">002</div><section><small>Students</small>
+      <h2>Count all students</h2><p><strong>Expected result:</strong> Exact number of visible students in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search students for {query} students up to 10 students matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">003</div><section><small>Students</small>
+      <h2>Search students for {query}</h2><p><strong>Expected result:</strong> Up to 10 students matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down students by department students counts of students grouped by department. missing values are labelled “not recorded”.">
+      <div class="number">004</div><section><small>Students</small>
+      <h2>Break down students by department</h2><p><strong>Expected result:</strong> Counts of students grouped by department. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;department&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show active students students up to 10 students with status = active, plus the matching total.">
+      <div class="number">005</div><section><small>Students</small>
+      <h2>Show active students</h2><p><strong>Expected result:</strong> Up to 10 students with status = active, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;active&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show passed students students up to 10 students with status = passed, plus the matching total.">
+      <div class="number">006</div><section><small>Students</small>
+      <h2>Show passed students</h2><p><strong>Expected result:</strong> Up to 10 students with status = passed, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;passed&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show students without department students up to 10 students whose department is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">007</div><section><small>Students</small>
+      <h2>Show students without department</h2><p><strong>Expected result:</strong> Up to 10 students whose department is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;department&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show students with department recorded students up to 10 students whose department is recorded, plus the matching total.">
+      <div class="number">008</div><section><small>Students</small>
+      <h2>Show students with department recorded</h2><p><strong>Expected result:</strong> Up to 10 students whose department is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;department&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort students by cgpa ascending students up to 10 students ordered by cgpa from low to high / a–z / oldest first; nulls last.">
+      <div class="number">009</div><section><small>Students</small>
+      <h2>Sort students by cgpa ascending</h2><p><strong>Expected result:</strong> Up to 10 students ordered by cgpa from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;cgpa&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort students by cgpa descending students up to 10 students ordered by cgpa from high to low / z–a / newest first; nulls last.">
+      <div class="number">010</div><section><small>Students</small>
+      <h2>Sort students by cgpa descending</h2><p><strong>Expected result:</strong> Up to 10 students ordered by cgpa from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/students/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;cgpa&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/students.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent academic records academic records up to 10 academic records, most recently updated first, with the matching total.">
+      <div class="number">011</div><section><small>Academic Records</small>
+      <h2>Show recent academic records</h2><p><strong>Expected result:</strong> Up to 10 academic records, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all academic records academic records exact number of visible academic records in this institution; no individual records returned.">
+      <div class="number">012</div><section><small>Academic Records</small>
+      <h2>Count all academic records</h2><p><strong>Expected result:</strong> Exact number of visible academic records in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search academic records for {query} academic records up to 10 academic records matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">013</div><section><small>Academic Records</small>
+      <h2>Search academic records for {query}</h2><p><strong>Expected result:</strong> Up to 10 academic records matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down academic records by department academic records counts of academic records grouped by department. missing values are labelled “not recorded”.">
+      <div class="number">014</div><section><small>Academic Records</small>
+      <h2>Break down academic records by department</h2><p><strong>Expected result:</strong> Counts of academic records grouped by department. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;department&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show verified academic records academic records up to 10 academic records with verification = verified, plus the matching total.">
+      <div class="number">015</div><section><small>Academic Records</small>
+      <h2>Show verified academic records</h2><p><strong>Expected result:</strong> Up to 10 academic records with verification = verified, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;verification&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;verified&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show pending academic records academic records up to 10 academic records with verification = pending, plus the matching total.">
+      <div class="number">016</div><section><small>Academic Records</small>
+      <h2>Show pending academic records</h2><p><strong>Expected result:</strong> Up to 10 academic records with verification = pending, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;verification&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;pending&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show academic records without sgpa academic records up to 10 academic records whose sgpa is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">017</div><section><small>Academic Records</small>
+      <h2>Show academic records without sgpa</h2><p><strong>Expected result:</strong> Up to 10 academic records whose sgpa is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;sgpa&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show academic records with sgpa recorded academic records up to 10 academic records whose sgpa is recorded, plus the matching total.">
+      <div class="number">018</div><section><small>Academic Records</small>
+      <h2>Show academic records with sgpa recorded</h2><p><strong>Expected result:</strong> Up to 10 academic records whose sgpa is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;sgpa&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort academic records by sgpa ascending academic records up to 10 academic records ordered by sgpa from low to high / a–z / oldest first; nulls last.">
+      <div class="number">019</div><section><small>Academic Records</small>
+      <h2>Sort academic records by sgpa ascending</h2><p><strong>Expected result:</strong> Up to 10 academic records ordered by sgpa from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;sgpa&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort academic records by sgpa descending academic records up to 10 academic records ordered by sgpa from high to low / z–a / newest first; nulls last.">
+      <div class="number">020</div><section><small>Academic Records</small>
+      <h2>Sort academic records by sgpa descending</h2><p><strong>Expected result:</strong> Up to 10 academic records ordered by sgpa from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/academics/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;sgpa&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/academics.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent backlog attempts backlog attempts up to 10 backlog attempts, most recently updated first, with the matching total.">
+      <div class="number">021</div><section><small>Backlog Attempts</small>
+      <h2>Show recent backlog attempts</h2><p><strong>Expected result:</strong> Up to 10 backlog attempts, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all backlog attempts backlog attempts exact number of visible backlog attempts in this institution; no individual records returned.">
+      <div class="number">022</div><section><small>Backlog Attempts</small>
+      <h2>Count all backlog attempts</h2><p><strong>Expected result:</strong> Exact number of visible backlog attempts in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search backlog attempts for {query} backlog attempts up to 10 backlog attempts matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">023</div><section><small>Backlog Attempts</small>
+      <h2>Search backlog attempts for {query}</h2><p><strong>Expected result:</strong> Up to 10 backlog attempts matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down backlog attempts by department backlog attempts counts of backlog attempts grouped by department. missing values are labelled “not recorded”.">
+      <div class="number">024</div><section><small>Backlog Attempts</small>
+      <h2>Break down backlog attempts by department</h2><p><strong>Expected result:</strong> Counts of backlog attempts grouped by department. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;department&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show failed backlog attempts backlog attempts up to 10 backlog attempts with result = failed, plus the matching total.">
+      <div class="number">025</div><section><small>Backlog Attempts</small>
+      <h2>Show failed backlog attempts</h2><p><strong>Expected result:</strong> Up to 10 backlog attempts with result = failed, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;result&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;failed&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show absent backlog attempts backlog attempts up to 10 backlog attempts with result = absent, plus the matching total.">
+      <div class="number">026</div><section><small>Backlog Attempts</small>
+      <h2>Show absent backlog attempts</h2><p><strong>Expected result:</strong> Up to 10 backlog attempts with result = absent, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;result&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;absent&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show backlog attempts without exam date backlog attempts up to 10 backlog attempts whose exam date is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">027</div><section><small>Backlog Attempts</small>
+      <h2>Show backlog attempts without exam date</h2><p><strong>Expected result:</strong> Up to 10 backlog attempts whose exam date is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;exam_date&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show backlog attempts with exam date recorded backlog attempts up to 10 backlog attempts whose exam date is recorded, plus the matching total.">
+      <div class="number">028</div><section><small>Backlog Attempts</small>
+      <h2>Show backlog attempts with exam date recorded</h2><p><strong>Expected result:</strong> Up to 10 backlog attempts whose exam date is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;exam_date&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort backlog attempts by attempt ascending backlog attempts up to 10 backlog attempts ordered by attempt from low to high / a–z / oldest first; nulls last.">
+      <div class="number">029</div><section><small>Backlog Attempts</small>
+      <h2>Sort backlog attempts by attempt ascending</h2><p><strong>Expected result:</strong> Up to 10 backlog attempts ordered by attempt from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;attempt&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort backlog attempts by attempt descending backlog attempts up to 10 backlog attempts ordered by attempt from high to low / z–a / newest first; nulls last.">
+      <div class="number">030</div><section><small>Backlog Attempts</small>
+      <h2>Sort backlog attempts by attempt descending</h2><p><strong>Expected result:</strong> Up to 10 backlog attempts ordered by attempt from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/backlogs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;attempt&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/backlogs.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent student skills student skills up to 10 student skills, most recently updated first, with the matching total.">
+      <div class="number">031</div><section><small>Student Skills</small>
+      <h2>Show recent student skills</h2><p><strong>Expected result:</strong> Up to 10 student skills, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all student skills student skills exact number of visible student skills in this institution; no individual records returned.">
+      <div class="number">032</div><section><small>Student Skills</small>
+      <h2>Count all student skills</h2><p><strong>Expected result:</strong> Exact number of visible student skills in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search student skills for {query} student skills up to 10 student skills matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">033</div><section><small>Student Skills</small>
+      <h2>Search student skills for {query}</h2><p><strong>Expected result:</strong> Up to 10 student skills matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down student skills by skill student skills counts of student skills grouped by skill. missing values are labelled “not recorded”.">
+      <div class="number">034</div><section><small>Student Skills</small>
+      <h2>Break down student skills by skill</h2><p><strong>Expected result:</strong> Counts of student skills grouped by skill. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;skill&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show verified student skills student skills up to 10 student skills with verification = verified, plus the matching total.">
+      <div class="number">035</div><section><small>Student Skills</small>
+      <h2>Show verified student skills</h2><p><strong>Expected result:</strong> Up to 10 student skills with verification = verified, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;verification&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;verified&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show pending student skills student skills up to 10 student skills with verification = pending, plus the matching total.">
+      <div class="number">036</div><section><small>Student Skills</small>
+      <h2>Show pending student skills</h2><p><strong>Expected result:</strong> Up to 10 student skills with verification = pending, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;verification&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;pending&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show student skills without proficiency student skills up to 10 student skills whose proficiency is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">037</div><section><small>Student Skills</small>
+      <h2>Show student skills without proficiency</h2><p><strong>Expected result:</strong> Up to 10 student skills whose proficiency is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;proficiency&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show student skills with proficiency recorded student skills up to 10 student skills whose proficiency is recorded, plus the matching total.">
+      <div class="number">038</div><section><small>Student Skills</small>
+      <h2>Show student skills with proficiency recorded</h2><p><strong>Expected result:</strong> Up to 10 student skills whose proficiency is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;proficiency&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort student skills by skill ascending student skills up to 10 student skills ordered by skill from low to high / a–z / oldest first; nulls last.">
+      <div class="number">039</div><section><small>Student Skills</small>
+      <h2>Sort student skills by skill ascending</h2><p><strong>Expected result:</strong> Up to 10 student skills ordered by skill from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;skill&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort student skills by skill descending student skills up to 10 student skills ordered by skill from high to low / z–a / newest first; nulls last.">
+      <div class="number">040</div><section><small>Student Skills</small>
+      <h2>Sort student skills by skill descending</h2><p><strong>Expected result:</strong> Up to 10 student skills ordered by skill from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/skills/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;skill&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/skills.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent certifications certifications up to 10 certifications, most recently updated first, with the matching total.">
+      <div class="number">041</div><section><small>Certifications</small>
+      <h2>Show recent certifications</h2><p><strong>Expected result:</strong> Up to 10 certifications, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all certifications certifications exact number of visible certifications in this institution; no individual records returned.">
+      <div class="number">042</div><section><small>Certifications</small>
+      <h2>Count all certifications</h2><p><strong>Expected result:</strong> Exact number of visible certifications in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search certifications for {query} certifications up to 10 certifications matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">043</div><section><small>Certifications</small>
+      <h2>Search certifications for {query}</h2><p><strong>Expected result:</strong> Up to 10 certifications matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down certifications by issuer certifications counts of certifications grouped by issuer. missing values are labelled “not recorded”.">
+      <div class="number">044</div><section><small>Certifications</small>
+      <h2>Break down certifications by issuer</h2><p><strong>Expected result:</strong> Counts of certifications grouped by issuer. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;issuer&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show verified certifications certifications up to 10 certifications with verification = verified, plus the matching total.">
+      <div class="number">045</div><section><small>Certifications</small>
+      <h2>Show verified certifications</h2><p><strong>Expected result:</strong> Up to 10 certifications with verification = verified, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;verification&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;verified&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show pending certifications certifications up to 10 certifications with verification = pending, plus the matching total.">
+      <div class="number">046</div><section><small>Certifications</small>
+      <h2>Show pending certifications</h2><p><strong>Expected result:</strong> Up to 10 certifications with verification = pending, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;verification&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;pending&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show certifications without expiry date certifications up to 10 certifications whose expiry date is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">047</div><section><small>Certifications</small>
+      <h2>Show certifications without expiry date</h2><p><strong>Expected result:</strong> Up to 10 certifications whose expiry date is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;expiry_date&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show certifications with expiry date recorded certifications up to 10 certifications whose expiry date is recorded, plus the matching total.">
+      <div class="number">048</div><section><small>Certifications</small>
+      <h2>Show certifications with expiry date recorded</h2><p><strong>Expected result:</strong> Up to 10 certifications whose expiry date is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;expiry_date&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort certifications by expiry date ascending certifications up to 10 certifications ordered by expiry date from low to high / a–z / oldest first; nulls last.">
+      <div class="number">049</div><section><small>Certifications</small>
+      <h2>Sort certifications by expiry date ascending</h2><p><strong>Expected result:</strong> Up to 10 certifications ordered by expiry date from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;expiry_date&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort certifications by expiry date descending certifications up to 10 certifications ordered by expiry date from high to low / z–a / newest first; nulls last.">
+      <div class="number">050</div><section><small>Certifications</small>
+      <h2>Sort certifications by expiry date descending</h2><p><strong>Expected result:</strong> Up to 10 certifications ordered by expiry date from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/certifications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;expiry_date&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/certifications.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent companies companies up to 10 companies, most recently updated first, with the matching total.">
+      <div class="number">051</div><section><small>Companies</small>
+      <h2>Show recent companies</h2><p><strong>Expected result:</strong> Up to 10 companies, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all companies companies exact number of visible companies in this institution; no individual records returned.">
+      <div class="number">052</div><section><small>Companies</small>
+      <h2>Count all companies</h2><p><strong>Expected result:</strong> Exact number of visible companies in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search companies for {query} companies up to 10 companies matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">053</div><section><small>Companies</small>
+      <h2>Search companies for {query}</h2><p><strong>Expected result:</strong> Up to 10 companies matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down companies by industry companies counts of companies grouped by industry. missing values are labelled “not recorded”.">
+      <div class="number">054</div><section><small>Companies</small>
+      <h2>Break down companies by industry</h2><p><strong>Expected result:</strong> Counts of companies grouped by industry. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;industry&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show active companies companies up to 10 companies with status = active, plus the matching total.">
+      <div class="number">055</div><section><small>Companies</small>
+      <h2>Show active companies</h2><p><strong>Expected result:</strong> Up to 10 companies with status = active, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;active&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show prospect companies companies up to 10 companies with status = prospect, plus the matching total.">
+      <div class="number">056</div><section><small>Companies</small>
+      <h2>Show prospect companies</h2><p><strong>Expected result:</strong> Up to 10 companies with status = prospect, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;prospect&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show companies without website companies up to 10 companies whose website is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">057</div><section><small>Companies</small>
+      <h2>Show companies without website</h2><p><strong>Expected result:</strong> Up to 10 companies whose website is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;website&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show companies with website recorded companies up to 10 companies whose website is recorded, plus the matching total.">
+      <div class="number">058</div><section><small>Companies</small>
+      <h2>Show companies with website recorded</h2><p><strong>Expected result:</strong> Up to 10 companies whose website is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;website&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort companies by name ascending companies up to 10 companies ordered by name from low to high / a–z / oldest first; nulls last.">
+      <div class="number">059</div><section><small>Companies</small>
+      <h2>Sort companies by name ascending</h2><p><strong>Expected result:</strong> Up to 10 companies ordered by name from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;name&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort companies by name descending companies up to 10 companies ordered by name from high to low / z–a / newest first; nulls last.">
+      <div class="number">060</div><section><small>Companies</small>
+      <h2>Sort companies by name descending</h2><p><strong>Expected result:</strong> Up to 10 companies ordered by name from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/companies/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;name&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/companies.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent hr contacts hr contacts up to 10 hr contacts, most recently updated first, with the matching total.">
+      <div class="number">061</div><section><small>Hr Contacts</small>
+      <h2>Show recent HR contacts</h2><p><strong>Expected result:</strong> Up to 10 HR contacts, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all hr contacts hr contacts exact number of visible hr contacts in this institution; no individual records returned.">
+      <div class="number">062</div><section><small>Hr Contacts</small>
+      <h2>Count all HR contacts</h2><p><strong>Expected result:</strong> Exact number of visible HR contacts in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search hr contacts for {query} hr contacts up to 10 hr contacts matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">063</div><section><small>Hr Contacts</small>
+      <h2>Search HR contacts for {query}</h2><p><strong>Expected result:</strong> Up to 10 HR contacts matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down hr contacts by company hr contacts counts of hr contacts grouped by company. missing values are labelled “not recorded”.">
+      <div class="number">064</div><section><small>Hr Contacts</small>
+      <h2>Break down HR contacts by company</h2><p><strong>Expected result:</strong> Counts of HR contacts grouped by company. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;company&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show active hr contacts hr contacts up to 10 hr contacts with status = active, plus the matching total.">
+      <div class="number">065</div><section><small>Hr Contacts</small>
+      <h2>Show active HR contacts</h2><p><strong>Expected result:</strong> Up to 10 HR contacts with status = active, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;active&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show inactive hr contacts hr contacts up to 10 hr contacts with status = inactive, plus the matching total.">
+      <div class="number">066</div><section><small>Hr Contacts</small>
+      <h2>Show inactive HR contacts</h2><p><strong>Expected result:</strong> Up to 10 HR contacts with status = inactive, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;inactive&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show hr contacts without designation hr contacts up to 10 hr contacts whose designation is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">067</div><section><small>Hr Contacts</small>
+      <h2>Show HR contacts without designation</h2><p><strong>Expected result:</strong> Up to 10 HR contacts whose designation is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;designation&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show hr contacts with designation recorded hr contacts up to 10 hr contacts whose designation is recorded, plus the matching total.">
+      <div class="number">068</div><section><small>Hr Contacts</small>
+      <h2>Show HR contacts with designation recorded</h2><p><strong>Expected result:</strong> Up to 10 HR contacts whose designation is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;designation&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort hr contacts by name ascending hr contacts up to 10 hr contacts ordered by name from low to high / a–z / oldest first; nulls last.">
+      <div class="number">069</div><section><small>Hr Contacts</small>
+      <h2>Sort HR contacts by name ascending</h2><p><strong>Expected result:</strong> Up to 10 HR contacts ordered by name from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;name&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort hr contacts by name descending hr contacts up to 10 hr contacts ordered by name from high to low / z–a / newest first; nulls last.">
+      <div class="number">070</div><section><small>Hr Contacts</small>
+      <h2>Sort HR contacts by name descending</h2><p><strong>Expected result:</strong> Up to 10 HR contacts ordered by name from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/contacts/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;name&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/contacts.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent company follow-ups company follow-ups up to 10 company follow-ups, most recently updated first, with the matching total.">
+      <div class="number">071</div><section><small>Company Follow-Ups</small>
+      <h2>Show recent company follow-ups</h2><p><strong>Expected result:</strong> Up to 10 company follow-ups, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all company follow-ups company follow-ups exact number of visible company follow-ups in this institution; no individual records returned.">
+      <div class="number">072</div><section><small>Company Follow-Ups</small>
+      <h2>Count all company follow-ups</h2><p><strong>Expected result:</strong> Exact number of visible company follow-ups in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search company follow-ups for {query} company follow-ups up to 10 company follow-ups matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">073</div><section><small>Company Follow-Ups</small>
+      <h2>Search company follow-ups for {query}</h2><p><strong>Expected result:</strong> Up to 10 company follow-ups matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down company follow-ups by priority company follow-ups counts of company follow-ups grouped by priority. missing values are labelled “not recorded”.">
+      <div class="number">074</div><section><small>Company Follow-Ups</small>
+      <h2>Break down company follow-ups by priority</h2><p><strong>Expected result:</strong> Counts of company follow-ups grouped by priority. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;priority&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show pending company follow-ups company follow-ups up to 10 company follow-ups with status = pending, plus the matching total.">
+      <div class="number">075</div><section><small>Company Follow-Ups</small>
+      <h2>Show pending company follow-ups</h2><p><strong>Expected result:</strong> Up to 10 company follow-ups with status = pending, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;pending&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show completed company follow-ups company follow-ups up to 10 company follow-ups with status = completed, plus the matching total.">
+      <div class="number">076</div><section><small>Company Follow-Ups</small>
+      <h2>Show completed company follow-ups</h2><p><strong>Expected result:</strong> Up to 10 company follow-ups with status = completed, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;completed&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show company follow-ups without due at company follow-ups up to 10 company follow-ups whose due at is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">077</div><section><small>Company Follow-Ups</small>
+      <h2>Show company follow-ups without due at</h2><p><strong>Expected result:</strong> Up to 10 company follow-ups whose due at is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;due_at&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show company follow-ups with due at recorded company follow-ups up to 10 company follow-ups whose due at is recorded, plus the matching total.">
+      <div class="number">078</div><section><small>Company Follow-Ups</small>
+      <h2>Show company follow-ups with due at recorded</h2><p><strong>Expected result:</strong> Up to 10 company follow-ups whose due at is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;due_at&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort company follow-ups by due at ascending company follow-ups up to 10 company follow-ups ordered by due at from low to high / a–z / oldest first; nulls last.">
+      <div class="number">079</div><section><small>Company Follow-Ups</small>
+      <h2>Sort company follow-ups by due at ascending</h2><p><strong>Expected result:</strong> Up to 10 company follow-ups ordered by due at from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;due_at&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort company follow-ups by due at descending company follow-ups up to 10 company follow-ups ordered by due at from high to low / z–a / newest first; nulls last.">
+      <div class="number">080</div><section><small>Company Follow-Ups</small>
+      <h2>Sort company follow-ups by due at descending</h2><p><strong>Expected result:</strong> Up to 10 company follow-ups ordered by due at from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/follow-ups/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;due_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/follow-ups.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent communication deliveries communication deliveries up to 10 communication deliveries, most recently updated first, with the matching total.">
+      <div class="number">081</div><section><small>Communication Deliveries</small>
+      <h2>Show recent communication deliveries</h2><p><strong>Expected result:</strong> Up to 10 communication deliveries, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all communication deliveries communication deliveries exact number of visible communication deliveries in this institution; no individual records returned.">
+      <div class="number">082</div><section><small>Communication Deliveries</small>
+      <h2>Count all communication deliveries</h2><p><strong>Expected result:</strong> Exact number of visible communication deliveries in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search communication deliveries for {query} communication deliveries up to 10 communication deliveries matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">083</div><section><small>Communication Deliveries</small>
+      <h2>Search communication deliveries for {query}</h2><p><strong>Expected result:</strong> Up to 10 communication deliveries matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down communication deliveries by channel communication deliveries counts of communication deliveries grouped by channel. missing values are labelled “not recorded”.">
+      <div class="number">084</div><section><small>Communication Deliveries</small>
+      <h2>Break down communication deliveries by channel</h2><p><strong>Expected result:</strong> Counts of communication deliveries grouped by channel. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;channel&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show sent communication deliveries communication deliveries up to 10 communication deliveries with status = sent, plus the matching total.">
+      <div class="number">085</div><section><small>Communication Deliveries</small>
+      <h2>Show sent communication deliveries</h2><p><strong>Expected result:</strong> Up to 10 communication deliveries with status = sent, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;sent&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show failed communication deliveries communication deliveries up to 10 communication deliveries with status = failed, plus the matching total.">
+      <div class="number">086</div><section><small>Communication Deliveries</small>
+      <h2>Show failed communication deliveries</h2><p><strong>Expected result:</strong> Up to 10 communication deliveries with status = failed, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;failed&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show communication deliveries without read at communication deliveries up to 10 communication deliveries whose read at is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">087</div><section><small>Communication Deliveries</small>
+      <h2>Show communication deliveries without read at</h2><p><strong>Expected result:</strong> Up to 10 communication deliveries whose read at is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;read_at&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show communication deliveries with read at recorded communication deliveries up to 10 communication deliveries whose read at is recorded, plus the matching total.">
+      <div class="number">088</div><section><small>Communication Deliveries</small>
+      <h2>Show communication deliveries with read at recorded</h2><p><strong>Expected result:</strong> Up to 10 communication deliveries whose read at is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;read_at&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort communication deliveries by attempts ascending communication deliveries up to 10 communication deliveries ordered by attempts from low to high / a–z / oldest first; nulls last.">
+      <div class="number">089</div><section><small>Communication Deliveries</small>
+      <h2>Sort communication deliveries by attempts ascending</h2><p><strong>Expected result:</strong> Up to 10 communication deliveries ordered by attempts from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;attempts&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort communication deliveries by attempts descending communication deliveries up to 10 communication deliveries ordered by attempts from high to low / z–a / newest first; nulls last.">
+      <div class="number">090</div><section><small>Communication Deliveries</small>
+      <h2>Sort communication deliveries by attempts descending</h2><p><strong>Expected result:</strong> Up to 10 communication deliveries ordered by attempts from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/communications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;attempts&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/communications.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent job openings job openings up to 10 job openings, most recently updated first, with the matching total.">
+      <div class="number">091</div><section><small>Job Openings</small>
+      <h2>Show recent job openings</h2><p><strong>Expected result:</strong> Up to 10 job openings, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all job openings job openings exact number of visible job openings in this institution; no individual records returned.">
+      <div class="number">092</div><section><small>Job Openings</small>
+      <h2>Count all job openings</h2><p><strong>Expected result:</strong> Exact number of visible job openings in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search job openings for {query} job openings up to 10 job openings matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">093</div><section><small>Job Openings</small>
+      <h2>Search job openings for {query}</h2><p><strong>Expected result:</strong> Up to 10 job openings matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down job openings by company job openings counts of job openings grouped by company. missing values are labelled “not recorded”.">
+      <div class="number">094</div><section><small>Job Openings</small>
+      <h2>Break down job openings by company</h2><p><strong>Expected result:</strong> Counts of job openings grouped by company. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;company&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show open job openings job openings up to 10 job openings with status = open, plus the matching total.">
+      <div class="number">095</div><section><small>Job Openings</small>
+      <h2>Show open job openings</h2><p><strong>Expected result:</strong> Up to 10 job openings with status = open, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;open&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show closed job openings job openings up to 10 job openings with status = closed, plus the matching total.">
+      <div class="number">096</div><section><small>Job Openings</small>
+      <h2>Show closed job openings</h2><p><strong>Expected result:</strong> Up to 10 job openings with status = closed, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;closed&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show job openings without deadline job openings up to 10 job openings whose deadline is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">097</div><section><small>Job Openings</small>
+      <h2>Show job openings without deadline</h2><p><strong>Expected result:</strong> Up to 10 job openings whose deadline is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;deadline&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show job openings with deadline recorded job openings up to 10 job openings whose deadline is recorded, plus the matching total.">
+      <div class="number">098</div><section><small>Job Openings</small>
+      <h2>Show job openings with deadline recorded</h2><p><strong>Expected result:</strong> Up to 10 job openings whose deadline is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;deadline&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort job openings by deadline ascending job openings up to 10 job openings ordered by deadline from low to high / a–z / oldest first; nulls last.">
+      <div class="number">099</div><section><small>Job Openings</small>
+      <h2>Sort job openings by deadline ascending</h2><p><strong>Expected result:</strong> Up to 10 job openings ordered by deadline from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;deadline&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort job openings by deadline descending job openings up to 10 job openings ordered by deadline from high to low / z–a / newest first; nulls last.">
+      <div class="number">100</div><section><small>Job Openings</small>
+      <h2>Sort job openings by deadline descending</h2><p><strong>Expected result:</strong> Up to 10 job openings ordered by deadline from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/jobs/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;deadline&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/jobs.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent recruitment drives recruitment drives up to 10 recruitment drives, most recently updated first, with the matching total.">
+      <div class="number">101</div><section><small>Recruitment Drives</small>
+      <h2>Show recent recruitment drives</h2><p><strong>Expected result:</strong> Up to 10 recruitment drives, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all recruitment drives recruitment drives exact number of visible recruitment drives in this institution; no individual records returned.">
+      <div class="number">102</div><section><small>Recruitment Drives</small>
+      <h2>Count all recruitment drives</h2><p><strong>Expected result:</strong> Exact number of visible recruitment drives in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search recruitment drives for {query} recruitment drives up to 10 recruitment drives matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">103</div><section><small>Recruitment Drives</small>
+      <h2>Search recruitment drives for {query}</h2><p><strong>Expected result:</strong> Up to 10 recruitment drives matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down recruitment drives by academic year recruitment drives counts of recruitment drives grouped by academic year. missing values are labelled “not recorded”.">
+      <div class="number">104</div><section><small>Recruitment Drives</small>
+      <h2>Break down recruitment drives by academic year</h2><p><strong>Expected result:</strong> Counts of recruitment drives grouped by academic year. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;academic_year&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show published recruitment drives recruitment drives up to 10 recruitment drives with status = published, plus the matching total.">
+      <div class="number">105</div><section><small>Recruitment Drives</small>
+      <h2>Show published recruitment drives</h2><p><strong>Expected result:</strong> Up to 10 recruitment drives with status = published, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;published&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show draft recruitment drives recruitment drives up to 10 recruitment drives with status = draft, plus the matching total.">
+      <div class="number">106</div><section><small>Recruitment Drives</small>
+      <h2>Show draft recruitment drives</h2><p><strong>Expected result:</strong> Up to 10 recruitment drives with status = draft, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;draft&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recruitment drives without scheduled at recruitment drives up to 10 recruitment drives whose scheduled at is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">107</div><section><small>Recruitment Drives</small>
+      <h2>Show recruitment drives without scheduled at</h2><p><strong>Expected result:</strong> Up to 10 recruitment drives whose scheduled at is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;scheduled_at&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recruitment drives with scheduled at recorded recruitment drives up to 10 recruitment drives whose scheduled at is recorded, plus the matching total.">
+      <div class="number">108</div><section><small>Recruitment Drives</small>
+      <h2>Show recruitment drives with scheduled at recorded</h2><p><strong>Expected result:</strong> Up to 10 recruitment drives whose scheduled at is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;scheduled_at&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort recruitment drives by scheduled at ascending recruitment drives up to 10 recruitment drives ordered by scheduled at from low to high / a–z / oldest first; nulls last.">
+      <div class="number">109</div><section><small>Recruitment Drives</small>
+      <h2>Sort recruitment drives by scheduled at ascending</h2><p><strong>Expected result:</strong> Up to 10 recruitment drives ordered by scheduled at from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;scheduled_at&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort recruitment drives by scheduled at descending recruitment drives up to 10 recruitment drives ordered by scheduled at from high to low / z–a / newest first; nulls last.">
+      <div class="number">110</div><section><small>Recruitment Drives</small>
+      <h2>Sort recruitment drives by scheduled at descending</h2><p><strong>Expected result:</strong> Up to 10 recruitment drives ordered by scheduled at from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/drives/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;scheduled_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/drives.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent applications applications up to 10 applications, most recently updated first, with the matching total.">
+      <div class="number">111</div><section><small>Applications</small>
+      <h2>Show recent applications</h2><p><strong>Expected result:</strong> Up to 10 applications, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all applications applications exact number of visible applications in this institution; no individual records returned.">
+      <div class="number">112</div><section><small>Applications</small>
+      <h2>Count all applications</h2><p><strong>Expected result:</strong> Exact number of visible applications in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search applications for {query} applications up to 10 applications matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">113</div><section><small>Applications</small>
+      <h2>Search applications for {query}</h2><p><strong>Expected result:</strong> Up to 10 applications matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down applications by company applications counts of applications grouped by company. missing values are labelled “not recorded”.">
+      <div class="number">114</div><section><small>Applications</small>
+      <h2>Break down applications by company</h2><p><strong>Expected result:</strong> Counts of applications grouped by company. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;company&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show shortlisted applications applications up to 10 applications with status = shortlisted, plus the matching total.">
+      <div class="number">115</div><section><small>Applications</small>
+      <h2>Show shortlisted applications</h2><p><strong>Expected result:</strong> Up to 10 applications with status = shortlisted, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;shortlisted&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show rejected applications applications up to 10 applications with status = rejected, plus the matching total.">
+      <div class="number">116</div><section><small>Applications</small>
+      <h2>Show rejected applications</h2><p><strong>Expected result:</strong> Up to 10 applications with status = rejected, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;rejected&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show applications without job role applications up to 10 applications whose job role is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">117</div><section><small>Applications</small>
+      <h2>Show applications without job role</h2><p><strong>Expected result:</strong> Up to 10 applications whose job role is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;job_role&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show applications with job role recorded applications up to 10 applications whose job role is recorded, plus the matching total.">
+      <div class="number">118</div><section><small>Applications</small>
+      <h2>Show applications with job role recorded</h2><p><strong>Expected result:</strong> Up to 10 applications whose job role is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;job_role&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort applications by applied at ascending applications up to 10 applications ordered by applied at from low to high / a–z / oldest first; nulls last.">
+      <div class="number">119</div><section><small>Applications</small>
+      <h2>Sort applications by applied at ascending</h2><p><strong>Expected result:</strong> Up to 10 applications ordered by applied at from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;applied_at&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort applications by applied at descending applications up to 10 applications ordered by applied at from high to low / z–a / newest first; nulls last.">
+      <div class="number">120</div><section><small>Applications</small>
+      <h2>Sort applications by applied at descending</h2><p><strong>Expected result:</strong> Up to 10 applications ordered by applied at from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/applications/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;applied_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/applications.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent interviews interviews up to 10 interviews, most recently updated first, with the matching total.">
+      <div class="number">121</div><section><small>Interviews</small>
+      <h2>Show recent interviews</h2><p><strong>Expected result:</strong> Up to 10 interviews, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all interviews interviews exact number of visible interviews in this institution; no individual records returned.">
+      <div class="number">122</div><section><small>Interviews</small>
+      <h2>Count all interviews</h2><p><strong>Expected result:</strong> Exact number of visible interviews in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search interviews for {query} interviews up to 10 interviews matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">123</div><section><small>Interviews</small>
+      <h2>Search interviews for {query}</h2><p><strong>Expected result:</strong> Up to 10 interviews matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down interviews by company interviews counts of interviews grouped by company. missing values are labelled “not recorded”.">
+      <div class="number">124</div><section><small>Interviews</small>
+      <h2>Break down interviews by company</h2><p><strong>Expected result:</strong> Counts of interviews grouped by company. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;company&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show scheduled interviews interviews up to 10 interviews with status = scheduled, plus the matching total.">
+      <div class="number">125</div><section><small>Interviews</small>
+      <h2>Show scheduled interviews</h2><p><strong>Expected result:</strong> Up to 10 interviews with status = scheduled, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;scheduled&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show completed interviews interviews up to 10 interviews with status = completed, plus the matching total.">
+      <div class="number">126</div><section><small>Interviews</small>
+      <h2>Show completed interviews</h2><p><strong>Expected result:</strong> Up to 10 interviews with status = completed, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;completed&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show interviews without venue interviews up to 10 interviews whose venue is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">127</div><section><small>Interviews</small>
+      <h2>Show interviews without venue</h2><p><strong>Expected result:</strong> Up to 10 interviews whose venue is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;venue&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show interviews with venue recorded interviews up to 10 interviews whose venue is recorded, plus the matching total.">
+      <div class="number">128</div><section><small>Interviews</small>
+      <h2>Show interviews with venue recorded</h2><p><strong>Expected result:</strong> Up to 10 interviews whose venue is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;venue&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort interviews by scheduled at ascending interviews up to 10 interviews ordered by scheduled at from low to high / a–z / oldest first; nulls last.">
+      <div class="number">129</div><section><small>Interviews</small>
+      <h2>Sort interviews by scheduled at ascending</h2><p><strong>Expected result:</strong> Up to 10 interviews ordered by scheduled at from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;scheduled_at&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort interviews by scheduled at descending interviews up to 10 interviews ordered by scheduled at from high to low / z–a / newest first; nulls last.">
+      <div class="number">130</div><section><small>Interviews</small>
+      <h2>Sort interviews by scheduled at descending</h2><p><strong>Expected result:</strong> Up to 10 interviews ordered by scheduled at from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/interviews/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;scheduled_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/interviews.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent interview attendance records interview attendance records up to 10 interview attendance records, most recently updated first, with the matching total.">
+      <div class="number">131</div><section><small>Interview Attendance Records</small>
+      <h2>Show recent interview attendance records</h2><p><strong>Expected result:</strong> Up to 10 interview attendance records, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all interview attendance records interview attendance records exact number of visible interview attendance records in this institution; no individual records returned.">
+      <div class="number">132</div><section><small>Interview Attendance Records</small>
+      <h2>Count all interview attendance records</h2><p><strong>Expected result:</strong> Exact number of visible interview attendance records in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search interview attendance records for {query} interview attendance records up to 10 interview attendance records matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">133</div><section><small>Interview Attendance Records</small>
+      <h2>Search interview attendance records for {query}</h2><p><strong>Expected result:</strong> Up to 10 interview attendance records matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down interview attendance records by company interview attendance records counts of interview attendance records grouped by company. missing values are labelled “not recorded”.">
+      <div class="number">134</div><section><small>Interview Attendance Records</small>
+      <h2>Break down interview attendance records by company</h2><p><strong>Expected result:</strong> Counts of interview attendance records grouped by company. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;company&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show present interview attendance records interview attendance records up to 10 interview attendance records with status = present, plus the matching total.">
+      <div class="number">135</div><section><small>Interview Attendance Records</small>
+      <h2>Show present interview attendance records</h2><p><strong>Expected result:</strong> Up to 10 interview attendance records with status = present, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;present&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show absent interview attendance records interview attendance records up to 10 interview attendance records with status = absent, plus the matching total.">
+      <div class="number">136</div><section><small>Interview Attendance Records</small>
+      <h2>Show absent interview attendance records</h2><p><strong>Expected result:</strong> Up to 10 interview attendance records with status = absent, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;absent&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show interview attendance records without scheduled at interview attendance records up to 10 interview attendance records whose scheduled at is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">137</div><section><small>Interview Attendance Records</small>
+      <h2>Show interview attendance records without scheduled at</h2><p><strong>Expected result:</strong> Up to 10 interview attendance records whose scheduled at is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;scheduled_at&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show interview attendance records with scheduled at recorded interview attendance records up to 10 interview attendance records whose scheduled at is recorded, plus the matching total.">
+      <div class="number">138</div><section><small>Interview Attendance Records</small>
+      <h2>Show interview attendance records with scheduled at recorded</h2><p><strong>Expected result:</strong> Up to 10 interview attendance records whose scheduled at is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;scheduled_at&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort interview attendance records by scheduled at ascending interview attendance records up to 10 interview attendance records ordered by scheduled at from low to high / a–z / oldest first; nulls last.">
+      <div class="number">139</div><section><small>Interview Attendance Records</small>
+      <h2>Sort interview attendance records by scheduled at ascending</h2><p><strong>Expected result:</strong> Up to 10 interview attendance records ordered by scheduled at from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;scheduled_at&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort interview attendance records by scheduled at descending interview attendance records up to 10 interview attendance records ordered by scheduled at from high to low / z–a / newest first; nulls last.">
+      <div class="number">140</div><section><small>Interview Attendance Records</small>
+      <h2>Sort interview attendance records by scheduled at descending</h2><p><strong>Expected result:</strong> Up to 10 interview attendance records ordered by scheduled at from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/attendance/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;scheduled_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/attendance.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent assessment results assessment results up to 10 assessment results, most recently updated first, with the matching total.">
+      <div class="number">141</div><section><small>Assessment Results</small>
+      <h2>Show recent assessment results</h2><p><strong>Expected result:</strong> Up to 10 assessment results, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all assessment results assessment results exact number of visible assessment results in this institution; no individual records returned.">
+      <div class="number">142</div><section><small>Assessment Results</small>
+      <h2>Count all assessment results</h2><p><strong>Expected result:</strong> Exact number of visible assessment results in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search assessment results for {query} assessment results up to 10 assessment results matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">143</div><section><small>Assessment Results</small>
+      <h2>Search assessment results for {query}</h2><p><strong>Expected result:</strong> Up to 10 assessment results matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down assessment results by title assessment results counts of assessment results grouped by title. missing values are labelled “not recorded”.">
+      <div class="number">144</div><section><small>Assessment Results</small>
+      <h2>Break down assessment results by title</h2><p><strong>Expected result:</strong> Counts of assessment results grouped by title. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;title&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show cleared assessment results assessment results up to 10 assessment results with result = cleared, plus the matching total.">
+      <div class="number">145</div><section><small>Assessment Results</small>
+      <h2>Show cleared assessment results</h2><p><strong>Expected result:</strong> Up to 10 assessment results with result = cleared, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;result&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;cleared&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show rejected assessment results assessment results up to 10 assessment results with result = rejected, plus the matching total.">
+      <div class="number">146</div><section><small>Assessment Results</small>
+      <h2>Show rejected assessment results</h2><p><strong>Expected result:</strong> Up to 10 assessment results with result = rejected, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;result&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;rejected&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show assessment results without score assessment results up to 10 assessment results whose score is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">147</div><section><small>Assessment Results</small>
+      <h2>Show assessment results without score</h2><p><strong>Expected result:</strong> Up to 10 assessment results whose score is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;score&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show assessment results with score recorded assessment results up to 10 assessment results whose score is recorded, plus the matching total.">
+      <div class="number">148</div><section><small>Assessment Results</small>
+      <h2>Show assessment results with score recorded</h2><p><strong>Expected result:</strong> Up to 10 assessment results whose score is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;score&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort assessment results by score ascending assessment results up to 10 assessment results ordered by score from low to high / a–z / oldest first; nulls last.">
+      <div class="number">149</div><section><small>Assessment Results</small>
+      <h2>Sort assessment results by score ascending</h2><p><strong>Expected result:</strong> Up to 10 assessment results ordered by score from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;score&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort assessment results by score descending assessment results up to 10 assessment results ordered by score from high to low / z–a / newest first; nulls last.">
+      <div class="number">150</div><section><small>Assessment Results</small>
+      <h2>Sort assessment results by score descending</h2><p><strong>Expected result:</strong> Up to 10 assessment results ordered by score from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/results/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;score&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/results.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent offers offers up to 10 offers, most recently updated first, with the matching total.">
+      <div class="number">151</div><section><small>Offers</small>
+      <h2>Show recent offers</h2><p><strong>Expected result:</strong> Up to 10 offers, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all offers offers exact number of visible offers in this institution; no individual records returned.">
+      <div class="number">152</div><section><small>Offers</small>
+      <h2>Count all offers</h2><p><strong>Expected result:</strong> Exact number of visible offers in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search offers for {query} offers up to 10 offers matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">153</div><section><small>Offers</small>
+      <h2>Search offers for {query}</h2><p><strong>Expected result:</strong> Up to 10 offers matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down offers by currency offers counts of offers grouped by currency. missing values are labelled “not recorded”.">
+      <div class="number">154</div><section><small>Offers</small>
+      <h2>Break down offers by currency</h2><p><strong>Expected result:</strong> Counts of offers grouped by currency. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;currency&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show released offers offers up to 10 offers with status = released, plus the matching total.">
+      <div class="number">155</div><section><small>Offers</small>
+      <h2>Show released offers</h2><p><strong>Expected result:</strong> Up to 10 offers with status = released, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;released&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show accepted offers offers up to 10 offers with status = accepted, plus the matching total.">
+      <div class="number">156</div><section><small>Offers</small>
+      <h2>Show accepted offers</h2><p><strong>Expected result:</strong> Up to 10 offers with status = accepted, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;accepted&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show offers without deadline offers up to 10 offers whose deadline is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">157</div><section><small>Offers</small>
+      <h2>Show offers without deadline</h2><p><strong>Expected result:</strong> Up to 10 offers whose deadline is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;deadline&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show offers with deadline recorded offers up to 10 offers whose deadline is recorded, plus the matching total.">
+      <div class="number">158</div><section><small>Offers</small>
+      <h2>Show offers with deadline recorded</h2><p><strong>Expected result:</strong> Up to 10 offers whose deadline is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;deadline&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort offers by offered at ascending offers up to 10 offers ordered by offered at from low to high / a–z / oldest first; nulls last.">
+      <div class="number">159</div><section><small>Offers</small>
+      <h2>Sort offers by offered at ascending</h2><p><strong>Expected result:</strong> Up to 10 offers ordered by offered at from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;offered_at&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort offers by offered at descending offers up to 10 offers ordered by offered at from high to low / z–a / newest first; nulls last.">
+      <div class="number">160</div><section><small>Offers</small>
+      <h2>Sort offers by offered at descending</h2><p><strong>Expected result:</strong> Up to 10 offers ordered by offered at from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/offers/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;offered_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/offers.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent joining records joining records up to 10 joining records, most recently updated first, with the matching total.">
+      <div class="number">161</div><section><small>Joining Records</small>
+      <h2>Show recent joining records</h2><p><strong>Expected result:</strong> Up to 10 joining records, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all joining records joining records exact number of visible joining records in this institution; no individual records returned.">
+      <div class="number">162</div><section><small>Joining Records</small>
+      <h2>Count all joining records</h2><p><strong>Expected result:</strong> Exact number of visible joining records in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search joining records for {query} joining records up to 10 joining records matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">163</div><section><small>Joining Records</small>
+      <h2>Search joining records for {query}</h2><p><strong>Expected result:</strong> Up to 10 joining records matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down joining records by company joining records counts of joining records grouped by company. missing values are labelled “not recorded”.">
+      <div class="number">164</div><section><small>Joining Records</small>
+      <h2>Break down joining records by company</h2><p><strong>Expected result:</strong> Counts of joining records grouped by company. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;company&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show joined joining records joining records up to 10 joining records with status = joined, plus the matching total.">
+      <div class="number">165</div><section><small>Joining Records</small>
+      <h2>Show joined joining records</h2><p><strong>Expected result:</strong> Up to 10 joining records with status = joined, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;joined&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show accepted joining records joining records up to 10 joining records with status = accepted, plus the matching total.">
+      <div class="number">166</div><section><small>Joining Records</small>
+      <h2>Show accepted joining records</h2><p><strong>Expected result:</strong> Up to 10 joining records with status = accepted, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;accepted&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show joining records without joining date joining records up to 10 joining records whose joining date is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">167</div><section><small>Joining Records</small>
+      <h2>Show joining records without joining date</h2><p><strong>Expected result:</strong> Up to 10 joining records whose joining date is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;joining_date&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show joining records with joining date recorded joining records up to 10 joining records whose joining date is recorded, plus the matching total.">
+      <div class="number">168</div><section><small>Joining Records</small>
+      <h2>Show joining records with joining date recorded</h2><p><strong>Expected result:</strong> Up to 10 joining records whose joining date is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;joining_date&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort joining records by joining date ascending joining records up to 10 joining records ordered by joining date from low to high / a–z / oldest first; nulls last.">
+      <div class="number">169</div><section><small>Joining Records</small>
+      <h2>Sort joining records by joining date ascending</h2><p><strong>Expected result:</strong> Up to 10 joining records ordered by joining date from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;joining_date&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort joining records by joining date descending joining records up to 10 joining records ordered by joining date from high to low / z–a / newest first; nulls last.">
+      <div class="number">170</div><section><small>Joining Records</small>
+      <h2>Sort joining records by joining date descending</h2><p><strong>Expected result:</strong> Up to 10 joining records ordered by joining date from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/joining/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;joining_date&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/joining.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent placement records placement records up to 10 placement records, most recently updated first, with the matching total.">
+      <div class="number">171</div><section><small>Placement Records</small>
+      <h2>Show recent placement records</h2><p><strong>Expected result:</strong> Up to 10 placement records, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all placement records placement records exact number of visible placement records in this institution; no individual records returned.">
+      <div class="number">172</div><section><small>Placement Records</small>
+      <h2>Count all placement records</h2><p><strong>Expected result:</strong> Exact number of visible placement records in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search placement records for {query} placement records up to 10 placement records matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">173</div><section><small>Placement Records</small>
+      <h2>Search placement records for {query}</h2><p><strong>Expected result:</strong> Up to 10 placement records matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down placement records by company placement records counts of placement records grouped by company. missing values are labelled “not recorded”.">
+      <div class="number">174</div><section><small>Placement Records</small>
+      <h2>Break down placement records by company</h2><p><strong>Expected result:</strong> Counts of placement records grouped by company. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;company&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show accepted placement records placement records up to 10 placement records with status = accepted, plus the matching total.">
+      <div class="number">175</div><section><small>Placement Records</small>
+      <h2>Show accepted placement records</h2><p><strong>Expected result:</strong> Up to 10 placement records with status = accepted, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;accepted&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show released placement records placement records up to 10 placement records with status = released, plus the matching total.">
+      <div class="number">176</div><section><small>Placement Records</small>
+      <h2>Show released placement records</h2><p><strong>Expected result:</strong> Up to 10 placement records with status = released, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;released&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show placement records without joining date placement records up to 10 placement records whose joining date is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">177</div><section><small>Placement Records</small>
+      <h2>Show placement records without joining date</h2><p><strong>Expected result:</strong> Up to 10 placement records whose joining date is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;joining_date&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show placement records with joining date recorded placement records up to 10 placement records whose joining date is recorded, plus the matching total.">
+      <div class="number">178</div><section><small>Placement Records</small>
+      <h2>Show placement records with joining date recorded</h2><p><strong>Expected result:</strong> Up to 10 placement records whose joining date is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;joining_date&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort placement records by offered at ascending placement records up to 10 placement records ordered by offered at from low to high / a–z / oldest first; nulls last.">
+      <div class="number">179</div><section><small>Placement Records</small>
+      <h2>Sort placement records by offered at ascending</h2><p><strong>Expected result:</strong> Up to 10 placement records ordered by offered at from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;offered_at&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort placement records by offered at descending placement records up to 10 placement records ordered by offered at from high to low / z–a / newest first; nulls last.">
+      <div class="number">180</div><section><small>Placement Records</small>
+      <h2>Sort placement records by offered at descending</h2><p><strong>Expected result:</strong> Up to 10 placement records ordered by offered at from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/reports/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;offered_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/reports.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent shortlists shortlists up to 10 shortlists, most recently updated first, with the matching total.">
+      <div class="number">181</div><section><small>Shortlists</small>
+      <h2>Show recent shortlists</h2><p><strong>Expected result:</strong> Up to 10 shortlists, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all shortlists shortlists exact number of visible shortlists in this institution; no individual records returned.">
+      <div class="number">182</div><section><small>Shortlists</small>
+      <h2>Count all shortlists</h2><p><strong>Expected result:</strong> Exact number of visible shortlists in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search shortlists for {query} shortlists up to 10 shortlists matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">183</div><section><small>Shortlists</small>
+      <h2>Search shortlists for {query}</h2><p><strong>Expected result:</strong> Up to 10 shortlists matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down shortlists by drive shortlists counts of shortlists grouped by drive. missing values are labelled “not recorded”.">
+      <div class="number">184</div><section><small>Shortlists</small>
+      <h2>Break down shortlists by drive</h2><p><strong>Expected result:</strong> Counts of shortlists grouped by drive. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;drive&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show finalized shortlists shortlists up to 10 shortlists with finalized = true, plus the matching total.">
+      <div class="number">185</div><section><small>Shortlists</small>
+      <h2>Show finalized shortlists</h2><p><strong>Expected result:</strong> Up to 10 shortlists with finalized = true, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;finalized&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: true
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show draft shortlists shortlists up to 10 shortlists with finalized = false, plus the matching total.">
+      <div class="number">186</div><section><small>Shortlists</small>
+      <h2>Show draft shortlists</h2><p><strong>Expected result:</strong> Up to 10 shortlists with finalized = false, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;finalized&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: false
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show shortlists without approved at shortlists up to 10 shortlists whose approved at is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">187</div><section><small>Shortlists</small>
+      <h2>Show shortlists without approved at</h2><p><strong>Expected result:</strong> Up to 10 shortlists whose approved at is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;approved_at&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show shortlists with approved at recorded shortlists up to 10 shortlists whose approved at is recorded, plus the matching total.">
+      <div class="number">188</div><section><small>Shortlists</small>
+      <h2>Show shortlists with approved at recorded</h2><p><strong>Expected result:</strong> Up to 10 shortlists whose approved at is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;approved_at&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort shortlists by name ascending shortlists up to 10 shortlists ordered by name from low to high / a–z / oldest first; nulls last.">
+      <div class="number">189</div><section><small>Shortlists</small>
+      <h2>Sort shortlists by name ascending</h2><p><strong>Expected result:</strong> Up to 10 shortlists ordered by name from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;name&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort shortlists by name descending shortlists up to 10 shortlists ordered by name from high to low / z–a / newest first; nulls last.">
+      <div class="number">190</div><section><small>Shortlists</small>
+      <h2>Sort shortlists by name descending</h2><p><strong>Expected result:</strong> Up to 10 shortlists ordered by name from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/shortlists/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;name&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/shortlists.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show recent eligibility results eligibility results up to 10 eligibility results, most recently updated first, with the matching total.">
+      <div class="number">191</div><section><small>Eligibility Results</small>
+      <h2>Show recent eligibility results</h2><p><strong>Expected result:</strong> Up to 10 eligibility results, most recently updated first, with the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;updated_at&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.list/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="count all eligibility results eligibility results exact number of visible eligibility results in this institution; no individual records returned.">
+      <div class="number">192</div><section><small>Eligibility Results</small>
+      <h2>Count all eligibility results</h2><p><strong>Expected result:</strong> Exact number of visible eligibility results in this institution; no individual records returned.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.count/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="search eligibility results for {query} eligibility results up to 10 eligibility results matching the supplied text in the api’s searchable text columns, plus the total.">
+      <div class="number">193</div><section><small>Eligibility Results</small>
+      <h2>Search eligibility results for {query}</h2><p><strong>Expected result:</strong> Up to 10 eligibility results matching the supplied text in the API’s searchable text columns, plus the total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.search/execute</code>.
+      Supply a query string in the JSON body.</p></details></section></article>
+<article data-search="break down eligibility results by department eligibility results counts of eligibility results grouped by department. missing values are labelled “not recorded”.">
+      <div class="number">194</div><section><small>Eligibility Results</small>
+      <h2>Break down eligibility results by department</h2><p><strong>Expected result:</strong> Counts of eligibility results grouped by department. Missing values are labelled “Not recorded”.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;group&quot;: &quot;department&quot;
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.group/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show eligible eligibility results eligibility results up to 10 eligibility results with status = eligible, plus the matching total.">
+      <div class="number">195</div><section><small>Eligibility Results</small>
+      <h2>Show eligible eligibility results</h2><p><strong>Expected result:</strong> Up to 10 eligibility results with status = eligible, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;eligible&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.first/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show ineligible eligibility results eligibility results up to 10 eligibility results with status = ineligible, plus the matching total.">
+      <div class="number">196</div><section><small>Eligibility Results</small>
+      <h2>Show ineligible eligibility results</h2><p><strong>Expected result:</strong> Up to 10 eligibility results with status = ineligible, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;status&quot;,
+    &quot;operator&quot;: &quot;eq&quot;,
+    &quot;value&quot;: &quot;ineligible&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.second/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show eligibility results without cgpa eligibility results up to 10 eligibility results whose cgpa is empty, plus the matching total. missing does not imply failed.">
+      <div class="number">197</div><section><small>Eligibility Results</small>
+      <h2>Show eligibility results without cgpa</h2><p><strong>Expected result:</strong> Up to 10 eligibility results whose cgpa is empty, plus the matching total. Missing does not imply failed.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;cgpa&quot;,
+    &quot;operator&quot;: &quot;empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.missing/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="show eligibility results with cgpa recorded eligibility results up to 10 eligibility results whose cgpa is recorded, plus the matching total.">
+      <div class="number">198</div><section><small>Eligibility Results</small>
+      <h2>Show eligibility results with cgpa recorded</h2><p><strong>Expected result:</strong> Up to 10 eligibility results whose cgpa is recorded, plus the matching total.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;filters&quot;: {
+    &quot;field&quot;: &quot;cgpa&quot;,
+    &quot;operator&quot;: &quot;not_empty&quot;
+  }
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.recorded/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort eligibility results by cgpa ascending eligibility results up to 10 eligibility results ordered by cgpa from low to high / a–z / oldest first; nulls last.">
+      <div class="number">199</div><section><small>Eligibility Results</small>
+      <h2>Sort eligibility results by cgpa ascending</h2><p><strong>Expected result:</strong> Up to 10 eligibility results ordered by cgpa from low to high / A–Z / oldest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;cgpa&quot;,
+      &quot;direction&quot;: &quot;asc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.ascending/execute</code>.
+      Use an empty JSON body.</p></details></section></article>
+<article data-search="sort eligibility results by cgpa descending eligibility results up to 10 eligibility results ordered by cgpa from high to low / z–a / newest first; nulls last.">
+      <div class="number">200</div><section><small>Eligibility Results</small>
+      <h2>Sort eligibility results by cgpa descending</h2><p><strong>Expected result:</strong> Up to 10 eligibility results ordered by cgpa from high to low / Z–A / newest first; nulls last.</p>
+      <details><summary>API integration</summary><code>POST /api/v1/grids/eligible/query</code>
+      <pre>{
+  &quot;page&quot;: 1,
+  &quot;size&quot;: 10,
+  &quot;sorts&quot;: [
+    {
+      &quot;field&quot;: &quot;cgpa&quot;,
+      &quot;direction&quot;: &quot;desc&quot;
+    }
+  ]
+}</pre><p>Execute through <code>POST /api/v1/ruhi/commands/eligible.descending/execute</code>.
+      Use an empty JSON body.</p></details></section></article></main><script>
+document.getElementById('search').addEventListener('input',function(){let n=0;for(const a of document.querySelectorAll('article')){a.hidden=!a.dataset.search.includes(this.value.toLowerCase());if(!a.hidden)n++;}document.getElementById('count').textContent=n+' commands';});
+</script></html>

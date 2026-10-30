@@ -16,6 +16,8 @@ The original Your Institution workspace is separate from SYNTHETIC-QA and SYNTH-
 
 ## Implemented
 
+- Ruhi Bot and AI Resume Analyzer: student profile resume upload, officer review across 14 areas, saved version-aware reports and a bottom-right NLP chat assistant. Configure an LLM to enable generation; see [setup and boundaries](docs/RUHI_BOT.md).
+
 - Role-based authentication, institution isolation, rotating refresh sessions, field policies and audit history.
 - Typed Student 360, qualifications, eight semesters, subjects, attempts, backlog history, configured academic calculations, professional records, corrections, private document versions and profile photos.
 - Linked 12-sheet import preview/commit, duplicate protection, explicit partial mode and authorized exports.

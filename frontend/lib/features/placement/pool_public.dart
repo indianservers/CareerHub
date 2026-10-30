@@ -1,0 +1,592 @@
+part of '../../main.dart';
+
+class PoolFormRenderer extends StatefulWidget {
+  final List fields;
+  final Map settings;
+  final Future<void> Function(Map<String, dynamic>)? onSubmit;
+  const PoolFormRenderer({
+    super.key,
+    required this.fields,
+    required this.settings,
+    this.onSubmit,
+  });
+  @override
+  State<PoolFormRenderer> createState() => _PoolFormRendererState();
+}
+
+class _PoolFormRendererState extends State<PoolFormRenderer> {
+  final values = <String, dynamic>{};
+  final form = GlobalKey<FormState>();
+  int page = 0;
+  bool consent = false, busy = false;
+  bool visible(Map f) =>
+      f['visible_when'] == null ||
+      values[f['visible_when']['field']] == f['visible_when']['equals'];
+  Widget question(Map f) {
+    final id = '${f['id']}',
+        label = '${f['label']}${f['required'] == true ? ' *' : ''}';
+    final type = f['type'];
+    if (type == 'heading' || type == 'description') {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          label,
+          style: type == 'heading'
+              ? Theme.of(context).textTheme.titleLarge
+              : null,
+        ),
+      );
+    }
+    if (type == 'consent') {
+      return FormField<bool>(
+        validator: (_) =>
+            f['required'] == true && values[id] != true ? 'Required' : null,
+        builder: (state) => Column(
+          children: [
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(label),
+              value: values[id] == true,
+              onChanged: (v) => setState(() => values[id] = v),
+            ),
+            if (state.hasError)
+              Text(state.errorText!, style: const TextStyle(color: Colors.red)),
+          ],
+        ),
+      );
+    }
+    if (['checkboxes', 'multi_select'].contains(type)) {
+      return FormField<List>(
+        validator: (_) =>
+            f['required'] == true && (values[id] as List? ?? []).isEmpty
+            ? 'Choose at least one'
+            : null,
+        builder: (state) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label),
+            for (final option in f['options'])
+              CheckboxListTile(
+                title: Text('$option'),
+                value: (values[id] as List? ?? []).contains(option),
+                onChanged: (v) => setState(() {
+                  final list = List.from(values[id] ?? []);
+                  if (v == true) {
+                    list.add(option);
+                  } else {
+                    list.remove(option);
+                  }
+                  values[id] = list;
+                }),
+              ),
+            if (state.hasError)
+              Text(state.errorText!, style: const TextStyle(color: Colors.red)),
+          ],
+        ),
+      );
+    }
+    if (['dropdown', 'radio'].contains(type)) {
+      return DropdownButtonFormField<String>(
+        initialValue: values[id],
+        decoration: InputDecoration(labelText: label),
+        items: [
+          for (final option in f['options'])
+            DropdownMenuItem(value: '$option', child: Text('$option')),
+        ],
+        validator: (v) =>
+            f['required'] == true && v == null ? 'Required' : null,
+        onChanged: (v) => setState(() => values[id] = v),
+      );
+    }
+    final number = ['number', 'rating', 'linear_scale'].contains(type);
+    return TextFormField(
+      key: ValueKey(id),
+      initialValue: '${values[id] ?? ''}',
+      maxLines: type == 'long_text' || type == 'address' ? 3 : 1,
+      keyboardType: number
+          ? TextInputType.number
+          : type == 'email'
+          ? TextInputType.emailAddress
+          : type == 'phone'
+          ? TextInputType.phone
+          : TextInputType.text,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: f['description'],
+        hintText: type == 'date'
+            ? 'YYYY-MM-DD'
+            : type == 'time'
+            ? 'HH:MM'
+            : f['placeholder'],
+      ),
+      validator: (v) {
+        if (f['required'] == true && (v == null || v.trim().isEmpty)) {
+          return 'Required';
+        }
+        if (v != null && v.isNotEmpty && number && num.tryParse(v) == null) {
+          return 'Enter a number';
+        }
+        return null;
+      },
+      onChanged: (v) =>
+          setState(() => values[id] = number ? num.tryParse(v) : v),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages =
+        widget.fields
+            .map((f) => (f['page'] as num? ?? 0).toInt())
+            .toSet()
+            .toList()
+          ..sort();
+    if (pages.isEmpty) pages.add(0);
+    final current = pages[math.min(page, pages.length - 1)];
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        LinearProgressIndicator(
+          value: (page + 1) / pages.length,
+          color: switch (widget.settings['theme']) {
+            'teal' => Colors.teal,
+            'violet' => Colors.deepPurple,
+            _ => blue,
+          },
+        ),
+        const SizedBox(height: 16),
+        Text('Page ${page + 1} of ${pages.length}'),
+        Form(
+          key: form,
+          child: Column(
+            children: [
+              for (final f in widget.fields)
+                if ((f['page'] ?? 0) == current && visible(f))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: question(f),
+                  ),
+            ],
+          ),
+        ),
+        if (page == pages.length - 1)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '${widget.settings['consent'] ?? 'I consent to processing this response.'}',
+            ),
+            value: consent,
+            onChanged: (v) => setState(() => consent = v == true),
+          ),
+        const SizedBox(height: 20),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (page > 0)
+              TextButton(
+                onPressed: busy ? null : () => setState(() => page--),
+                child: const Text('Back'),
+              ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (form.currentState?.validate() != true) return;
+                      if (page < pages.length - 1) {
+                        setState(() => page++);
+                        return;
+                      }
+                      if (widget.onSubmit == null) {
+                        toast(
+                          context,
+                          'Preview only. Save and publish to collect responses.',
+                        );
+                        return;
+                      }
+                      if (!consent) {
+                        toast(context, 'Consent is required');
+                        return;
+                      }
+                      setState(() => busy = true);
+                      try {
+                        await widget.onSubmit!(values);
+                      } catch (e) {
+                        if (context.mounted) toast(context, '$e');
+                      } finally {
+                        if (mounted) setState(() => busy = false);
+                      }
+                    },
+              child: Text(
+                page < pages.length - 1
+                    ? 'Continue'
+                    : widget.onSubmit == null
+                    ? 'Preview complete'
+                    : 'Submit',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class PoolPublicPage extends StatefulWidget {
+  final String token;
+  final String? campaign;
+  final bool isForm;
+  const PoolPublicPage({
+    super.key,
+    required this.token,
+    this.isForm = false,
+    this.campaign,
+  });
+  @override
+  State<PoolPublicPage> createState() => _PoolPublicPageState();
+}
+
+class _PoolPublicPageState extends State<PoolPublicPage> {
+  final openedAt = DateTime.now();
+  final client = Dio(BaseOptions(baseUrl: api.dio.options.baseUrl));
+  final inputs = <String, String>{};
+  Map? data, profile;
+  String? error, candidateToken, reference;
+  String? college;
+  bool busy = false, consent = false, sent = false;
+  final form = GlobalKey<FormState>();
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    client.close(force: true);
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    try {
+      final r = await client.get(
+        '$poolRoot/public/${widget.isForm ? 'forms' : 'drives'}/${widget.token}',
+      );
+      if (mounted) setState(() => data = Map.from(r.data));
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    }
+  }
+
+  Future<void> act(Future<void> Function() task) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await task();
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget input(String key, String label, {bool required = true}) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: TextFormField(
+      decoration: InputDecoration(labelText: label),
+      validator: (v) =>
+          required && (v == null || v.trim().isEmpty) ? 'Required' : null,
+      onChanged: (v) => inputs[key] = v,
+    ),
+  );
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: workspaceSurface,
+    appBar: AppBar(title: const Text('Career Hub / Registration')),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: error != null
+            ? Center(child: Text(error!))
+            : data == null
+            ? const Center(child: CircularProgressIndicator())
+            : reference != null
+            ? Center(
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline,
+                          color: Colors.teal,
+                          size: 64,
+                        ),
+                        const SizedBox(height: 16),
+                        const Text('Submission received'),
+                        SelectableText('Reference: $reference'),
+                        const Text(
+                          'Keep your reference for future correspondence.',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            : widget.isForm
+            ? Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      '${data!['settings']['title']}',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ),
+                  Expanded(
+                    child: PoolFormRenderer(
+                      fields: data!['fields'],
+                      settings: data!['settings'],
+                      onSubmit: (values) async {
+                        final result = await client.post(
+                          '$poolRoot/public/forms/${widget.token}/responses',
+                          data: {
+                            'values': values,
+                            'consent': true,
+                            'campaign_token': widget.campaign,
+                            'elapsed_seconds': DateTime.now()
+                                .difference(openedAt)
+                                .inSeconds
+                                .clamp(0, 86400),
+                          },
+                        );
+                        if (mounted) {
+                          setState(
+                            () => reference = '${result.data['reference']}',
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              )
+            : ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  Text(
+                    '${data!['title']}',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Text('${data!['description']}'),
+                  const SizedBox(height: 12),
+                  Chip(label: Text('${data!['job_title']}')),
+                  const SizedBox(height: 20),
+                  if (busy) const LinearProgressIndicator(),
+                  if (candidateToken == null) ...[
+                    Form(
+                      key: form,
+                      child: Column(
+                        children: [
+                          input('full_name', 'Full name'),
+                          input('email', 'Email address'),
+                          input('mobile', 'Mobile', required: false),
+                          DropdownButtonFormField<String>(
+                            initialValue: college,
+                            decoration: const InputDecoration(
+                              labelText: 'College',
+                            ),
+                            items: [
+                              for (final c in data!['colleges'])
+                                DropdownMenuItem(
+                                  value: '${c['id']}',
+                                  child: Text('${c['name']}'),
+                                ),
+                            ],
+                            validator: (v) =>
+                                v == null ? 'Select a college' : null,
+                            onChanged: (v) => college = v,
+                          ),
+                          const SizedBox(height: 16),
+                          input('degree', 'Degree'),
+                          input('branch', 'Branch'),
+                          input('graduation_year', 'Graduation year'),
+                          input('tenth', '10th percentage', required: false),
+                          input('twelfth', '12th percentage', required: false),
+                          input('cgpa', 'Overall CGPA (0–10)', required: false),
+                          input(
+                            'active_backlogs',
+                            'Active backlogs',
+                            required: false,
+                          ),
+                          input(
+                            'historical_backlogs',
+                            'Historical backlogs',
+                            required: false,
+                          ),
+                          input(
+                            'skills',
+                            'Skills (comma separated)',
+                            required: false,
+                          ),
+                          input(
+                            'certifications',
+                            'Certifications (comma separated)',
+                            required: false,
+                          ),
+                        ],
+                      ),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'I consent to processing my information for this recruitment process.',
+                      ),
+                      value: consent,
+                      onChanged: (v) => setState(() => consent = v == true),
+                    ),
+                    FilledButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () => act(() async {
+                              if (form.currentState?.validate() != true ||
+                                  !consent) {
+                                toast(
+                                  context,
+                                  'Complete the required fields and consent',
+                                );
+                                return;
+                              }
+                              final academic = <String, dynamic>{
+                                for (final k in ['degree', 'branch'])
+                                  k: inputs[k] ?? '',
+                                for (final k in [
+                                  'graduation_year',
+                                  'active_backlogs',
+                                  'historical_backlogs',
+                                ])
+                                  if ((inputs[k] ?? '').isNotEmpty)
+                                    k: int.parse(inputs[k]!),
+                                for (final k in ['tenth', 'twelfth', 'cgpa'])
+                                  if ((inputs[k] ?? '').isNotEmpty)
+                                    k: num.parse(inputs[k]!),
+                                for (final k in ['skills', 'certifications'])
+                                  k: (inputs[k] ?? '')
+                                      .split(',')
+                                      .map((v) => v.trim())
+                                      .where((v) => v.isNotEmpty)
+                                      .toList(),
+                              };
+                              await client.post(
+                                '$poolRoot/public/drives/${widget.token}/register',
+                                data: {
+                                  'full_name': inputs['full_name'],
+                                  'email': inputs['email'],
+                                  'mobile': inputs['mobile'] ?? '',
+                                  'college_id': college,
+                                  'profile': academic,
+                                  'consent': true,
+                                },
+                              );
+                              if (mounted) setState(() => sent = true);
+                            }),
+                      icon: const Icon(Icons.mail_outline),
+                      label: Text(
+                        sent ? 'Resend verification' : 'Verify email',
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (sent)
+                      const Text(
+                        'Check your inbox. Enter the verification code below to continue.',
+                      ),
+                    input('verification', 'Verification code', required: false),
+                    OutlinedButton(
+                      onPressed: busy
+                          ? null
+                          : () => act(() async {
+                              final result = await client.post(
+                                '$poolRoot/public/verify',
+                                data: {'token': inputs['verification'] ?? ''},
+                              );
+                              candidateToken = result.data['candidate_token'];
+                              client.options.headers['X-Candidate-Token'] =
+                                  candidateToken;
+                              final me = await client.get(
+                                '$poolRoot/public/me',
+                              );
+                              if (mounted) {
+                                setState(() => profile = Map.from(me.data));
+                              }
+                            }),
+                      child: const Text('Confirm email'),
+                    ),
+                  ] else ...[
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.verified_user_outlined),
+                        title: Text(
+                          '${profile?['full_name'] ?? 'Verified candidate'}',
+                        ),
+                        subtitle: const Text(
+                          'Your existing candidate profile will be reused.',
+                        ),
+                      ),
+                    ),
+                    if (data!['form'] != null)
+                      SizedBox(
+                        height: 520,
+                        child: PoolFormRenderer(
+                          fields: data!['form']['fields'],
+                          settings: data!['form']['settings'],
+                          onSubmit: (values) async {
+                            final result = await client.post(
+                              '$poolRoot/public/drives/${widget.token}/apply',
+                              data: {
+                                'values': values,
+                                'consent': true,
+                                'elapsed_seconds': DateTime.now()
+                                    .difference(openedAt)
+                                    .inSeconds
+                                    .clamp(0, 86400),
+                              },
+                            );
+                            if (mounted) {
+                              setState(
+                                () => reference = '${result.data['reference']}',
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    if (data!['form'] == null)
+                      FilledButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () => act(() async {
+                                final result = await client.post(
+                                  '$poolRoot/public/drives/${widget.token}/apply',
+                                  data: {'values': {}, 'consent': true},
+                                );
+                                if (mounted) {
+                                  setState(
+                                    () => reference =
+                                        '${result.data['reference']}',
+                                  );
+                                }
+                              }),
+                        icon: const Icon(Icons.send_outlined),
+                        label: const Text('Submit application'),
+                      ),
+                    for (final application in profile?['applications'] ?? [])
+                      ListTile(
+                        title: Text('Application ${application['id']}'),
+                        subtitle: Text(fieldLabel('${application['stage']}')),
+                      ),
+                  ],
+                ],
+              ),
+      ),
+    ),
+  );
+}

@@ -224,3 +224,5 @@ from .recruiters import models as recruiter_models
 from .matching import models as matching_models
 
 from .outreach import models as outreach_models
+from . import ruhi_models
+from .pool import models as pool_models

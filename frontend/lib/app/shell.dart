@@ -125,6 +125,67 @@ class _AppShellState extends State<AppShell> {
   }
 
   List<(String, IconData, String)> get destinations => [
+    if (api.can('companies.read')) ...[
+      ('Pool Campus Drives', Icons.groups_outlined, '/pool-drives'),
+      ('Forms Dashboard', Icons.dynamic_form_outlined, '/forms'),
+      if (api.can('companies.write'))
+        ('Form Builder', Icons.edit_note_outlined, '/forms/builder'),
+      ('Form Responses', Icons.fact_check_outlined, '/forms/responses'),
+      ('Registration Campaigns', Icons.campaign_outlined, '/forms/campaigns'),
+      if (api.can('reports.read'))
+        ('Forms Analytics', Icons.analytics_outlined, '/forms/analytics'),
+      ('Published Forms', Icons.public_outlined, '/forms/published'),
+      (
+        'Form Templates',
+        Icons.dashboard_customize_outlined,
+        '/forms/templates',
+      ),
+    ],
+    if (api.can('students.read')) ...[
+      (
+        'External Students',
+        Icons.person_add_alt_outlined,
+        '/external-students',
+      ),
+      ('Drive Applications', Icons.assignment_outlined, '/pool-applications'),
+      ('Selection Pipeline', Icons.view_kanban_outlined, '/pool-pipeline'),
+    ],
+    if (api.can('reports.read') && api.can('companies.read'))
+      (
+        'Pool Recruitment Analytics',
+        Icons.insights_outlined,
+        '/pool-analytics',
+      ),
+    (
+      'Mock Interviews — Coming Soon',
+      Icons.record_voice_over_outlined,
+      '/career-preparation/mock-interviews',
+    ),
+    (
+      'Aptitude Tests — Coming Soon',
+      Icons.psychology_outlined,
+      '/career-preparation/aptitude-tests',
+    ),
+    (
+      'Technical Assessments — Coming Soon',
+      Icons.code_outlined,
+      '/career-preparation/technical-assessments',
+    ),
+    (
+      'Communication Skills — Coming Soon',
+      Icons.forum_outlined,
+      '/career-preparation/communication-skills',
+    ),
+    (
+      'Resume Analyzer — Coming Soon',
+      Icons.description_outlined,
+      '/career-preparation/resume-analyzer',
+    ),
+    (
+      'AI Interview Coach — Coming Soon',
+      Icons.auto_awesome_outlined,
+      '/career-preparation/ai-interview-coach',
+    ),
     ('Overview', Icons.grid_view_rounded, '/'),
     if (api.can('students.read'))
       (
@@ -173,6 +234,12 @@ class _AppShellState extends State<AppShell> {
     ],
     if (api.can('companies.read') && api.can('reports.read'))
       ('Placement Analytics', Icons.insights_outlined, '/placement/analytics'),
+    if (api.user?['ruhi_access'] == true)
+      (
+        'AI Resume Analyzer',
+        Icons.document_scanner_outlined,
+        '/placement/resumes',
+      ),
     if (api.can('admin.write'))
       (
         'Communication Integrations',
@@ -286,10 +353,46 @@ class _AppShellState extends State<AppShell> {
 
     return [
       (
+        'Recruitment',
+        Icons.groups_outlined,
+        take({
+          '/pool-drives',
+          '/pool-applications',
+          '/pool-pipeline',
+          '/pool-analytics',
+        }),
+      ),
+      (
+        'Forms & Registrations',
+        Icons.dynamic_form_outlined,
+        take({
+          '/forms',
+          '/forms/published',
+          '/forms/templates',
+          '/forms/builder',
+          '/forms/responses',
+          '/forms/campaigns',
+          '/forms/analytics',
+        }),
+      ),
+      (
+        'Career Preparation',
+        Icons.auto_awesome_outlined,
+        take({
+          '/career-preparation/mock-interviews',
+          '/career-preparation/aptitude-tests',
+          '/career-preparation/technical-assessments',
+          '/career-preparation/communication-skills',
+          '/career-preparation/resume-analyzer',
+          '/career-preparation/ai-interview-coach',
+        }),
+      ),
+      (
         'Student Management',
         Icons.school_outlined,
         take({
           '/students',
+          '/external-students',
           '/workflows/students',
           '/students/add',
           '/settings/student360',
@@ -340,6 +443,7 @@ class _AppShellState extends State<AppShell> {
           '/timeline',
           '/communications',
           '/placement/outreach',
+          '/placement/resumes',
           '/placement/follow-ups',
           '/operational-imports',
         }),
@@ -632,6 +736,17 @@ class _AppShellState extends State<AppShell> {
               openWorkspaceCommands(context, destinations),
         },
         child: Scaffold(
+          floatingActionButton: api.user?['ruhi_access'] == true
+              ? FloatingActionButton.small(
+                  heroTag: 'ruhi-bot',
+                  tooltip: 'Chat with Ruhi Robo',
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const RuhiChatDialog(),
+                  ),
+                  child: const Icon(Icons.support_agent_rounded),
+                )
+              : null,
           drawer: desktop ? null : Drawer(child: Builder(builder: sidebar)),
           body: SafeArea(
             bottom: false,

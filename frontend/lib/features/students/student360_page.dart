@@ -1535,27 +1535,41 @@ class _Student360DocumentsState extends State<Student360Documents> {
       path: '/v1/students/${widget.studentId}/documents',
       builder: (data, reload) => Panel(
         'Documents & certificate evidence',
-        trailing: api.can('students.read')
-            ? PopupMenuButton<String>(
-                tooltip: 'Upload document',
-                icon: const Icon(Icons.upload_file_outlined),
-                itemBuilder: (_) => (types['items'] as List)
-                    .where(
-                      (r) =>
-                          widget.officer ||
-                          [
-                            'resume',
-                            'certification_evidence',
-                          ].contains(r['code']),
-                    )
-                    .map<PopupMenuEntry<String>>(
-                      (r) => PopupMenuItem(
-                        value: r['code'],
-                        child: Text(r['name']),
-                      ),
-                    )
-                    .toList(),
-                onSelected: (code) => upload(code, null),
+        trailing:
+            api.can('students.read') ||
+                api.user?['student_id'] == widget.studentId
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => upload('resume', null),
+                    icon: const Icon(Icons.upload_file_outlined),
+                    label: const Text('Upload resume'),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Upload document',
+                    icon: const Icon(Icons.upload_file_outlined),
+                    itemBuilder: (_) => (types['items'] as List)
+                        .where(
+                          (r) =>
+                              widget.officer ||
+                              (api.can('students.read') &&
+                                  [
+                                    'resume',
+                                    'certification_evidence',
+                                  ].contains(r['code'])) ||
+                              r['code'] == 'resume',
+                        )
+                        .map<PopupMenuEntry<String>>(
+                          (r) => PopupMenuItem(
+                            value: r['code'],
+                            child: Text(r['name']),
+                          ),
+                        )
+                        .toList(),
+                    onSelected: (code) => upload(code, null),
+                  ),
+                ],
               )
             : null,
         child: Column(
@@ -1612,7 +1626,9 @@ class _Student360DocumentsState extends State<Student360Documents> {
                             icon: const Icon(Icons.download_outlined),
                             label: const Text('Download'),
                           ),
-                        if (api.can('students.read'))
+                        if (api.can('students.read') ||
+                            (api.user?['student_id'] == widget.studentId &&
+                                row['document_type_code'] == 'resume'))
                           TextButton(
                             onPressed: () =>
                                 upload(row['document_type_code'], row),
