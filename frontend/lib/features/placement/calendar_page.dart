@@ -50,6 +50,13 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
         final events = data['items'] as List;
         return PageContent(
           children: [
+            if (data['truncated'] == true)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Showing a bounded calendar page. Narrow the date range or filters to see remaining records (${data['total']}).',
+                ),
+              ),
             OutlinedButton.icon(
               icon: const Icon(Icons.meeting_room_outlined),
               label: const Text('Add venue / resource'),
@@ -347,6 +354,10 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                                                 (
                                                   event,
                                                 ) => Draggable<Map<String, dynamic>>(
+                                                  maxSimultaneousDrags:
+                                                      event['read_only'] == true
+                                                      ? 0
+                                                      : 1,
                                                   data:
                                                       Map<String, dynamic>.from(
                                                         event,
@@ -442,22 +453,27 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       '${DateTime.parse(event['starts_at']).toLocal()}\n${fieldLabel(event['event_type'])}',
     ),
     isThreeLine: true,
-    trailing: TextButton(
-      onPressed: () async {
-        final target = await pickRecruitmentTime(
-          context,
-          DateTime.parse(event['starts_at']).toLocal(),
-        );
-        if (target != null) {
-          await moveEvent(
-            Map<String, dynamic>.from(event),
-            target,
-            exactTime: true,
-          );
-        }
-      },
-      child: const Text('Reschedule'),
-    ),
+    trailing: event['read_only'] == true
+        ? const Tooltip(
+            message: 'Edit this milestone in its drive or offer workflow.',
+            child: Icon(Icons.link),
+          )
+        : TextButton(
+            onPressed: () async {
+              final target = await pickRecruitmentTime(
+                context,
+                DateTime.parse(event['starts_at']).toLocal(),
+              );
+              if (target != null) {
+                await moveEvent(
+                  Map<String, dynamic>.from(event),
+                  target,
+                  exactTime: true,
+                );
+              }
+            },
+            child: const Text('Reschedule'),
+          ),
     onTap: () => eventDetails(event),
   );
   Future<void> eventDetails(dynamic event) async {
@@ -483,6 +499,10 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
     DateTime day, {
     bool exactTime = false,
   }) async {
+    if (event['read_only'] == true) {
+      await eventDetails(event);
+      return;
+    }
     final oldStart = DateTime.parse(event['starts_at']).toLocal(),
         oldEnd = DateTime.parse(event['ends_at']).toLocal();
     final start = exactTime

@@ -158,7 +158,8 @@ const studentGroups = {
     'training',
   ],
   'Documents': ['documents'],
-  'Placement': ['placement-history'],
+  'Identity & consent': ['identity-details', 'profile-consent'],
+  'Placement': ['placement-preferences', 'placement-history'],
   'Activity': ['activity'],
   'Corrections': ['correction-requests'],
 };
@@ -166,10 +167,12 @@ const studentGroups = {
 class Student360Page extends StatefulWidget {
   final String id;
   final String initialSection;
+  final String? returnTo;
   const Student360Page({
     super.key,
     required this.id,
     this.initialSection = 'master',
+    this.returnTo,
   });
   @override
   State<Student360Page> createState() => _Student360PageState();
@@ -214,8 +217,15 @@ class _Student360PageState extends State<Student360Page> {
               spacing: 12,
               children: [
                 TextButton.icon(
-                  onPressed: () =>
-                      context.go(api.can('students.read') ? '/students' : '/'),
+                  onPressed: () => context.go(
+                    api.can('students.read')
+                        ? (widget.returnTo != null &&
+                                  (widget.returnTo == '/students' ||
+                                      widget.returnTo!.startsWith('/students?'))
+                              ? widget.returnTo!
+                              : '/students')
+                        : '/',
+                  ),
                   icon: const Icon(Icons.arrow_back, size: 16),
                   label: const Text('Workspace'),
                 ),
@@ -1166,8 +1176,14 @@ Future<bool> editStudentRecord(
       (p) => p['type'] != 'null',
       orElse: () => <String, dynamic>{},
     ) as Map;
-    Map<String, String>? options;
-    if (refs.containsKey(key)) {
+    Map<String, String>? options = studentMasterOptions(
+      schema,
+      key,
+      Map.from(row ?? {}),
+    );
+    if (options != null) {
+      // Shared institution master data takes precedence over free text.
+    } else if (refs.containsKey(key)) {
       options = {
         for (final r in refs[key]!)
           r['id']:
@@ -1201,6 +1217,15 @@ Future<bool> editStudentRecord(
             ? 'multiline'
             : 'text',
         options: options,
+        dependsOn: key == 'state' ? 'country' : null,
+        optionGroups: key == 'state' && schema['entry_choices'] != null
+            ? {
+                for (final entry
+                    in (schema['entry_choices']['states_by_country'] as Map)
+                        .entries)
+                  '${entry.key}': {for (final v in entry.value) '$v': '$v'},
+              }
+            : null,
       ),
     );
   }

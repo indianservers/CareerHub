@@ -21,6 +21,7 @@ class GridQuery(BaseModel):
     q:str=Field(default='',max_length=200)
     filters:dict|None=None
     sorts:list[dict]=Field(default_factory=list,max_length=5)
+    aggregates:list[dict]=Field(default_factory=list,max_length=8)
     page:int=Field(default=1,ge=1)
     size:int=Field(default=50,ge=1,le=100)
     group:str|None=None
@@ -75,6 +76,7 @@ async def definition(session,actor,module,report_filters=None):
         query=query.where(d.student==owner)
         if module in {'offers','joining'}:query=query.where(Offer.released_by.is_not(None),Offer.status.not_in(['draft','approved']))
     editable=dict(d.editable)if 'companies.write'in allowed else {}
+    if module=='students' and await students.is_officer(session,actor):editable={'status':['active','passed','discontinued']}
     if module=='offers'and not await students.is_officer(session,actor):editable={}
     if module in {'skills','certifications'}and await students.is_officer(session,actor):editable={'verification':['pending','verified','rejected']}
     return await private_columns(session,actor,module,d,query,editable)
@@ -127,6 +129,7 @@ def filter_sql(node,columns,depth=0,counter=None):
                 if not isinstance(v,bool):raise ValueError()
                 return v
             if not isinstance(v,str)or len(v)>500:raise ValueError()
+            if isinstance(column.type,__import__('sqlalchemy').Uuid)and op not in {'contains','starts_with','ends_with'}:return str(uuid.UUID(v))
             return v
         except (ValueError,InvalidOperation):raise HTTPException(422,'Filter value does not match the column type')
     if op in ['in','not_in','between']:
@@ -171,14 +174,29 @@ async def query_rows(session,actor,module,data:GridQuery,all_rows=False):
         query=query.where(d.model.id.in_(subset))
     population=await session.scalar(select(func.count()).select_from(query.subquery()))
     groups=[]
+    aggregates=[]
+    for item in data.aggregates:
+        if set(item)!={'field','function'}or not isinstance(item['field'],str)or not isinstance(item['function'],str)or item['field']not in d.columns or item['function']not in {'count','distinct','sum','average','minimum','maximum'}:raise HTTPException(422,'Invalid approved aggregate')
+        field,fn=item['field'],item['function']
+        if (field,fn)in aggregates:raise HTTPException(422,'Duplicate aggregate')
+        if fn not in {'count','distinct'}and kind(d.columns[field])!='number':raise HTTPException(422,'Aggregate requires a numeric column')
+        if field in {'annual_ctc','fixed_compensation','variable_compensation','joining_bonus'}and data.group!='currency':raise HTTPException(422,'Group salary aggregates by currency')
+        aggregates.append((field,fn))
+    def aggregate_columns(source):
+        functions={'count':func.count,'distinct':lambda c:func.count(func.distinct(c)),'sum':func.sum,'average':func.avg,'minimum':func.min,'maximum':func.max}
+        return [functions[fn](source.c[field]).label(fn+'_'+field)for field,fn in aggregates]
     if data.group:
         if data.group not in d.columns or data.group in {'id','student_id','updated_at'}:raise HTTPException(422,'Invalid grouping column')
         grouped=query.subquery();column=grouped.c[data.group]
-        grouped_query=select(column.label('value'),func.count().label('count')).select_from(grouped).group_by(column).order_by(column).limit(1001)
+        grouped_query=select(column.label('value'),func.count().label('count'),*aggregate_columns(grouped)).select_from(grouped).group_by(column).order_by(column).limit(1001)
         groups=[dict(r)for r in(await session.execute(grouped_query)).mappings()]
         if len(groups)>1000:raise HTTPException(422,'Choose a grouping field with fewer than 1,000 groups')
         if data.group_value is not None:
             query=query.where(d.columns[data.group].is_(None)if data.group_value=='__null__'else cast(d.columns[data.group],String)==data.group_value)
+    elif aggregates:
+        from sqlalchemy import literal
+        grouped=query.subquery()
+        groups=[dict((await session.execute(select(literal('All records').label('value'),func.count().label('count'),*aggregate_columns(grouped)).select_from(grouped))).mappings().one())]
     ordering=[]
     for sort in data.sorts:
         if not isinstance(sort.get('field'),str)or sort['field']not in d.columns or sort.get('direction')not in ['asc','desc']:raise HTTPException(422,'Invalid server sort')
@@ -200,7 +218,7 @@ async def catalog(actor=Depends(current),session=Depends(db)):
 @router.post('/{module}/query')
 async def rows(module:str,data:GridQuery,actor=Depends(current),session=Depends(db)):
     d,rows,total,population,groups,editable=await query_rows(session,actor,module,data)
-    columns=[{'field':key,'title':key.replace('_',' ').title(),'type':'enum'if key in {'status','verification','result','proficiency','employment_type'}else kind(column),'editable':key in editable,'options':editable.get(key),'group':'Identity'if key in {'name','roll_number','registration_number','department','batch'}else'Placement'if key in {'status','company','drive','job_role'}else'Record','hidden':key in {'id','student_id','record_version','updated_at','drive_id','interview_id','rule_version_id'}}for key,column in d.columns.items()]
+    columns=[{'field':key,'title':key.replace('_',' ').title(),'type':'enum'if key in {'status','verification','result','proficiency','employment_type'}else kind(column),'editable':key in editable,'options':editable.get(key),'group':'Identity'if key in {'name','roll_number','registration_number','department','batch'}else'Placement'if key in {'status','company','drive','job_role'}else'Record','hidden':key in {'id','student_id','record_version','updated_at','drive_id','interview_id','rule_version_id'}or key.endswith('_id')}for key,column in d.columns.items()]
     return ops.jsonable({'items':rows,'total':total,'population_total':population,'groups':groups,'columns':columns,'page':data.page,'title':d.title,'workflow':'/workflows/eligibility/'+str(data.rule_version_id)if module=='eligible'and data.rule_version_id else d.workflow,'export_allowed':'reports.read'in await permissions(session,actor),'snapshot':fingerprint(rows)})
 
 @router.get('/{module}/views')
@@ -294,7 +312,8 @@ async def apply_edits(session,actor,module,edits,request):
             options=editable[key]
             if options is not None and value not in options:raise HTTPException(422,'Unsupported field value')
             if options is None and (not isinstance(value,str)or len(value)>120):raise HTTPException(422,'Enter text with at most 120 characters')
-        if module=='applications':await life.application_state(session,actor,row,values['status'],request,version)
+        if module=='students':await students.master_patch(session,actor,row,{'student_status':values['status']},version,request)
+        elif module=='applications':await life.application_state(session,actor,row,values['status'],request,version)
         elif module=='attendance':
             interview=await ops.get(session,Interview,row.interview_id,actor)
             await life.mark_attendance(session,actor,interview,values['status'],version,'Reviewed grid attendance',request)
@@ -329,6 +348,14 @@ async def student_preview(id:str,actor=Depends(current),session=Depends(db)):
     owner=await students.student(session,id,actor)
     d,rows,*_=await query_rows(session,actor,'students',GridQuery(student_id=owner.id))
     result=rows[0]if rows else {'name':'Student'}
+    # The directory derives academics from normalized records. Its quick preview
+    # must not depend on whether someone previously opened the full profile to
+    # populate the computed read model. Preserve the projection's field policy.
+    if any(field in d.columns for field in ['cgpa','active_backlogs']):
+        from ..operations.eligibility import bulk_facts
+        facts=(await bulk_facts(session,actor.institution_id,[owner.id])).get(owner.id,{})
+        for target,source in [('cgpa','degree_cgpa'),('active_backlogs','active_backlogs')]:
+            if target in d.columns:result[target]=facts.get(source)
     for module in ['skills','certifications','applications','interviews','offers']:
         _,items,total,*_=await query_rows(session,actor,module,GridQuery(student_id=owner.id,size=5))
         result[module]={'items':ops.jsonable(items),'total':total}

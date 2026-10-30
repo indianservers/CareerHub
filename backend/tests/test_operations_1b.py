@@ -59,7 +59,9 @@ async def test_end_to_end_company_drive_eligibility_shortlist_export_calendar_ap
     resource=await post(client,ROOT+'/calendar/resources',{'name':'Synthetic Hall','kind':'venue','capacity':100})
     starts=now()+timedelta(days=12);ends=starts+timedelta(hours=1)
     event=await post(client,ROOT+'/calendar',{'drive_id':drive['id'],'title':'Synthetic aptitude test','event_type':'aptitude_test','starts_at':starts.isoformat(),'ends_at':ends.isoformat(),'resource_ids':[resource['id']]})
-    assert len((await client.get(ROOT+'/calendar')).json()['items'])==1
+    calendar=(await client.get(ROOT+'/calendar')).json()['items']
+    assert sum(item['event_type']=='aptitude_test'for item in calendar)==1
+    assert any(item['event_type']=='application_deadline'and item['read_only']for item in calendar)
     collision=await client.post(ROOT+'/calendar',json={'drive_id':drive['id'],'title':'Conflicting test','event_type':'aptitude_test','starts_at':starts.isoformat(),'ends_at':ends.isoformat(),'resource_ids':[resource['id']]})
     assert collision.status_code==409
     proposal=await post(client,ROOT+'/calendar/'+event['id']+'/reschedule-preview',{'starts_at':(starts+timedelta(days=1)).isoformat(),'ends_at':(ends+timedelta(days=1)).isoformat()})

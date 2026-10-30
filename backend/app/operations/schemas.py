@@ -7,6 +7,11 @@ from ..student360.schemas import Strict
 
 
 class CompanyInput(Strict):
+    description:str|None=Field(default=None,max_length=5000)
+    address:str|None=Field(default=None,max_length=2000)
+    notes:str|None=Field(default=None,max_length=5000)
+    tags:str|None=Field(default=None,max_length=1000)
+    hiring_status:Literal['active_hiring','closed','unknown']='unknown'
     name:str=Field(min_length=2,max_length=200)
     legal_name:str|None=Field(default=None,max_length=200)
     trading_name:str|None=Field(default=None,max_length=200)
@@ -21,6 +26,13 @@ class CompanyInput(Strict):
 
 
 class HRInput(Strict):
+    alternate_email:str|None=Field(default=None,max_length=254)
+    office_phone:str|None=Field(default=None,max_length=30)
+    extension:str|None=Field(default=None,max_length=15)
+    linkedin_url:str|None=Field(default=None,max_length=300)
+    assigned_owner_id:UUID|None=None
+    tags:str|None=Field(default=None,max_length=1000)
+    notes:str|None=Field(default=None,max_length=5000)
     full_name:str=Field(min_length=2,max_length=160)
     designation:str|None=Field(default=None,max_length=120)
     department:str|None=Field(default=None,max_length=120)

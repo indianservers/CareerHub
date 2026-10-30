@@ -81,7 +81,14 @@ async def dataset(session,actor,kind,academic_year='',company_id=None,department
 async def report(kind:str,request:Request,academic_year:str='',company_id:UUID|None=None,department_id:UUID|None=None,batch_id:UUID|None=None,date_from:datetime|None=None,date_to:datetime|None=None,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),format:str='',actor=Depends(require('reports.read')),session=Depends(db)):
     if kind not in REPORTS:raise HTTPException(404,'Unknown placement report')
     if any(value is not None and value.tzinfo is None for value in [date_from,date_to]):raise HTTPException(422,'Report date filters need timezone offsets')
-    query=await dataset(session,actor,kind,academic_year,company_id,department_id,batch_id,date_from,date_to)
+    # The legacy report endpoint shares the same confidential-field projection as grids.
+    from ..grids.router import definition
+    scope={'academic_year':academic_year,**{key:str(value)for key,value in [('company_id',company_id),('department_id',department_id),('batch_id',batch_id)]if value},**{key:value.isoformat()for key,value in [('date_from',date_from),('date_to',date_to)]if value}}
+    projection,query,_=await definition(session,actor,'report_'+kind,scope)
+    source=query.subquery()
+    visible=[column for column in source.c if column.key not in {'id','record_version','updated_at'}]
+    if not visible:raise HTTPException(403,'No report columns are authorized')
+    query=select(*visible)
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
     if format and format not in {'csv','xlsx'}:raise HTTPException(422,'Choose CSV or XLSX')
     if format and total>50000:raise HTTPException(422,'Narrow report filters to at most 50000 rows')

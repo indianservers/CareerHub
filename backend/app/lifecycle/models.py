@@ -141,6 +141,7 @@ class CommunicationDraft(Scoped, Base):
 
 Index('ix_application_drive_status', Application.institution_id,Application.job_role_id,Application.status)
 Index('ix_evaluation_latest', Evaluation.institution_id,Evaluation.rule_id,Evaluation.student_id,Evaluation.evaluated_at.desc())
+Index('ix_eligibility_analytics_cover',Evaluation.institution_id,Evaluation.rule_id,Evaluation.student_id,Evaluation.evaluated_at.desc(),Evaluation.id,postgresql_include=['outcome'])
 Index('ix_interview_round_status', Interview.institution_id,Interview.round_id,Interview.status)
 InterviewRound.__table__.append_constraint(CheckConstraint('sequence > 0 AND duration_minutes BETWEEN 5 AND 1440 AND maximum_score > 0 AND passing_score BETWEEN 0 AND maximum_score',name='ck_round_parameters'))
 Interview.__table__.append_constraint(CheckConstraint('ends_at > scheduled_at',name='ck_interview_schedule'))

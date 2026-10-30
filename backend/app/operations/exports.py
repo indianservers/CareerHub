@@ -41,6 +41,8 @@ async def run_export(id,bind):
         if not actor or not actor.active or 'reports.read'not in await permissions(session,actor):
             job.status='failed';job.error='Export permission is no longer available';await session.commit();return
         try:
+            from .export_authorization import authorize
+            await authorize(session,actor,job.request_data['fields'],institution_id=job.institution_id)
             job.status='processing';await session.commit()
             fields=job.request_data['fields'];ids=job.request_data['evaluation_ids'];rows=[]
             evaluations=(await session.scalars(select(Evaluation).where(Evaluation.id.in_(ids),Evaluation.institution_id==job.institution_id))).all()
@@ -98,6 +100,8 @@ async def resume_exports():
 async def create_export(data:dict,request:Request,tasks:BackgroundTasks,actor=Depends(require('reports.read')),session=Depends(db)):
     fields=data.get('fields',['name','roll_number','department','graduation_year','degree_cgpa','active_backlogs'])
     if not isinstance(fields,list)or not fields or any(not isinstance(field,str)for field in fields) or set(fields)-COLUMNS or len(set(fields))!=len(fields):raise HTTPException(422,'Invalid export columns')
+    from .export_authorization import authorize
+    await authorize(session,actor,fields,institution_id=actor.institution_id)
     if set(fields)&{'college_email','contact_number'}and not await students.is_officer(session,actor):raise HTTPException(403,'Contact exports require explicit officer authorization')
     if data.get('format','xlsx')not in {'csv','xlsx'}:raise HTTPException(422,'Export format must be CSV or XLSX')
     overrides={}
@@ -148,6 +152,8 @@ async def exports(actor=Depends(require('reports.read')),session=Depends(db)):
 async def download_export(id:str,actor=Depends(require('reports.read')),session=Depends(db)):
     row=await svc.get(session,ExportJob,id,actor)
     if row.actor_id!=actor.id and not await students.is_officer(session,actor):raise HTTPException(404,'Export not found')
+    from .export_authorization import authorize
+    await authorize(session,actor,row.request_data['fields'],row.request_data.get('grid_module'),row.institution_id)
     if row.status!='ready'or row.expires_at.replace(tzinfo=timezone.utc)<now():raise HTTPException(409,'Export is not ready or has expired')
     return FileResponse(Path(settings().storage_path)/'exports'/row.storage_key,filename=row.filename,media_type='text/csv'if row.filename.endswith('.csv')else'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 

@@ -14,8 +14,10 @@ from .placement_models import *
 STUDENT_DEFAULTS = {'skills', 'projects', 'certifications'}
 PROTECTED_SECTIONS = {'master', 'qualifications', 'degrees', 'semesters', 'subjects', 'attempts', 'academic-gaps'}
 SENSITIVE = {'phone', 'alternate_phone', 'email', 'value', 'supervisor_contact', 'line1', 'line2', 'postal_code', 'latitude', 'longitude', 'date_of_birth', 'admission_category'}
+SENSITIVE |= {'aadhaar_number', 'apaar_id', 'abc_id', 'passport_number', 'blood_group'}
 MASK_DEFAULT = {'guardians': {'phone', 'alternate_phone', 'email'}, 'emergency-contacts': {'phone', 'alternate_phone'}}
 REFS = {'campus_id': Campus, 'department_id': Department, 'course_id': Course, 'academic_batch_id': Batch,
+        'marksheet_document_id': Document, 'completion_document_id': Document,
         'batch_id': Batch, 'specialization_id': Specialization, 'grading_scheme_id': GradingScheme,
         'skill_catalog_id': SkillCatalog, 'evidence_document_id': Document, 'degree_enrollment_id': Degree,
         'semester_id': Semester, 'subject_id': Subject, 'project_id': REGISTRY['projects'], 'member_student_id': Student}
@@ -135,6 +137,13 @@ async def check_edit(session, actor, section, values):
 
 async def serialize(session, actor, section, row):
     values = raw(row)
+    if section == 'identity-details':
+        if values.get('aadhaar_number'):
+            values['aadhaar_number'] = '•••• •••• ' + values['aadhaar_number'][-4:]
+        if not await is_officer(session, actor):
+            for field in ['aadhaar_number', 'apaar_id', 'abc_id', 'passport_number']:
+                if values.get(field):
+                    values[field] = '••••'
     for key in ['data', 'identity', 'storage_key', 'password_hash']:
         values.pop(key, None)
     if section == 'master':
@@ -169,12 +178,23 @@ def jsonable(value):
 
 def history(session, request, actor, student_id, section, row, action, before=None, after=None):
     before, after = jsonable(before or {}), jsonable(after or {})
+    if section == 'identity-details':
+        before = {key: '[redacted]' for key in before}
+        after = {key: '[redacted]' for key in after}
     session.add(ChangeHistory(institution_id=actor.institution_id, student_id=student_id, actor_id=actor.id,
         section=section, entity_id=row.id, action=action, before_values=before, after_values=after,
         correlation_id=request.state.correlation_id))
     session.add(Audit(institution_id=actor.institution_id, actor_id=actor.id, action='student360.' + action,
         entity=row.__tablename__, entity_id=row.id, correlation_id=request.state.correlation_id,
         summary={'section': section, 'fields': sorted(set(before) | set(after))}))
+    event_type=None
+    if action in {'create','update'} and section in PROTECTED_SECTIONS and getattr(row,'verification',getattr(row,'profile_verification_status',None))=='pending':
+        event_type='academic.verification_pending'
+    elif action=='verify':
+        event_type='certificate.verification_updated'if section=='certifications'else'student.verification_updated'
+    if event_type:
+        from ..lifecycle.models import NotificationEvent
+        session.add(NotificationEvent(institution_id=actor.institution_id,event_type=event_type,entity_id=row.id,payload={'student_id':student_id}))
 
 
 async def optimistic(session, row, version):
@@ -188,6 +208,14 @@ async def optimistic(session, row, version):
     if result.rowcount != 1:
         raise HTTPException(409, 'Concurrent update detected. Reload the record.')
     row.record_version = version + 1
+
+
+async def verify_reviewed_record(session, actor, row, section, expected_version, request):
+    """Shared verification mutation; callers own scope checks and transaction."""
+    await optimistic(session,row,expected_version)
+    setattr(row,'profile_verification_status' if section=='master' else 'verification','verified')
+    row.verified_by,row.verified_at=actor.id,now()
+    history(session,request,actor,row.id if section=='master' else row.student_id,section,row,'verify',after={'verification':'verified'})
 
 
 async def master_create(session, actor, values, request):
@@ -227,6 +255,11 @@ async def master_patch(session, actor, row, values, version, request):
 
 
 async def validate_academic_links(session, section, values, actor, student_id):
+    for field, required_type in [('marksheet_document_id', 'semester_marksheet'), ('completion_document_id', 'internship_certificate')]:
+        if values.get(field):
+            evidence = await get(session, Document, values[field], actor)
+            if evidence.document_type_code != required_type:
+                raise HTTPException(422, f'{field} requires a {required_type} document')
     if section in {'degrees', 'master'} and values.get('specialization_id'):
         specialization = await get(session, Specialization, values['specialization_id'], actor)
         if values.get('course_id') and specialization.course_id != values['course_id']:

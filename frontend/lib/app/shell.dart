@@ -12,11 +12,16 @@ class _AppShellState extends State<AppShell> {
   String get path => widget.path;
   Widget get child => widget.child;
   bool collapsed = false;
+  final expandedMenus = <String>{};
   @override
   void initState() {
     super.initState();
+    workspaceNavigation.addListener(refreshNavigation);
     workspaceNavigation.load().then((_) {
-      if (mounted) setState(() => collapsed = workspaceNavigation.collapsed);
+      if (mounted) {
+        setState(() => collapsed = workspaceNavigation.collapsed);
+        rememberPage();
+      }
     });
   }
 
@@ -24,15 +29,49 @@ class _AppShellState extends State<AppShell> {
   void didUpdateWidget(AppShell old) {
     super.didUpdateWidget(old);
     if (old.path != path) {
-      final match = destinations.where((d) => d.$3 == path);
-      if (match.isNotEmpty) workspaceNavigation.remember(path, match.first.$1);
+      rememberPage();
+    }
+  }
+
+  void refreshNavigation() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    workspaceNavigation.removeListener(refreshNavigation);
+    super.dispose();
+  }
+
+  void rememberPage() {
+    final match = destinations.where((d) => d.$3 == path);
+    if (match.isNotEmpty) {
+      workspaceNavigation.remember(path, match.first.$1);
+    } else if (path.startsWith('/students/')) {
+      workspaceNavigation.remember(path, 'Student profile');
+    } else if (path.startsWith('/companies/')) {
+      workspaceNavigation.remember(path, 'Company profile');
     }
   }
 
   List<(String, IconData, String)> get destinations => [
     ('Overview', Icons.grid_view_rounded, '/'),
     if (api.can('students.read'))
-      ('Students', Icons.people_outline_rounded, '/students'),
+      (
+        'Search Students / Eligible Students',
+        Icons.person_search_outlined,
+        '/students',
+      ),
+    if (api.can('students.read'))
+      (
+        'Manage Students (Add, Edit, Delete)',
+        Icons.manage_accounts_outlined,
+        '/workflows/students',
+      ),
+    if (api.can('admin.write')) ...[
+      ('Add Student', Icons.person_add_outlined, '/students/add'),
+      ('Student Import / Export', Icons.import_export, '/settings/student360'),
+    ],
     if (api.user?['student_id'] != null && !api.can('students.read'))
       (
         'My profile',
@@ -50,7 +89,7 @@ class _AppShellState extends State<AppShell> {
       ),
     ],
     if (api.can('companies.read'))
-      ('Companies', Icons.business_outlined, '/companies'),
+      ('Company Profiles', Icons.business_outlined, '/companies'),
     (
       'Drives',
       Icons.work_outline,
@@ -60,6 +99,7 @@ class _AppShellState extends State<AppShell> {
       ('Job openings', Icons.work_outline_rounded, '/jobs'),
     if (api.can('companies.read'))
       ('HR contacts', Icons.badge_outlined, '/contacts'),
+    ('Follow-ups', Icons.task_alt_outlined, '/follow-ups'),
     (
       'Eligibility',
       Icons.rule_outlined,
@@ -72,7 +112,13 @@ class _AppShellState extends State<AppShell> {
       ('Export builder', Icons.file_download_outlined, '/exports'),
     if (api.can('companies.read'))
       ('Rounds', Icons.format_list_numbered, '/rounds'),
-    ('Interviews', Icons.forum_outlined, '/interviews'),
+    ('Scheduled Interviews', Icons.forum_outlined, '/interviews'),
+    if (api.can('companies.write'))
+      (
+        'Schedule Interviews',
+        Icons.edit_calendar_outlined,
+        '/workflows/interviews',
+      ),
     if (api.can('companies.write'))
       ('Attendance', Icons.fact_check_outlined, '/attendance'),
     ('Offers & joining', Icons.verified_outlined, '/offers'),
@@ -92,11 +138,124 @@ class _AppShellState extends State<AppShell> {
       ('Calendar', Icons.calendar_today_outlined, '/calendar'),
     if (api.can('reports.read'))
       ('Reports', Icons.bar_chart_rounded, '/reports'),
+    if (api.can('reports.read'))
+      ('Placement analytics', Icons.insights_outlined, '/analytics'),
+    if (api.can('reports.read'))
+      ('Custom report builder', Icons.table_chart_outlined, '/custom-reports'),
     if (api.can('companies.write'))
-      ('Communication drafts', Icons.mail_outline, '/communications'),
+      ('Communication center', Icons.mail_outline, '/communications'),
+    if (api.can('companies.write'))
+      (
+        'Operational imports',
+        Icons.upload_file_outlined,
+        '/operational-imports',
+      ),
+    ('Notifications', Icons.notifications_outlined, '/notifications'),
+    ('Account security', Icons.lock_outline, '/account-security'),
     if (api.can('admin.write'))
       ('Settings', Icons.settings_outlined, '/settings'),
   ];
+  List<(String, IconData, List<(String, IconData, String)>)> get menuGroups {
+    final remaining = destinations.where((d) => d.$3 != '/').toList();
+    List<(String, IconData, String)> take(Set<String> paths) {
+      final items = remaining.where((d) => paths.contains(d.$3)).toList();
+      remaining.removeWhere((d) => paths.contains(d.$3));
+      return items;
+    }
+
+    return [
+      (
+        'Student Management',
+        Icons.school_outlined,
+        take({
+          '/students',
+          '/workflows/students',
+          '/students/add',
+          '/settings/student360',
+          '/academics',
+          '/grids/backlogs',
+          '/grids/skills',
+          '/grids/certifications',
+          '/criteria',
+          '/exports',
+          if (api.user?['student_id'] != null)
+            '/students/${api.user!['student_id']}',
+        }),
+      ),
+      (
+        'Company Management',
+        Icons.business_outlined,
+        take({'/companies', '/contacts', '/jobs', '/follow-ups'}),
+      ),
+      (
+        'Placement',
+        Icons.work_outline,
+        take({
+          '/drives',
+          '/opportunities',
+          '/applications',
+          '/shortlists',
+          '/rounds',
+          '/interviews',
+          '/workflows/interviews',
+          '/attendance',
+          '/offers',
+          '/grids/joining',
+          '/grids/results',
+          '/calendar',
+          '/timeline',
+          '/communications',
+          '/operational-imports',
+        }),
+      ),
+      (
+        'Reports & Analytics',
+        Icons.insights_outlined,
+        take({'/reports', '/analytics', '/custom-reports'}),
+      ),
+      ('Administration & Account', Icons.settings_outlined, remaining),
+    ].where((group) => group.$3.isNotEmpty).toList();
+  }
+
+  bool selectedPage(String target) =>
+      path == target ||
+      (target != '/' &&
+          !destinations.any((d) => d.$3 == path) &&
+          path.startsWith('$target/'));
+
+  Widget menuItem(BuildContext context, (String, IconData, String) item) {
+    final selected = selectedPage(item.$3);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: selected ? blue : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: ListTile(
+          dense: true,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          leading: Icon(
+            item.$2,
+            size: 19,
+            color: selected ? Colors.white : const Color(0xFF97A9C8),
+          ),
+          title: Text(
+            item.$1,
+            style: TextStyle(
+              color: selected ? Colors.white : const Color(0xFFC4CFE2),
+              fontSize: 13,
+            ),
+          ),
+          onTap: () {
+            if (Scaffold.maybeOf(context)?.isDrawerOpen ?? false) {
+              Scaffold.of(context).closeDrawer();
+            }
+            context.go(item.$3);
+          },
+        ),
+      ),
+    );
+  }
+
   Widget sidebar(BuildContext context) {
     if (collapsed && MediaQuery.sizeOf(context).width >= 1050) {
       return Container(
@@ -139,7 +298,7 @@ class _AppShellState extends State<AppShell> {
       );
     }
     return Container(
-      width: 240,
+      width: 290,
       color: navy,
       padding: const EdgeInsets.fromLTRB(18, 30, 18, 18),
       child: Column(
@@ -164,56 +323,75 @@ class _AppShellState extends State<AppShell> {
           const SizedBox(height: 14),
           Expanded(
             child: ListView(
-              children: destinations.map((item) {
-                final selected =
-                    path == item.$3 ||
-                    (item.$3 != '/' &&
-                        !item.$3.contains('upcoming') &&
-                        path.startsWith('${item.$3}/'));
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Material(
-                    color: selected ? blue : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: ListTile(
-                      dense: true,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      leading: Icon(
-                        item.$2,
-                        size: 19,
-                        color: selected
-                            ? Colors.white
-                            : const Color(0xFF97A9C8),
-                      ),
-                      title: Text(
-                        item.$1,
-                        style: TextStyle(
-                          color: selected
-                              ? Colors.white
-                              : const Color(0xFFC4CFE2),
-                          fontSize: 13,
+              children: [
+                menuItem(context, destinations.first),
+                ExpansionTile(
+                  key: const PageStorageKey('recent-pages'),
+                  initiallyExpanded: true,
+                  iconColor: Colors.white70,
+                  collapsedIconColor: Colors.white70,
+                  leading: const Icon(
+                    Icons.history,
+                    color: Color(0xFF97A9C8),
+                    size: 20,
+                  ),
+                  title: const Text(
+                    'Recent Pages · Last 5',
+                    style: TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                  children: [
+                    if (workspaceNavigation.recent.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Text(
+                          'Your visited pages appear here.',
+                          style: TextStyle(color: Colors.white60, fontSize: 12),
                         ),
                       ),
-                      trailing:
-                          item.$3.contains('upcoming') && item.$1 != 'Academics'
-                          ? const Icon(
-                              Icons.lock_outline,
-                              color: Color(0xFF61718E),
-                              size: 12,
-                            )
-                          : null,
-                      onTap: () {
-                        if (Scaffold.maybeOf(context)?.isDrawerOpen ?? false) {
-                          Scaffold.of(context).closeDrawer();
-                        }
-                        context.go(item.$3);
-                      },
+                    for (final item in workspaceNavigation.recent.take(5))
+                      menuItem(context, (
+                        '${item['label']}',
+                        Icons.history,
+                        '${item['path']}',
+                      )),
+                  ],
+                ),
+                for (final group in menuGroups)
+                  ExpansionTile(
+                    key: ValueKey(
+                      '${group.$1}:${group.$3.any((d) => selectedPage(d.$3))}',
                     ),
+                    initiallyExpanded:
+                        expandedMenus.contains(group.$1) ||
+                        group.$3.any((d) => selectedPage(d.$3)),
+                    onExpansionChanged: (open) {
+                      if (open) {
+                        expandedMenus.add(group.$1);
+                      } else {
+                        expandedMenus.remove(group.$1);
+                      }
+                    },
+                    iconColor: Colors.white70,
+                    collapsedIconColor: Colors.white70,
+                    leading: Icon(
+                      group.$2,
+                      color: const Color(0xFF97A9C8),
+                      size: 20,
+                    ),
+                    title: Text(
+                      group.$1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    childrenPadding: const EdgeInsets.only(left: 10),
+                    children: [
+                      for (final item in group.$3) menuItem(context, item),
+                    ],
                   ),
-                );
-              }).toList(),
+              ],
             ),
           ),
           const Divider(color: Color(0xFF2A3954)),
@@ -257,6 +435,16 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      if (path == '/criteria' ||
+          path.startsWith('/criteria/') ||
+          [
+            '/students',
+            '/companies',
+            '/contacts',
+            '/follow-ups',
+          ].contains(path)) {
+        return child;
+      }
       final desktop = box.maxWidth >= 1050;
       return CallbackShortcuts(
         bindings: {
@@ -267,153 +455,168 @@ class _AppShellState extends State<AppShell> {
         },
         child: Scaffold(
           drawer: desktop ? null : Drawer(child: Builder(builder: sidebar)),
-          body: Row(
-            children: [
-              if (desktop) sidebar(context),
-              Expanded(
-                child: Column(
-                  children: [
-                    Container(
-                      height: 64,
-                      color: Colors.white,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: desktop ? 36 : 16,
-                      ),
-                      child: Row(
-                        children: [
-                          if (desktop)
-                            IconButton(
-                              tooltip: collapsed
-                                  ? 'Expand sidebar'
-                                  : 'Collapse sidebar',
-                              onPressed: () => setState(() {
-                                collapsed = !collapsed;
-                                workspaceNavigation.collapsed = collapsed;
-                                workspaceNavigation.save();
-                              }),
-                              icon: Icon(
-                                collapsed ? Icons.menu_open : Icons.menu,
-                              ),
-                            ),
-                          if (!desktop)
-                            Builder(
-                              builder: (context) => IconButton(
-                                icon: const Icon(Icons.menu),
-                                onPressed: () =>
-                                    Scaffold.of(context).openDrawer(),
-                              ),
-                            ),
-                          const Icon(
-                            Icons.account_balance_outlined,
-                            size: 18,
-                            color: muted,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  path == '/'
-                                      ? 'Placement workspace'
-                                      : path
-                                            .split('/')
-                                            .where((part) => part.isNotEmpty)
-                                            .take(2)
-                                            .map(fieldLabel)
-                                            .join(' / '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+          body: SafeArea(
+            bottom: false,
+            child: Row(
+              children: [
+                if (desktop) sidebar(context),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Container(
+                        height: 64,
+                        color: Colors.white,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: desktop ? 36 : 16,
+                        ),
+                        child: Row(
+                          children: [
+                            if (desktop)
+                              IconButton(
+                                tooltip: collapsed
+                                    ? 'Expand sidebar'
+                                    : 'Collapse sidebar',
+                                onPressed: () => setState(() {
+                                  collapsed = !collapsed;
+                                  workspaceNavigation.collapsed = collapsed;
+                                  workspaceNavigation.save();
+                                }),
+                                icon: Icon(
+                                  collapsed ? Icons.menu_open : Icons.menu,
                                 ),
-                                const Text(
-                                  'Training & Placement Cell',
-                                  style: TextStyle(fontSize: 10, color: muted),
+                              ),
+                            if (!desktop)
+                              Builder(
+                                builder: (context) => IconButton(
+                                  icon: const Icon(Icons.menu),
+                                  onPressed: () =>
+                                      Scaffold.of(context).openDrawer(),
                                 ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip:
-                                'Search records & commands · Ctrl+K / Cmd+K',
-                            onPressed: () =>
-                                openWorkspaceCommands(context, destinations),
-                            icon: const Icon(Icons.search, size: 21),
-                          ),
-                          if (desktop)
-                            IconButton(
-                              tooltip: 'Favorite this page',
-                              onPressed: () => setState(() {
-                                workspaceNavigation.favorites.contains(path)
-                                    ? workspaceNavigation.favorites.remove(path)
-                                    : workspaceNavigation.favorites.add(path);
-                                workspaceNavigation.save();
-                              }),
-                              icon: Icon(
-                                workspaceNavigation.favorites.contains(path)
-                                    ? Icons.star
-                                    : Icons.star_outline,
-                                size: 20,
-                                color:
-                                    workspaceNavigation.favorites.contains(path)
-                                    ? const Color(0xFFA87800)
-                                    : muted,
                               ),
+                            const Icon(
+                              Icons.account_balance_outlined,
+                              size: 18,
+                              color: muted,
                             ),
-                          PopupMenuButton<String>(
-                            tooltip: 'Pinned actions & favorites',
-                            onSelected: (value) {
-                              if (value == 'pin') {
-                                workspaceNavigation.pinned.contains(path)
-                                    ? workspaceNavigation.pinned.remove(path)
-                                    : workspaceNavigation.pinned.add(path);
-                                workspaceNavigation.save();
-                              } else {
-                                context.go(value);
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              const PopupMenuItem(
-                                value: 'pin',
-                                child: Text('Pin / unpin current page'),
-                              ),
-                              for (final item in destinations.where(
-                                (d) =>
-                                    workspaceNavigation.pinned.contains(d.$3) ||
-                                    workspaceNavigation.favorites.contains(
-                                      d.$3,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    path == '/'
+                                        ? 'Placement workspace'
+                                        : path
+                                              .split('/')
+                                              .where((part) => part.isNotEmpty)
+                                              .take(2)
+                                              .map(fieldLabel)
+                                              .join(' / '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
                                     ),
-                              ))
-                                PopupMenuItem(
-                                  value: item.$3,
-                                  child: Text(item.$1),
-                                ),
-                            ],
-                            icon: const Icon(Icons.push_pin_outlined, size: 19),
-                          ),
-                          const Icon(
-                            Icons.shield_outlined,
-                            color: Color(0xFF249B77),
-                            size: 16,
-                          ),
-                          const SizedBox(width: 6),
-                          if (desktop)
-                            const Text(
-                              'Secure workspace',
-                              style: TextStyle(color: muted, fontSize: 12),
+                                  ),
+                                  const Text(
+                                    'Training & Placement Cell',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                        ],
+                            IconButton(
+                              tooltip:
+                                  'Search records & commands · Ctrl+K / Cmd+K',
+                              onPressed: () =>
+                                  openWorkspaceCommands(context, destinations),
+                              icon: const Icon(Icons.search, size: 21),
+                            ),
+                            if (desktop)
+                              IconButton(
+                                tooltip: 'Favorite this page',
+                                onPressed: () => setState(() {
+                                  workspaceNavigation.favorites.contains(path)
+                                      ? workspaceNavigation.favorites.remove(
+                                          path,
+                                        )
+                                      : workspaceNavigation.favorites.add(path);
+                                  workspaceNavigation.save();
+                                }),
+                                icon: Icon(
+                                  workspaceNavigation.favorites.contains(path)
+                                      ? Icons.star
+                                      : Icons.star_outline,
+                                  size: 20,
+                                  color:
+                                      workspaceNavigation.favorites.contains(
+                                        path,
+                                      )
+                                      ? const Color(0xFFA87800)
+                                      : muted,
+                                ),
+                              ),
+                            PopupMenuButton<String>(
+                              tooltip: 'Pinned actions & favorites',
+                              onSelected: (value) {
+                                if (value == 'pin') {
+                                  workspaceNavigation.pinned.contains(path)
+                                      ? workspaceNavigation.pinned.remove(path)
+                                      : workspaceNavigation.pinned.add(path);
+                                  workspaceNavigation.save();
+                                } else {
+                                  context.go(value);
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                const PopupMenuItem(
+                                  value: 'pin',
+                                  child: Text('Pin / unpin current page'),
+                                ),
+                                for (final item in destinations.where(
+                                  (d) =>
+                                      workspaceNavigation.pinned.contains(
+                                        d.$3,
+                                      ) ||
+                                      workspaceNavigation.favorites.contains(
+                                        d.$3,
+                                      ),
+                                ))
+                                  PopupMenuItem(
+                                    value: item.$3,
+                                    child: Text(item.$1),
+                                  ),
+                              ],
+                              icon: const Icon(
+                                Icons.push_pin_outlined,
+                                size: 19,
+                              ),
+                            ),
+                            const Icon(
+                              Icons.shield_outlined,
+                              color: Color(0xFF249B77),
+                              size: 16,
+                            ),
+                            const SizedBox(width: 6),
+                            if (desktop)
+                              const Text(
+                                'Secure workspace',
+                                style: TextStyle(color: muted, fontSize: 12),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    Expanded(child: child),
-                  ],
+                      Expanded(child: child),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           bottomNavigationBar: desktop
               ? null

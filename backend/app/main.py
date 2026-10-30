@@ -27,36 +27,55 @@ from .student360.documents import router as document_router
 from .student360.exchange import router as exchange_router
 from .student360.router import router as student_router
 from .student360.photos import router as photo_router
+from .student360.intake import router as intake_router
+from .student360.directory import router as directory_router
+from .student360.data_entry import router as data_entry_router
 from .operations.router import router as operations_router
 from .operations.calendar import router as calendar_router
 from .operations.exports import router as operations_export_router
 from .operations.company_files import router as company_files_router
+from .operations.crm import router as crm_router, reminder_worker
 from .operations.exports import resume_exports
 from .lifecycle.router import router as lifecycle_router
 from .lifecycle.offers import router as lifecycle_offer_router
 from .lifecycle.bulk import router as lifecycle_bulk_router
 from .lifecycle.reports import router as lifecycle_report_router
 from .lifecycle.timeline import router as lifecycle_timeline_router
+from .communications.router import router as communication_router
+from .communications.worker import run as communication_worker
+from .grids.reports import router as custom_report_router
+from .lifecycle.analytics import router as analytics_router
+from .lifecycle.imports import router as operational_import_router
 
 @asynccontextmanager
 async def lifespan(app):
     recovery=asyncio.create_task(resume_exports())
+    messaging=asyncio.create_task(communication_worker())
+    crm_reminders=asyncio.create_task(reminder_worker())
     try:
         yield
     finally:
         recovery.cancel()
+        messaging.cancel()
+        crm_reminders.cancel()
+        with suppress(asyncio.CancelledError):
+            await crm_reminders
         with suppress(asyncio.CancelledError):
             await recovery
+        with suppress(asyncio.CancelledError):
+            await messaging
 
 
-app = FastAPI(title='PlacementOfficer API', version='0.4.0', lifespan=lifespan)
+app = FastAPI(title='PlacementOfficer API', version='0.5.0', lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings().cors_origins, allow_credentials=True,
                    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allow_headers=['Authorization', 'Content-Type', 'If-Match'])
 app.include_router(document_router)
 app.include_router(photo_router)
 app.include_router(exchange_router)
 app.include_router(student_router)
+app.include_router(data_entry_router)
 app.include_router(company_files_router)
+app.include_router(crm_router)
 app.include_router(operations_router)
 app.include_router(calendar_router)
 app.include_router(operations_export_router)
@@ -65,6 +84,12 @@ app.include_router(lifecycle_offer_router)
 app.include_router(lifecycle_bulk_router)
 app.include_router(lifecycle_report_router)
 app.include_router(lifecycle_timeline_router)
+app.include_router(communication_router)
+app.include_router(custom_report_router)
+app.include_router(analytics_router)
+app.include_router(operational_import_router)
+app.include_router(intake_router)
+app.include_router(directory_router)
 log = logging.getLogger('placement')
 login_attempts = defaultdict(deque)
 
@@ -148,7 +173,7 @@ async def student_access(session, id, user, write=False):
 @app.get('/api/health')
 async def health(session=Depends(db)):
     await session.execute(select(1))
-    return {'status': 'ok', 'phase': 2}
+    return {'status': 'ok', 'phase': 3}
 
 
 @app.post('/api/auth/login')
@@ -180,7 +205,8 @@ async def login(data: Login, request: Request, response: Response, session=Depen
         raise HTTPException(401, 'Invalid credentials or temporarily locked account')
     user.failures = 0
     user.locked_until = None
-    return await issue(session, user, response)
+    audit(session, request, user, 'auth.login', user)
+    return await issue(session, user, response,remember=data.remember)
 
 
 @app.post('/api/auth/refresh')
@@ -195,8 +221,12 @@ async def logout(request: Request, response: Response, session=Depends(db)):
     record = await session.scalar(select(Refresh).where(Refresh.digest == digest))
     if record:
         await session.execute(update(Refresh).where(Refresh.family == record.family).values(revoked=True))
+        logout_user = await session.get(User, record.user_id)
+        if logout_user:
+            audit(session, request, logout_user, 'auth.logout', logout_user)
         await session.commit()
     response.delete_cookie('placement_refresh', path='/api/auth')
+    response.delete_cookie('placement_remember', path='/api/auth')
     return {'ok': True}
 
 
@@ -246,9 +276,34 @@ async def reset_password(data: ResetPassword, request: Request, session=Depends(
     return {'ok': True}
 
 
+@app.post('/api/auth/change-password')
+async def change_password(data: PasswordChange, request: Request, response: Response, user=Depends(current), session=Depends(db)):
+    guard_origin(request)
+    if user.locked_until and user.locked_until.replace(tzinfo=timezone.utc)>now():
+        raise HTTPException(429, 'Password attempts are temporarily locked; try later or use password reset')
+    try:
+        hasher.verify(user.password_hash, data.current_password)
+    except Exception:
+        user.failures+=1
+        if user.failures>=5:user.locked_until=now()+timedelta(minutes=15)
+        await session.commit()
+        raise HTTPException(400, 'Current password is incorrect')
+    if data.new_password == data.current_password:
+        raise HTTPException(422, 'Choose a different password')
+    user.password_hash = hasher.hash(password_policy(data.new_password))
+    user.failures=0;user.locked_until=None
+    await session.execute(update(Refresh).where(Refresh.user_id == user.id).values(revoked=True))
+    audit(session, request, user, 'password.change', user)
+    response.delete_cookie('placement_refresh', path='/api/auth')
+    await session.commit()
+    return {'ok': True, 'sign_in_required': True}
+
+
 @app.get('/api/catalog')
 async def catalog(user=Depends(current), session=Depends(db)):
-    result = {'institution': public(await session.get(Institution, user.institution_id))}
+    institution_row=await session.get(Institution,user.institution_id)
+    from .student360.entry_catalog import entry_catalog
+    result = {'institution': public(institution_row), 'entry_choices':entry_catalog(institution_row.config)}
     for key, model in [('departments', Department), ('courses', Course), ('batches', Batch)]:
         result[key] = [public(x) for x in (await session.scalars(select(model).where(model.institution_id == user.institution_id))).all()]
     return result

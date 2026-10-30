@@ -7,9 +7,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+    await tester.ensureVisible(find.text('Sign in to CampusHub'));
     await tester.tap(find.text('Sign in to CampusHub'));
     await tester.pump();
-    expect(find.text('Enter your email address'), findsOneWidget);
+    expect(find.text('Enter your institution email address'), findsOneWidget);
     expect(find.text('Enter your password'), findsOneWidget);
   });
 }

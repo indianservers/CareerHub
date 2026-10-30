@@ -11,7 +11,7 @@ if (-not (Get-NetTCPConnection -LocalPort 55434 -State Listen -ErrorAction Silen
 }
 if (-not (Test-Path -LiteralPath 'frontend\build\web\index.html')) { throw 'Build Flutter web first. See README.md.' }
 if (-not (Get-NetTCPConnection -LocalPort 8018 -State Listen -ErrorAction SilentlyContinue)) {
-    Start-Process -FilePath $pythonPath -ArgumentList @('-m', 'uvicorn', 'backend.app.main:app', '--host', '127.0.0.1', '--port', '8018') -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput '.runtime\api.log' -RedirectStandardError '.runtime\api-error.log'
+    Start-Process -FilePath $pythonPath -ArgumentList @('-m', 'uvicorn', 'backend.app.main:app', '--host', '127.0.0.1', '--port', '8018','--no-access-log') -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput '.runtime\api.log' -RedirectStandardError '.runtime\api-error.log'
 }
 if (-not (Get-NetTCPConnection -LocalPort 5188 -State Listen -ErrorAction SilentlyContinue)) {
     Start-Process -FilePath $pythonPath -ArgumentList @('-m', 'http.server', '5188', '--bind', '127.0.0.1', '--directory', 'frontend/build/web') -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput '.runtime\web.log' -RedirectStandardError '.runtime\web-error.log'

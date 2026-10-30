@@ -19,6 +19,10 @@ class Preview(BaseModel):
     model_config=ConfigDict(extra='forbid')
     expression:dict
     baseline_version_id:UUID
+    page:int=Field(default=1,ge=1)
+    size:int=Field(default=5,ge=1,le=100)
+    q:str=Field(default='',max_length=200)
+    outcome:str=Field(default='eligible',pattern='^(eligible|ineligible|pending)$')
 class SelectionAction(BaseModel):
     model_config=ConfigDict(extra='forbid')
     action:str
@@ -34,7 +38,7 @@ def event(session,actor,row,action,detail):
     session.add(ShortlistEvent(institution_id=actor.institution_id,shortlist_id=row.id,actor_id=actor.id,action=action,detail=detail))
 
 @router.post('/rule-sets/{id}/preview')
-async def preview(id:UUID,data:Preview,actor=Depends(require('companies.write')),session=Depends(db)):
+async def preview(id:UUID,data:Preview,actor=Depends(require('companies.write')),reader=Depends(require('students.read')),session=Depends(db)):
     rules=await svc.get(session,RuleSet,str(id),actor)
     base=await svc.get(session,EligibilityRule,str(data.baseline_version_id),actor)
     if base.rule_set_id!=rules.id:raise HTTPException(422,'Baseline must belong to this ruleset')
@@ -53,7 +57,22 @@ async def preview(id:UUID,data:Preview,actor=Depends(require('companies.write'))
         elif 'pending'in enforced and previous=='eligible':previous='pending'
         if previous!=row['outcome']:changes[previous+' → '+row['outcome']]+=1
     digest=hashlib.sha256(json.dumps([r['facts']for r in rows],sort_keys=True,default=str).encode()).hexdigest()
-    return {'counts':{key:counts[key]for key in ['eligible','ineligible','pending']},'total':len(rows),'eligible_percentage':round(100*counts['eligible']/len(rows),2)if rows else 0,'branches':dict(branches),'changes':dict(changes),'baseline_version_id':base.id,'baseline_version':base.version,'expression_hash':hashlib.sha256(json.dumps(expression,sort_keys=True).encode()).hexdigest(),'academic_snapshot_hash':digest,'evaluated_at':now(),'preview_only':True}
+    query=data.q.strip().casefold()
+    matching=[r for r in rows if r['outcome']==data.outcome and (not query or query in str(r['facts'].get('name','')).casefold() or query in str(r['facts'].get('roll_number','')).casefold())]
+    matching.sort(key=lambda r:(str(r['facts'].get('name','')).casefold(),str(r['student_id'])))
+    # Return only bounded, display-safe facts; never expose the full eligibility
+    # fact snapshot (which contains private academic and placement context).
+    fields={'name','roll_number','department','degree_cgpa','active_backlogs'}
+    if not await students.is_officer(session,actor):
+        hidden={(p.section,p.field) for p in await students.policies(session,actor) if p.privacy=='confidential'}
+        if any(section=='master' and field in {'full_name','first_name','middle_name','last_name','preferred_name'} for section,field in hidden):fields.discard('name')
+        if ('master','roll_number') in hidden:fields.discard('roll_number')
+        if ('master','department_id') in hidden:fields.discard('department')
+        if any(section in {'degrees','semesters'} and field in {'cgpa','sgpa'} for section,field in hidden):fields.discard('degree_cgpa')
+        if any(section=='backlogs' for section,field in hidden):fields.discard('active_backlogs')
+        if query and not {'name','roll_number'}<=fields:raise HTTPException(403,'Student search fields are confidential')
+    items=[{'student_id':r['student_id'],'outcome':r['outcome'],'facts':{k:r['facts'].get(k) for k in fields}} for r in matching[(data.page-1)*data.size:data.page*data.size]]
+    return {'items':items,'matching_total':len(matching),'page':data.page,'size':data.size,'counts':{key:counts[key]for key in ['eligible','ineligible','pending']},'total':len(rows),'eligible_percentage':round(100*counts['eligible']/len(rows),2)if rows else 0,'branches':dict(branches),'changes':dict(changes),'baseline_version_id':base.id,'baseline_version':base.version,'expression_hash':hashlib.sha256(json.dumps(expression,sort_keys=True).encode()).hexdigest(),'academic_snapshot_hash':digest,'evaluated_at':now(),'preview_only':True}
 
 @router.post('/rule-sets/{id}/archive')
 async def archive(id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
@@ -77,6 +96,9 @@ async def shortlist_action(id:UUID,data:SelectionAction,request:Request,actor=De
     row.finalized=data.action!='reopen'
     row.approved_by=actor.id if data.action=='approve'else None;row.approved_at=now()if data.action=='approve'else None
     event(session,actor,row,data.action,{'reason':data.reason,'record_version':row.record_version})
+    if row.finalized:
+        from ..lifecycle.service import notify
+        notify(session,actor,'shortlist.published',row,{'shortlist_id':row.id})
     svc.audit(session,request,actor,'shortlist.'+data.action,row,{'reason':data.reason});await session.commit();return svc.raw(row)
 
 @router.post('/shortlists/{id}/add')

@@ -1,6 +1,6 @@
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import field_validator, model_validator
+from pydantic import field_validator, model_validator, SecretStr
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 
@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     api_port: int = 8018
     log_level: str = 'info'
     malware_scanner: str | None = None
+    whatsapp_app_secret: SecretStr | None = None
+    whatsapp_verify_token: SecretStr | None = None
+    smtp_sender: str = ''
 
     @field_validator('jwt_secret')
     @classmethod

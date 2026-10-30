@@ -1,6 +1,6 @@
 # CampusHub · PlacementOfficer
 
-Flutter Web/mobile, FastAPI and PostgreSQL placement management system. Student 360, company/drive/eligibility operations and Phase 2 recruitment, interviews, attendance, offers and joining are implemented locally. No production deployment.
+Flutter Web/mobile, FastAPI and PostgreSQL placement management system. Student 360, recruitment lifecycle, local communications, notifications, analytics and custom reports are integrated locally. No production deployment.
 
 ## Open and start
 
@@ -90,4 +90,27 @@ The primary 20 modules and 13 report datasets now share a typed TrinaGrid framew
 - Optional isolated synthetic benchmark: `.venv/Scripts/python scripts/benchmark_grid_2b.py`
 - Browser frame instrumentation: `/grid-performance`
 
-Migration head is 0010. Current validation: 75 backend tests, 34 Flutter tests, clean analyze and successful web build. Full academic sorting remains slower than basic indexed search; sustained 60 FPS and native device certification are not established. See the completion report for actual measurements.
+Migration head is 0010. Phase 2.B validation: 75 backend tests, 34 Flutter tests, clean analyze and successful web build. Full academic sorting remains slower than basic indexed search; sustained 60 FPS and native device certification are not established. See the completion report for actual measurements.
+
+## Phase 3 — Local integration
+
+Communication center, user notification inbox, consent/opt-out, reusable templates, local outbox processing, analytics, custom reports/PDF, operational HR/result/offer imports and isolated backup verification are now integrated. External delivery remains disabled; preview statuses are explicit. No production deployment.
+
+- [Repository audit](docs/PHASE_3_GAP_ANALYSIS.md)
+- [Communication configuration](docs/COMMUNICATIONS_CONFIGURATION.md)
+- [Roles and permissions](docs/ROLE_PERMISSIONS.md)
+- [Imports and report templates](docs/PHASE_3_EXCHANGE.md)
+- [Backup and restore](docs/BACKUP_RESTORE.md)
+- [Security checks](docs/PHASE_3_SECURITY.md)
+- Live acceptance: `.venv/Scripts/python scripts/live_phase3_e2e.py`
+- Expanded synthetic load: `.venv/Scripts/python scripts/benchmark_phase3.py`
+- Read-only SQL plans: `.venv/Scripts/python scripts/profile_analytics.py`
+
+Use the generated current migration head (`alembic ... upgrade head`) and `scripts/check_migrations.py`, which discovers the head rather than hardcoding a phase revision. Student intake/search modules use the same migration and field-policy validation pipeline. Full 20k eligibility recalculation, native tooling and external-provider limits are documented in the completion report.
+
+For final acceptance evidence and measured p50/p95 results, see [Phase 3 completion](docs/PHASE_3_COMPLETION.md). KPI semantics and snapshot coverage are defined in [Analytics definitions](docs/ANALYTICS_DEFINITIONS.md).
+
+Final Phase 3 validation: **99 backend tests, 45 Flutter tests**, clean analysis and successful web build. Fresh migrations and isolated restore passed through revision 0014. External sending is disabled; native tooling limits remain documented.
+## Student workspace UI
+
+See [Student management workspace](docs/STUDENT_WORKSPACE_UI.md) for the six views, reviewed verification and exports, permissions, validation and measured 20,000-student performance limits.

@@ -374,14 +374,14 @@ class CriteriaDirectory extends StatelessWidget {
   );
 }
 
-class CriteriaPage extends StatefulWidget {
+class LegacyCriteriaPage extends StatefulWidget {
   final String id;
-  const CriteriaPage({super.key, required this.id});
+  const LegacyCriteriaPage({super.key, required this.id});
   @override
-  State<CriteriaPage> createState() => _CriteriaPageState();
+  State<LegacyCriteriaPage> createState() => _CriteriaPageState();
 }
 
-class _CriteriaPageState extends State<CriteriaPage> {
+class _CriteriaPageState extends State<LegacyCriteriaPage> {
   Map<String, dynamic>? expression;
   String? selected;
   int revision = 0;

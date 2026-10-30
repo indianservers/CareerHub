@@ -145,6 +145,8 @@ async def evaluation(id:UUID,data:EvaluationInput,request:Request,actor=Depends(
 @router.post('/evaluations/{id}/release-comments')
 async def release_comments(id:UUID,request:Request,actor=Depends(require('admin.write')),session=Depends(db)):
     row=await ops.get(session,InterviewEvaluation,str(id),actor,True);row.comments_released=True
+    interview=await ops.get(session,Interview,row.interview_id,actor)
+    svc.notify(session,actor,'result.published',interview,{'student_id':interview.student_id})
     ops.audit(session,request,actor,'evaluation.release_comments',row);await session.commit();return {'released':True}
 
 @router.post('/interviews/{id}/progress')
@@ -242,4 +244,4 @@ async def prepare_communication(id:UUID,request:Request,actor=Depends(require('a
         row.status='ready';row.approved_by=actor.id
         svc.notify(session,actor,'communication.prepared',row,{'communication_id':row.id,'recipient_count':len(row.student_ids)})
         ops.audit(session,request,actor,'communication.prepare',row)
-    await session.commit();return {'id':row.id,'status':row.status,'delivered':False,'message':'Prepared for Phase 3 provider integration; no messages were sent.'}
+    await session.commit();return {'id':row.id,'status':row.status,'delivered':False,'message':'Approved for local dispatch; no messages were sent.'}

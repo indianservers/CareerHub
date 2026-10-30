@@ -61,13 +61,14 @@ def guard_origin(request: Request):
         raise HTTPException(403, 'Origin is not allowed')
 
 
-async def issue(session, user, response: Response, family=None):
+async def issue(session, user, response: Response, family=None, remember=True):
     raw = secrets.token_urlsafe(48)
     record = Refresh(user_id=user.id, digest=hashlib.sha256(raw.encode()).hexdigest(), family=family or str(uuid.uuid4()), expires=now() + timedelta(days=7))
     session.add(record)
     await session.flush()
     token = jwt.encode({'sub': user.id, 'sid': record.id, 'aud': 'placement-api', 'exp': now() + timedelta(minutes=15)}, settings().jwt_secret, algorithm='HS256')
-    response.set_cookie('placement_refresh', raw, max_age=604800, httponly=True, secure=settings().cookie_secure, samesite='strict', path='/api/auth')
+    response.set_cookie('placement_refresh', raw, max_age=604800 if remember else None, httponly=True, secure=settings().cookie_secure, samesite='strict', path='/api/auth')
+    response.set_cookie('placement_remember','1' if remember else '0',max_age=604800 if remember else None,httponly=True,secure=settings().cookie_secure,samesite='strict',path='/api/auth')
     await session.commit()
     return {'access_token': token, 'token_type': 'bearer'}
 
@@ -88,4 +89,4 @@ async def rotate(request, response, session):
     if not user or not user.active:
         raise HTTPException(401, 'Account disabled')
     record.revoked = True
-    return await issue(session, user, response, record.family)
+    return await issue(session, user, response, record.family,remember=request.cookies.get('placement_remember','1')!='0')

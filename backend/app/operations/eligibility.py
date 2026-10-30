@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select,func,literal,union_all
 from ..models import Student, Department, Batch, SECTION_MODELS
 from ..student360.models import Degree, Semester, Subject, Attempt, GradingScheme, AcademicSummary, EXTRA_MODELS
 from ..student360.placement_models import Application, Offer, JobRole, Drive
@@ -99,7 +99,20 @@ async def bulk_facts(session,institution_id,student_ids=None,company_id=None):
     query=select(Student).where(Student.institution_id==institution_id,Student.status=='active')
     if student_ids is not None:
         query=query.where(Student.id.in_(student_ids))
-    students=list((await session.scalars(query.order_by(Student.id))).all())
+    scope=query.with_only_columns(Student.id).cte('eligibility_profile_scope')
+    async def revision():
+        # A single aggregate statement sees one DB snapshot. Compare all fact
+        # sources before/after loading without locking 20,000 students or editors.
+        models=[Student,SECTION_MODELS['qualifications'],SECTION_MODELS['skills'],SECTION_MODELS['certifications'],SECTION_MODELS['internships'],Degree,Semester,Subject,Attempt,EXTRA_MODELS['academic-gaps'],Application,Offer]
+        parts=[]
+        for model in models:
+            owner=model.id if model is Student else model.student_id
+            parts.append(select(literal(model.__tablename__),func.count(),func.coalesce(func.sum(func.coalesce(model.record_version,1)),0),func.max(model.updated_at)).where(model.institution_id==institution_id,owner.in_(select(scope.c.id))))
+        session.info['eligibility_revision_check']=True
+        try:return tuple((str(name),int(count),int(version),str(updated))for name,count,version,updated in(await session.execute(union_all(*parts))).all())
+        finally:session.info.pop('eligibility_revision_check',None)
+    before=await revision()
+    students=list((await session.scalars(query.order_by(Student.id).execution_options(populate_existing=True))).all())
     ids=[s.id for s in students]
     if not ids: return {}
     departments={r.id:r.code for r in (await session.scalars(select(Department).where(Department.institution_id==institution_id))).all()}
@@ -142,8 +155,8 @@ async def bulk_facts(session,institution_id,student_ids=None,company_id=None):
             graduation_year=student.expected_graduation_year or batches.get(student.batch_id),academic_batch_id=student.batch_id,
             has_photo=bool(student.profile_photo_reference),student_record_version=student.record_version or 1)
         student_quals=sorted(buckets['qualifications'][student.id],key=lambda r:(r.passing_year or 0,r.created_at))
-        for kind,field in [('class10','class10_percentage'),('class12','class12_percentage'),('intermediate','class12_percentage'),('diploma','diploma_percentage')]:
-            matching=[row for row in student_quals if row.qualification_type==kind]
+        for kinds,field in [({'class10'},'class10_percentage'),({'class12','intermediate'},'class12_percentage'),({'diploma'},'diploma_percentage')]:
+            matching=[row for row in student_quals if row.qualification_type in kinds]
             if matching:
                 row=matching[-1]
                 value=row.percentage
@@ -208,4 +221,5 @@ async def bulk_facts(session,institution_id,student_ids=None,company_id=None):
         facts['application_status']=previous[-1].status if previous else 'not_applied'
         facts['previous_application_at']=previous[-1].applied_at.isoformat()if previous else None
         result[student.id]=facts
+    if before!=await revision():raise HTTPException(409,'Student data changed during eligibility evaluation. Apply the criteria again to use a consistent snapshot.')
     return result

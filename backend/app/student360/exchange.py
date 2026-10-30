@@ -20,8 +20,12 @@ from . import service as svc
 router = APIRouter(prefix='/api/v1/students', tags=['Student data exchange'])
 SHEETS = {'Student master': 'master', 'Contacts': 'contacts', 'Guardians': 'guardians', 'Class 10': 'qualifications',
  'Class 12': 'qualifications', 'Diploma': 'qualifications', 'Degree': 'degrees', 'Semesters': 'semesters',
- 'Subjects': 'subjects', 'Backlogs': 'attempts', 'Skills': 'skills', 'Certifications': 'certifications'}
-LINKS = {'degree_key': ('degrees', 'degree_enrollment_id'), 'semester_key': ('semesters', 'semester_id'), 'subject_key': ('subjects', 'subject_id')}
+ 'Subjects': 'subjects', 'Backlogs': 'attempts', 'Skills': 'skills', 'Certifications': 'certifications', 'Addresses': 'addresses', 'Emergency contacts': 'emergency-contacts',
+ 'Identity': 'identity-details', 'Academic gaps': 'academic-gaps', 'Languages': 'languages', 'Training': 'training',
+ 'Achievements': 'achievements', 'Activities': 'extracurricular-activities', 'Projects': 'projects',
+ 'Project members': 'project-members', 'Internships': 'internships', 'Work experience': 'work-experience',
+ 'Placement preferences': 'placement-preferences', 'Consent': 'profile-consent'}
+LINKS = {'degree_key': ('degrees', 'degree_enrollment_id'), 'semester_key': ('semesters', 'semester_id'), 'subject_key': ('subjects', 'subject_id'), 'project_key': ('projects', 'project_id')}
 NAMESPACE = uuid.UUID('61d380e3-b35f-4398-b312-3fc3548df48c')
 
 
@@ -44,26 +48,21 @@ def download(content, filename, mime):
 
 
 @router.get('/import/template')
-async def template(actor=Depends(require('students.write'))):
-    book = Workbook()
-    book.remove(book.active)
-    for sheet, section in SHEETS.items():
-        page = book.create_sheet(sheet)
-        page.append(headers(sheet, section))
-        page.freeze_panes = 'C2'
-        for column in page.columns:
-            page.column_dimensions[column[0].column_letter].width = 25
-    notes = book.create_sheet('Instructions')
-    for row in [
-        ['Linking', 'Use the same student_code in every sheet. record_key must be stable and unique within a student section.'],
-        ['References', 'degree_key / semester_key / subject_key refer to record_key on the corresponding sheet. Other reference fields use institution UUIDs from the schema catalog.'],
-        ['Re-import', 'Identical rows are skipped. Changed existing records are reported as errors and never silently overwritten.'],
-        ['Backlogs', 'Enter failed and supplementary exam attempts on Backlogs. Attempts are append-only; results derive backlog history.'],
-        ['Qualifications', 'Use distinct record_key values for Class 10, Class 12 and Diploma. qualification_type defaults from sheet name.'],
-        ['Decimals', 'Use exact decimal strings; leave unknown marks blank. Dates use YYYY-MM-DD.'],
-        ['Partial success', 'Default import is all-or-nothing. Explicit partial mode commits valid rows and reports errors.'],
-    ]:
-        notes.append(row)
+async def template(actor=Depends(require('students.write')), session=Depends(db)):
+    if not await svc.is_officer(session, actor): raise HTTPException(403, 'Student import requires officer permission')
+    from pathlib import Path
+    from openpyxl.styles import Font, PatternFill
+    path = Path(__file__).resolve().parents[2] / 'resources' / 'student360-template.xlsx'
+    book = load_workbook(path)
+    catalog = book.create_sheet('Catalog')
+    catalog.append(['Field', 'Name', 'ID'])
+    for field in ['campus_id', 'department_id', 'course_id', 'academic_batch_id', 'specialization_id', 'grading_scheme_id', 'skill_catalog_id']:
+        model = svc.REFS[field]
+        records = (await session.scalars(select(model).where(model.institution_id == actor.institution_id).limit(1000))).all()
+        for row in records: catalog.append([field, getattr(row, 'name', None), row.id])
+    catalog.freeze_panes = 'A2'; catalog.auto_filter.ref = catalog.dimensions
+    for cell in catalog[1]: cell.font = Font(color='FFFFFF', bold=True); cell.fill = PatternFill('solid', fgColor='153453')
+    for key, width in [('A',30),('B',50),('C',42)]: catalog.column_dimensions[key].width = width
     buffer = io.BytesIO(); book.save(buffer)
     return download(buffer.getvalue(), 'student360-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
@@ -80,6 +79,8 @@ def parse(content, filename, csv_sheet):
             book = load_workbook(io.BytesIO(content), read_only=True, data_only=False)
             for sheet in book:
                 if sheet.title not in SHEETS:
+                    if sheet.title not in {'Instructions', 'Field guide', 'Catalog'} and any(any(v is not None for v in row) for row in sheet.iter_rows(values_only=True)):
+                        raise ValueError('Unrecognized populated sheet: ' + sheet.title)
                     continue
                 values = sheet.iter_rows(values_only=True)
                 headings = next(values, ())
@@ -90,12 +91,14 @@ def parse(content, filename, csv_sheet):
                     if number > 5002:
                         raise ValueError('Maximum 5000 rows per sheet')
                     if any(value is not None for value in row):
+                        if any(isinstance(value, str) and value.startswith('=') for value in row):
+                            raise ValueError('Formula cells are not accepted; paste values only')
                         data = {str(key): (value.isoformat() if hasattr(value, 'isoformat') else value) for key, value in zip(headings, row) if key and value not in (None, '')}
                         rows.append((number, data))
                 tables.append((sheet.title, rows))
             book.close()
         except Exception as error:
-            raise HTTPException(422, 'Invalid workbook or excessive decompressed size')
+            raise HTTPException(422, str(error) if isinstance(error, ValueError) and str(error) else 'Invalid workbook or excessive decompressed size')
     else:
         if csv_sheet not in SHEETS:
             raise HTTPException(422, 'Unknown CSV sheet name')
@@ -120,55 +123,24 @@ def parse(content, filename, csv_sheet):
     return prepared
 
 
-async def apply_rows(session, actor, request, rows):
-    errors, summary = [], {'created': 0, 'skipped': 0}
-    seen = set()
-    for source in rows:
-        try:
-            async with session.begin_nested():
-                values = dict(source['values'])
-                code = str(values.pop('student_code', '')).strip()
-                if not code:
-                    raise HTTPException(422, 'student_code is required')
-                section = source['section']
-                key = str(values.pop('record_key', ''))
-                if (section, code, key) in seen:
-                    raise HTTPException(422, 'Duplicate stable row key in this workbook')
-                seen.add((section, code, key))
-                owner = await session.scalar(select(Student).where(Student.institution_id == actor.institution_id, Student.student_code == code))
-                if section == 'master':
-                    values['student_code'] = code
-                    parsed = svc.validate('master', values)
-                    if owner:
-                        current_values = svc.schema_values('master', owner)
-                        if any(str(current_values.get(k) or '') != str(v or '') for k, v in parsed.items()):
-                            raise HTTPException(409, 'Student exists with different fields; use versioned editing')
-                        summary['skipped'] += 1
-                    else:
-                        await svc.master_create(session, actor, values, request)
-                        summary['created'] += 1
-                else:
-                    if not owner or not key:
-                        raise HTTPException(422, 'A student master row and a stable record_key are required')
-                    for alias, (target_section, target_field) in LINKS.items():
-                        if alias in values:
-                            values[target_field] = stable_id(actor.institution_id, code, target_section, str(values.pop(alias)))
-                    if section == 'qualifications':
-                        values.setdefault('qualification_type', {'Class 10': 'class10', 'Class 12': 'class12', 'Diploma': 'diploma'}[source['sheet']])
-                    parsed = svc.validate(section, values)
-                    record_id = stable_id(actor.institution_id, code, section, key)
-                    existing = await session.get(REGISTRY[section], record_id)
-                    if existing:
-                        if any(str(getattr(existing, k) or '') != str(v or '') for k, v in parsed.items()):
-                            raise HTTPException(409, 'Record exists with different fields; use versioned editing')
-                        summary['skipped'] += 1
-                    else:
-                        await svc.section_create(session, actor, owner, section, values, request, record_id)
-                        summary['created'] += 1
-        except (HTTPException, IntegrityError, ValueError, TypeError) as error:
-            message = error.detail if isinstance(error, HTTPException) else 'Duplicate identifier, invalid reference or field value'
-            errors.append({'sheet': source['sheet'], 'row': source['row'], 'error': message})
-    return summary, errors
+def public_job(job):
+    value = {k: v for k, v in svc.raw(job).items() if k != 'rows'}
+    value['summary'] = {k: v for k, v in (value.get('summary') or {}).items() if k not in {'versions', 'decisions'}}
+    return value
+
+
+async def apply_rows(session, actor, request, rows, decisions=None, expected=None):
+    from .exchange_review import apply_reviewed_rows
+    return await apply_reviewed_rows(session, actor, request, rows, decisions, expected)
+
+
+async def assert_versions(session, actor, versions):
+    for key, expected_version in versions.items():
+        section, record_id = key.split(':', 1)
+        model = Student if section == 'master' else REGISTRY[section]
+        row = await session.scalar(select(model).where(model.id == record_id, model.institution_id == actor.institution_id).with_for_update())
+        if not row or (row.record_version or 1) != expected_version or getattr(row, 'archived_at', None):
+            raise HTTPException(409, 'A matching record changed after preview. Upload the workbook again.')
 
 
 @router.post('/import/preview')
@@ -179,20 +151,47 @@ async def preview(request: Request, file: UploadFile = File(...), partial_succes
     if len(content) > 10_000_000:
         raise HTTPException(413, 'Import limit is 10 MB')
     digest = hashlib.sha256(content + csv_sheet.encode()).hexdigest()
-    old = await session.scalar(select(ImportJob).where(ImportJob.institution_id == actor.institution_id, ImportJob.actor_id == actor.id, ImportJob.digest == digest, ImportJob.partial_success == partial_success))
-    if old:
-        return {k: v for k, v in svc.raw(old).items() if k != 'rows'}
+    old = await session.scalar(select(ImportJob).where(ImportJob.institution_id == actor.institution_id, ImportJob.actor_id == actor.id, ImportJob.digest == digest, ImportJob.partial_success == partial_success).with_for_update())
+    if old and old.status == 'committed':
+        return public_job(old)
     rows = parse(content, file.filename or 'students.csv', csv_sheet)
     savepoint = await session.begin_nested()
     try:
         summary, errors = await apply_rows(session, actor, request, rows)
     finally:
         await savepoint.rollback()
-    job = ImportJob(institution_id=actor.institution_id, actor_id=actor.id, digest=digest, partial_success=partial_success,
-        rows=svc.jsonable(rows), errors=svc.jsonable(errors), summary=summary)
+    job = old or ImportJob(institution_id=actor.institution_id, actor_id=actor.id, digest=digest, partial_success=partial_success)
+    job.rows, job.errors, job.summary = svc.jsonable(rows), svc.jsonable(errors), svc.jsonable(summary)
+    job.status, job.created_at = 'preview', now()
     session.add(job)
     await session.commit()
-    return {**{k: v for k, v in svc.raw(job).items() if k != 'rows'}, 'preview': rows[:10]}
+    return public_job(job)
+
+
+@router.post('/import/review')
+async def review(data: dict, request: Request, actor=Depends(require('students.write')), session=Depends(db)):
+    if not await svc.is_officer(session, actor):
+        raise HTTPException(403, 'Student import merges require officer permission')
+    job = await svc.get(session, ImportJob, data.get('job_id'), actor, True)
+    if job.actor_id != actor.id: raise HTTPException(404, 'Import job not found')
+    if job.status != 'preview': raise HTTPException(409, 'Create a new preview before reviewing this import')
+    if job.created_at.replace(tzinfo=__import__('datetime').timezone.utc) < now() - timedelta(days=1):
+        raise HTTPException(409, 'Import preview expired. Upload the workbook again.')
+    decisions = data.get('decisions', {})
+    keys = {f"{row['sheet']}:{row['row']}" for row in job.rows}
+    if not isinstance(decisions, dict) or set(decisions) - keys or any(not isinstance(v, dict) or set(v) - {'action', 'target_id'} for v in decisions.values()):
+        raise HTTPException(422, 'Invalid duplicate review decisions')
+    previous = job.summary
+    await assert_versions(session, actor, previous.get('versions', {}))
+    savepoint = await session.begin_nested()
+    try:
+        summary, errors = await apply_rows(session, actor, request, job.rows, decisions)
+    finally:
+        await savepoint.rollback()
+    summary['decisions'] = decisions
+    job.summary, job.errors = svc.jsonable(summary), svc.jsonable(errors)
+    await session.commit()
+    return public_job(job)
 
 
 @router.post('/import/commit')
@@ -203,11 +202,15 @@ async def commit(data: dict, request: Request, actor=Depends(require('students.w
     if job.actor_id != actor.id:
         raise HTTPException(404, 'Import job not found')
     if job.status == 'committed':
-        return {k: v for k, v in svc.raw(job).items() if k != 'rows'}
+        return public_job(job)
     if job.created_at.replace(tzinfo=__import__('datetime').timezone.utc) < now() - timedelta(days=1):
         raise HTTPException(409, 'Import preview expired. Create a new preview.')
+    await assert_versions(session, actor, job.summary.get('versions', {}))
     savepoint = await session.begin_nested()
-    summary, errors = await apply_rows(session, actor, request, job.rows)
+    summary, errors = await apply_rows(session, actor, request, job.rows, job.summary.get('decisions'), job.summary.get('versions', {}))
+    if summary['conflicts']:
+        await savepoint.rollback()
+        raise HTTPException(409, 'Review every duplicate conflict before committing; no rows were saved')
     if errors and not job.partial_success:
         await savepoint.rollback()
         job.status = 'validation_failed'
@@ -215,23 +218,23 @@ async def commit(data: dict, request: Request, actor=Depends(require('students.w
     else:
         await savepoint.commit()
         job.status = 'committed'
-        summary['committed_rows'] = summary['created']
+        summary['committed_rows'] = summary['created'] + summary['updated']
     job.errors, job.summary = svc.jsonable(errors), summary
     session.add(Audit(institution_id=actor.institution_id, actor_id=actor.id, action='student360.import', entity='student_import_jobs', entity_id=job.id,
-        correlation_id=request.state.correlation_id, summary={'status': job.status, **summary, 'errors': len(errors)}))
+        correlation_id=request.state.correlation_id, summary={'status': job.status, **{key: summary[key] for key in ['created', 'updated', 'skipped', 'committed_rows']}, 'errors': len(errors)}))
     await session.commit()
-    return {k: v for k, v in svc.raw(job).items() if k != 'rows'}
+    return public_job(job)
 
 
 @router.get('/import/history')
 async def import_history(actor=Depends(require('students.write')), session=Depends(db)):
     rows = (await session.scalars(select(ImportJob).where(ImportJob.institution_id == actor.institution_id, ImportJob.actor_id == actor.id).order_by(ImportJob.created_at.desc()).limit(100))).all()
-    return {'items': [{k: v for k, v in svc.raw(row).items() if k != 'rows'} for row in rows]}
+    return {'items': [public_job(row) for row in rows]}
 
 
 @router.post('/export')
 async def export(data: dict, request: Request, actor=Depends(require('reports.read')), session=Depends(db)):
-    chosen = data.get('fields', {'master': ['student_code', 'first_name', 'last_name', 'roll_number', 'university_registration_number', 'expected_graduation_year']})
+    chosen = ({'master': list(Master.model_fields), **{section: list(schema.model_fields) for section, schema in SCHEMAS.items()}} if data.get('full_profile') else data.get('fields', {'master': ['student_code', 'first_name', 'last_name', 'roll_number', 'university_registration_number', 'expected_graduation_year']}))
     if not isinstance(chosen, dict) or not chosen:
         raise HTTPException(422, 'Choose export fields by section')
     for section, fields in chosen.items():
@@ -240,6 +243,8 @@ async def export(data: dict, request: Request, actor=Depends(require('reports.re
             raise HTTPException(422, 'Unknown export fields')
         if not await svc.is_officer(session, actor) and (section != 'master' or set(fields) & svc.SENSITIVE):
             raise HTTPException(403, 'Export contains fields outside your permissions')
+    if data.get('full_profile') and not await svc.is_officer(session, actor):
+        raise HTTPException(403, 'Full profile exports require officer permission')
     query = select(Student).where(Student.institution_id == actor.institution_id, Student.status != 'archived')
     if data.get('format', 'xlsx') not in {'xlsx', 'csv'}:
         raise HTTPException(422, 'Export format must be csv or xlsx')
@@ -248,25 +253,47 @@ async def export(data: dict, request: Request, actor=Depends(require('reports.re
         if not isinstance(codes, list) or len(codes) > 1000 or any(not isinstance(code, str) for code in codes):
             raise HTTPException(422, 'Supply at most 1000 student codes')
         query = query.where(Student.student_code.in_(codes))
-    if data.get('student_ids'):
-        query = query.where(Student.id.in_([svc.valid_id(id) for id in data['student_ids']]))
+    if 'student_ids' in data:
+        ids = data['student_ids']
+        if not isinstance(ids, list) or not 1 <= len(ids) <= 1000:
+            raise HTTPException(422, 'Select 1–1000 student IDs')
+        query = query.where(Student.id.in_([svc.valid_id(id) for id in ids]))
     students = (await session.scalars(query.limit(1001))).all()
     if len(students) > 1000:
         raise HTTPException(422, 'Select at most 1000 students for Student 360 export')
     book = Workbook(); book.remove(book.active)
     csv_output = None
     def safe(value):
+        from datetime import date, datetime
+        from decimal import Decimal
+        if data.get('format', 'xlsx') == 'xlsx' and isinstance(value, (int, float, bool, Decimal, date, datetime)):
+            return value.replace(tzinfo=None) if isinstance(value, datetime) else value
         text = '' if value is None else str(value)
-        return "'" + text if text.startswith(('=', '+', '-', '@', '\t', '\r')) else text
+        return "'" + text if text.lstrip().startswith(('=', '+', '-', '@')) or text.startswith(('\t','\r')) else text
     for section, fields in chosen.items():
         sheet = book.create_sheet(section[:31])
         sheet.append(['student_code', *[field for field in fields if field != 'student_code']])
+        section_rows = {}
+        if section != 'master' and students:
+            model = REGISTRY[section]
+            for record in (await session.scalars(select(model).where(model.student_id.in_([s.id for s in students]), model.institution_id == actor.institution_id, model.archived_at.is_(None)))).all():
+                section_rows.setdefault(record.student_id, []).append(record)
         for owner in students:
-            rows = [owner] if section == 'master' else (await session.scalars(select(REGISTRY[section]).where(REGISTRY[section].student_id == owner.id, REGISTRY[section].institution_id == actor.institution_id, REGISTRY[section].archived_at.is_(None)))).all()
+            rows = [owner] if section == 'master' else section_rows.get(owner.id, [])
             for row in rows:
                 values = await svc.serialize(session, actor, section, row)
+                if values.get('aadhaar_number'):
+                    values['aadhaar_number'] = 'XXXX XXXX ' + str(getattr(row, 'aadhaar_number', ''))[-4:]
                 sheet.append([safe(owner.student_code), *[safe(values.get(field)) for field in fields if field != 'student_code']])
         sheet.freeze_panes = 'B2'; sheet.auto_filter.ref = sheet.dimensions
+        from openpyxl.styles import Font, PatternFill
+        for cell in sheet[1]:
+            cell.font = Font(color='FFFFFF', bold=True)
+            cell.fill = PatternFill('solid', fgColor='153453')
+            sheet.column_dimensions[cell.column_letter].width = max(20, min(40, len(str(cell.value)) + 3))
+        for row in sheet.iter_rows(min_row=2):
+            for cell in row:
+                if hasattr(cell.value, 'isoformat'): cell.number_format = 'yyyy-mm-dd'
         if data.get('format') == 'csv':
             if len(chosen) != 1:
                 raise HTTPException(422, 'CSV exports support one section at a time')

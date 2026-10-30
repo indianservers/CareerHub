@@ -11,6 +11,31 @@ async def setup(client):
     company,h1,h2,job,drive,role=await recruiting_setup(client)
     return role,role['rule']
 
+async def test_preview_pages_safe_matching_students_without_persisting(client):
+    role,rule=await setup(client)
+    payload={'baseline_version_id':rule['id'],'expression':rule['expression'],'size':1,'page':1}
+    result=await post(client,ROOT+'/rule-sets/'+rule['rule_set_id']+'/preview',payload)
+    assert result['matching_total']==1 and len(result['items'])==1
+    row=result['items'][0]
+    assert row['student_id']==OWN and row['outcome']=='eligible'
+    assert set(row['facts'])=={'name','roll_number','department','degree_cgpa','active_backlogs'}
+    second=await post(client,ROOT+'/rule-sets/'+rule['rule_set_id']+'/preview',{**payload,'page':2})
+    assert second['items']==[] and second['matching_total']==1
+    missing=await post(client,ROOT+'/rule-sets/'+rule['rule_set_id']+'/preview',{**payload,'q':'no-matching-student'})
+    assert missing['items']==[] and missing['counts']==result['counts']
+    assert (await client.get(ROOT+'/rule-versions/'+rule['id']+'/students')).json()['total']==0
+
+async def test_preview_respects_confidential_student_projection(client):
+    role,rule=await setup(client)
+    for section,field in [('master','first_name'),('semesters','cgpa')]:
+        response=await client.put('/api/v1/student-field-permissions',json={'role':'assistant','section':section,'field':field,'can_edit':False,'privacy':'confidential'})
+        assert response.status_code==200,response.text
+    await sign_in(client,'assistant')
+    payload={'baseline_version_id':rule['id'],'expression':rule['expression']}
+    result=await post(client,ROOT+'/rule-sets/'+rule['rule_set_id']+'/preview',payload)
+    assert result['items'] and 'name' not in result['items'][0]['facts'] and 'degree_cgpa' not in result['items'][0]['facts']
+    assert (await client.post(ROOT+'/rule-sets/'+rule['rule_set_id']+'/preview',json={**payload,'q':'student'})).status_code==403
+
 async def test_live_snapshot_counts_delta_and_template_governance(client):
     role,rule=await setup(client);sid=rule['rule_set_id']
     preview=await post(client,ROOT+'/rule-sets/'+sid+'/preview',{'baseline_version_id':rule['id'],'expression':{'field':'degree_cgpa','operator':'gte','value':10}})

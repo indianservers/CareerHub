@@ -213,6 +213,39 @@ class CompanySavedFilter(Scoped, Base):
     name: Mapped[str]=mapped_column(String(160))
     filters: Mapped[dict]=mapped_column(JSON)
 
+# CRM workspaces extend the existing companies, contacts and relationship events.
+add_columns(Company, {'description': Text, 'address': Text, 'notes': Text, 'tags': String(1000), 'hiring_status': String(30)})
+add_columns(HR, {'alternate_email': String(254), 'office_phone': String(30), 'extension': String(15),
+    'linkedin_url': String(300), 'tags': String(1000), 'notes': Text})
+setattr(HR, 'assigned_owner_id', fk('users.id'))
+add_columns(RelationshipEvent, {'details': JSON, 'occurred_at': DateTime(timezone=True), 'request_key': String(80)})
+RelationshipEvent.__table__.append_constraint(UniqueConstraint('institution_id','actor_id','request_key', name='uq_crm_activity_request'))
+
+class CRMFollowUp(Scoped, Base):
+    __tablename__='crm_follow_ups'
+    company_id: Mapped[str]=mapped_column(ForeignKey('companies.id'))
+    contact_id: Mapped[str|None]=mapped_column(ForeignKey('company_hr_contacts.id'))
+    drive_id: Mapped[str|None]=mapped_column(ForeignKey('recruitment_drives.id'))
+    title: Mapped[str]=mapped_column(String(200))
+    due_at: Mapped[datetime]=mapped_column(DateTime(timezone=True))
+    assigned_to: Mapped[str]=mapped_column(ForeignKey('users.id'))
+    created_by: Mapped[str]=mapped_column(ForeignKey('users.id'))
+    priority: Mapped[str]=mapped_column(String(20),default='normal')
+    channel: Mapped[str]=mapped_column(String(20),default='phone')
+    notes: Mapped[str]=mapped_column(Text,default='')
+    reminder_minutes: Mapped[int|None]
+    reminder_state: Mapped[str]=mapped_column(String(20),default='pending')
+    reminder_delivered_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
+    status: Mapped[str]=mapped_column(String(20),default='pending')
+    completed_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
+    completed_by: Mapped[str|None]=mapped_column(ForeignKey('users.id'))
+    record_version: Mapped[int]=mapped_column(default=1)
+    source_event_id: Mapped[str|None]=mapped_column(ForeignKey('company_relationship_events.id'),unique=True)
+    __table_args__=(Index('ix_crm_follow_scope_due','institution_id','status','due_at'),
+        Index('ix_crm_follow_owner','institution_id','assigned_to','due_at'),
+        CheckConstraint("status IN ('pending','completed','cancelled')"),
+        CheckConstraint('reminder_minutes IS NULL OR reminder_minutes BETWEEN 0 AND 10080'))
+
 # Phase 2.A additive selection governance.
 add_columns(RuleSet, {'archived_at': DateTime(timezone=True)})
 add_columns(Shortlist, {'record_version': __import__('sqlalchemy').Integer, 'approved_at': DateTime(timezone=True)})

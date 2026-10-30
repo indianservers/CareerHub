@@ -5,12 +5,16 @@ class FieldSpec {
   final bool required;
   final String type;
   final Map<String, String>? options;
+  final String? dependsOn;
+  final Map<String, Map<String, String>>? optionGroups;
   const FieldSpec(
     this.key,
     this.label, {
     this.required = false,
     this.type = 'text',
     this.options,
+    this.dependsOn,
+    this.optionGroups,
   });
 }
 
@@ -118,6 +122,18 @@ class _EditorState extends State<Editor> {
     super.dispose();
   }
 
+  Map<String, String> effectiveOptions(FieldSpec field) {
+    if (field.optionGroups == null) return field.options ?? {};
+    final parent =
+        choices[field.dependsOn] ?? widget.initial[field.dependsOn] ?? 'India';
+    final result = Map<String, String>.from(field.optionGroups![parent] ?? {});
+    final current = choices[field.key];
+    if (current != null && widget.initial[field.dependsOn] == parent) {
+      result.putIfAbsent(current, () => '$current (existing value)');
+    }
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
@@ -182,7 +198,14 @@ class _EditorState extends State<Editor> {
                         )
                       : field.options != null
                       ? DropdownButtonFormField<String>(
-                          initialValue: choices[field.key],
+                          key: ValueKey(
+                            '${field.key}:${field.dependsOn == null ? "" : choices[field.dependsOn]}',
+                          ),
+                          initialValue:
+                              effectiveOptions(field)
+                                  .containsKey(choices[field.key])
+                              ? choices[field.key]
+                              : null,
                           isExpanded: true,
                           decoration: InputDecoration(labelText: field.label),
                           items: [
@@ -190,14 +213,23 @@ class _EditorState extends State<Editor> {
                               value: null,
                               child: Text('Select…'),
                             ),
-                            ...field.options!.entries.map(
+                            ...effectiveOptions(field).entries.map(
                               (e) => DropdownMenuItem(
                                 value: e.key,
                                 child: Text(e.value),
                               ),
                             ),
                           ],
-                          onChanged: (v) => choices[field.key] = v,
+                          onChanged: busy
+                              ? null
+                              : (v) => setState(() {
+                                  choices[field.key] = v;
+                                  for (final dependent in widget.fields.where(
+                                    (f) => f.dependsOn == field.key,
+                                  )) {
+                                    choices[dependent.key] = null;
+                                  }
+                                }),
                           validator: (v) =>
                               field.required && v == null ? 'Required' : null,
                         )

@@ -41,30 +41,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
                   ? FilledButton.icon(
                       onPressed: () async {
                         if (widget.student) {
-                          try {
-                            final schema = await api.request(
-                              '/v1/student-schema',
-                            );
-                            if (!context.mounted) {
-                              return;
-                            }
-                            if (await editStudentRecord(
-                              context,
-                              '',
-                              'master',
-                              schema,
-                              null,
-                              List<String>.from(
-                                schema['sections']['master']['editable_fields'],
-                              ),
-                            )) {
-                              reload();
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              toast(context, errorText(e));
-                            }
-                          }
+                          context.go('/students/add');
                           return;
                         }
                         if (await showEditor(

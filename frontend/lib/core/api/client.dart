@@ -53,12 +53,12 @@ class SessionController extends ChangeNotifier {
     return pending.whenComplete(() => _refreshing = null);
   }
 
-  Future<void> login(String email, String password) async {
+  Future<void> login(String email, String password, {bool remember = true}) async {
     _references.clear();
     _setToken(
       (await dio.post(
         '/auth/login',
-        data: {'email': email, 'password': password},
+        data: {'email': email, 'password': password, 'remember': remember},
       )).data['access_token'],
     );
     user = Map<String, dynamic>.from((await dio.get('/me')).data);
@@ -67,11 +67,14 @@ class SessionController extends ChangeNotifier {
 
   Future<void> logout() async {
     _references.clear();
-    await dio.post('/auth/logout');
-    user = null;
-    token = null;
-    dio.options.headers.remove('Authorization');
-    notifyListeners();
+    try {
+      await dio.post('/auth/logout');
+    } finally {
+      user = null;
+      token = null;
+      dio.options.headers.remove('Authorization');
+      notifyListeners();
+    }
   }
 
   Future<dynamic> request(

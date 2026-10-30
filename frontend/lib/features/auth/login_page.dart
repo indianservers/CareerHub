@@ -1,5 +1,9 @@
 part of '../../main.dart';
 
+const loginBlue = Color(0xFF1553FF),
+    loginInk = Color(0xFF0C113C),
+    loginMuted = Color(0xFF6B789C);
+
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
   @override
@@ -9,7 +13,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final email = TextEditingController(), password = TextEditingController();
   final form = GlobalKey<FormState>();
-  bool busy = false, obscure = true;
+  bool busy = false, obscure = true, remember = true;
   String? error;
   @override
   void dispose() {
@@ -19,219 +23,618 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> submit() async {
-    if (!form.currentState!.validate()) {
-      return;
-    }
+    if (!form.currentState!.validate()) return;
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      await api.login(email.text.trim(), password.text);
+      await api.login(email.text.trim(), password.text, remember: remember);
     } catch (e) {
-      if (mounted) {
-        setState(() => error = errorText(e));
-      }
+      if (mounted) setState(() => error = errorText(e));
     } finally {
-      if (mounted) {
-        setState(() => busy = false);
-      }
+      if (mounted) setState(() => busy = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: LayoutBuilder(
-      builder: (_, box) => Row(
+  Future<void> requestReset() async {
+    await showEditor(
+      context,
+      'Request password reset',
+      const [FieldSpec('email', 'Institution email', required: true)],
+      {'email': email.text},
+      (values) async {
+        final result = await api.request(
+          '/auth/reset-request',
+          method: 'POST',
+          data: values,
+        );
+        if (mounted) toast(context, result['message']);
+      },
+    );
+  }
+
+  Future<void> useResetToken() async {
+    await showEditor(
+      context,
+      'Use reset token',
+      const [
+        FieldSpec('token', 'Reset token', required: true),
+        FieldSpec(
+          'password',
+          'New password (12+ characters, uppercase, number)',
+          required: true,
+          type: 'password',
+        ),
+      ],
+      {},
+      (values) =>
+          api.request('/auth/reset-password', method: 'POST', data: values),
+    );
+  }
+
+  void information(String title, String message) => showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+
+  InputDecoration input(String hint, IconData icon, {Widget? suffix}) =>
+      InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(color: Color(0xFF939DB8), fontSize: 19),
+        prefixIcon: Padding(
+          padding: const EdgeInsets.only(left: 17, right: 15),
+          child: Icon(icon, size: 23, color: const Color(0xFF596482)),
+        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 62),
+        suffixIcon: suffix,
+        filled: true,
+        constraints: const BoxConstraints(minHeight: 58),
+        fillColor: const Color(0xFFFBFCFF),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFDCE3F2)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFDCE3F2)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: loginBlue, width: 1.5),
+        ),
+      );
+
+  Widget loginForm(double width) => AutofillGroup(
+    child: Form(
+      key: form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (box.maxWidth > 850)
-            Expanded(
-              child: Container(
-                color: navy,
-                padding: const EdgeInsets.all(64),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.school_rounded,
-                      size: 48,
-                      color: Color(0xFF8EAFFF),
-                    ),
-                    SizedBox(height: 28),
-                    Text(
-                      'A brighter future.\nBuilt together.',
-                      style: TextStyle(
-                        fontSize: 46,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                    SizedBox(height: 24),
-                    Text(
-                      'One connected workspace for your students,\nrecruiter relationships, and placement team.',
-                      style: TextStyle(
-                        color: Color(0xFFB2C2DF),
-                        fontSize: 17,
-                        height: 1.7,
-                      ),
-                    ),
-                    SizedBox(height: 60),
-                    Chip(label: Text('TRAINING & PLACEMENT CELL')),
-                  ],
+          Row(
+            children: [
+              Container(
+                width: 52,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: const Color(0xFFDCE3F2)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.school_rounded,
+                  size: 32,
+                  color: loginBlue,
+                ),
+              ),
+              const SizedBox(width: 18),
+              const Flexible(
+                child: Text(
+                  'Institution workspace',
+                  style: TextStyle(
+                    fontSize: 18,
+                    color: loginMuted,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 29),
+          Text(
+            'Welcome back',
+            style: TextStyle(
+              fontSize: width < 390 ? 36 : 44,
+              height: 1.13,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1.7,
+              color: loginInk,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Sign in to your CampusHub account.',
+            style: TextStyle(fontSize: 20, height: 1.4, color: loginMuted),
+          ),
+          const SizedBox(height: 31),
+          const Text(
+            'Institution email',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF182850),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            key: const ValueKey('login-email'),
+            controller: email,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.username],
+            textInputAction: TextInputAction.next,
+            style: const TextStyle(fontSize: 19, color: loginInk),
+            decoration: input('you@college.edu', Icons.mail_outline_rounded),
+            validator: (value) => value == null || !value.contains('@')
+                ? 'Enter your institution email address'
+                : null,
+          ),
+          const SizedBox(height: 22),
+          const Text(
+            'Password',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF182850),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            key: const ValueKey('login-password'),
+            controller: password,
+            obscureText: obscure,
+            autofillHints: const [AutofillHints.password],
+            style: const TextStyle(fontSize: 19, color: loginInk),
+            decoration: input(
+              '••••••••',
+              Icons.lock_outline_rounded,
+              suffix: IconButton(
+                tooltip: obscure ? 'Show password' : 'Hide password',
+                onPressed: () => setState(() => obscure = !obscure),
+                icon: Icon(
+                  obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  color: const Color(0xFF596482),
+                  size: 24,
                 ),
               ),
             ),
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(32),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Form(
-                    key: form,
+            onFieldSubmitted: (_) {
+              if (!busy) submit();
+            },
+            validator: (value) =>
+                value == null || value.isEmpty ? 'Enter your password' : null,
+          ),
+          const SizedBox(height: 15),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                InkWell(
+                  onTap: busy
+                      ? null
+                      : () => setState(() => remember = !remember),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 25,
+                        height: 30,
+                        child: Checkbox(
+                          value: remember,
+                          onChanged: busy
+                              ? null
+                              : (value) =>
+                                    setState(() => remember = value == true),
+                          activeColor: loginBlue,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          side: const BorderSide(color: Color(0xFFCFD8EC)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Flexible(
+                        child: Text(
+                          'Keep me signed in',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Color(0xFF34456D),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: busy ? null : requestReset,
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: loginBlue,
+                  ),
+                  child: const Text(
+                    'Forgot password?',
+                    style: TextStyle(fontSize: 14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(error!, style: const TextStyle(color: Colors.red)),
+            ),
+          const SizedBox(height: 29),
+          Container(
+            width: double.infinity,
+            height: 62,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: loginBlue.withValues(alpha: .14),
+                  blurRadius: 20,
+                  offset: const Offset(0, 9),
+                ),
+              ],
+            ),
+            child: FilledButton(
+              onPressed: busy ? null : submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: loginBlue,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (busy) ...[
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        busy ? 'Signing in…' : 'Sign in to CampusHub',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 23),
+                  const Icon(Icons.arrow_forward, size: 23),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 26),
+          const Row(
+            children: [
+              Expanded(child: Divider(color: Color(0xFFDCE3F2))),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  'OR',
+                  style: TextStyle(color: Color(0xFF8B98B7), fontSize: 13),
+                ),
+              ),
+              Expanded(child: Divider(color: Color(0xFFDCE3F2))),
+            ],
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: busy ? null : useResetToken,
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 17,
+                ),
+                foregroundColor: loginInk,
+                side: const BorderSide(color: Color(0xFFDCE3F2)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.key_outlined, color: loginBlue, size: 29),
+                  SizedBox(width: 25),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Brand(),
-                        const SizedBox(height: 48),
                         Text(
-                          'Welcome back',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'Sign in to your institution workspace.',
-                          style: TextStyle(color: muted),
-                        ),
-                        const SizedBox(height: 32),
-                        TextFormField(
-                          controller: email,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Institution email',
-                          ),
-                          validator: (v) => v == null || !v.contains('@')
-                              ? 'Enter your email address'
-                              : null,
-                        ),
-                        const SizedBox(height: 18),
-                        TextFormField(
-                          controller: password,
-                          obscureText: obscure,
-                          decoration: InputDecoration(
-                            labelText: 'Password',
-                            suffixIcon: IconButton(
-                              onPressed: () =>
-                                  setState(() => obscure = !obscure),
-                              icon: Icon(
-                                obscure
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                            ),
-                          ),
-                          onFieldSubmitted: (_) => busy ? null : submit(),
-                          validator: (v) => v == null || v.isEmpty
-                              ? 'Enter your password'
-                              : null,
-                        ),
-                        if (error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 16),
-                            child: Text(
-                              error!,
-                              style: const TextStyle(color: Colors.red),
-                            ),
-                          ),
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: busy ? null : submit,
-                            child: Text(
-                              busy ? 'Signing in…' : 'Sign in to CampusHub',
-                            ),
+                          'Have a reset token?',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 24),
-                        Wrap(
-                          spacing: 12,
-                          children: [
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () async {
-                                      await showEditor(
-                                        context,
-                                        'Request password reset',
-                                        const [
-                                          FieldSpec(
-                                            'email',
-                                            'Institution email',
-                                            required: true,
-                                          ),
-                                        ],
-                                        {'email': email.text},
-                                        (values) async {
-                                          final response = await api.request(
-                                            '/auth/reset-request',
-                                            method: 'POST',
-                                            data: values,
-                                          );
-                                          if (context.mounted) {
-                                            toast(context, response['message']);
-                                          }
-                                        },
-                                      );
-                                    },
-                              child: const Text('Request reset'),
-                            ),
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () async {
-                                      await showEditor(
-                                        context,
-                                        'Use reset token',
-                                        const [
-                                          FieldSpec(
-                                            'token',
-                                            'Reset token',
-                                            required: true,
-                                          ),
-                                          FieldSpec(
-                                            'password',
-                                            'New password (12+ characters, uppercase, number)',
-                                            required: true,
-                                            type: 'password',
-                                          ),
-                                        ],
-                                        {},
-                                        (values) => api.request(
-                                          '/auth/reset-password',
-                                          method: 'POST',
-                                          data: values,
-                                        ),
-                                      );
-                                    },
-                              child: const Text('Use reset token'),
-                            ),
-                          ],
-                        ),
-                        const Text(
-                          'Need an account? Contact your institution’s placement administrator.',
-                          style: TextStyle(color: muted, height: 1.6),
+                        SizedBox(height: 5),
+                        Text(
+                          'Reset your password',
+                          style: TextStyle(fontSize: 14, color: loginMuted),
                         ),
                       ],
                     ),
                   ),
+                  Icon(Icons.arrow_forward, color: loginBlue, size: 22),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 29),
+          const Text(
+            'Need access? Contact your placement administrator.',
+            style: TextStyle(fontSize: 14, height: 1.5, color: loginMuted),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget footer(double width) {
+    final legal = Wrap(
+      spacing: 16,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text(
+          '© 2026 CampusHub',
+          style: TextStyle(fontSize: 11, color: loginMuted),
+        ),
+        const Text('|', style: TextStyle(color: Color(0xFFCFD8EC))),
+        TextButton(
+          onPressed: () => information(
+            'Privacy',
+            'Contact your institution’s placement administrator for the privacy notice and data handling policy that apply to this workspace.',
+          ),
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(0, 22),
+            foregroundColor: loginMuted,
+          ),
+          child: const Text('Privacy', style: TextStyle(fontSize: 11)),
+        ),
+        const Text('|', style: TextStyle(color: Color(0xFFCFD8EC))),
+        TextButton(
+          onPressed: () => information(
+            'Terms',
+            'Your institution manages access to this workspace. Contact your placement administrator for its applicable terms of use.',
+          ),
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(0, 22),
+            foregroundColor: loginMuted,
+          ),
+          child: const Text('Terms', style: TextStyle(fontSize: 11)),
+        ),
+      ],
+    );
+    const secure = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.lock_outline_rounded, size: 16, color: loginMuted),
+        SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            'Secure institution access',
+            style: TextStyle(fontSize: 11, color: loginMuted),
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: width < 600 ? 24 : 55),
+      child: Center(
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 20,
+          runSpacing: 9,
+          children: [legal, secure],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context)
+        .copyWith(scaffoldBackgroundColor: const Color(0xFFFCFDFF)),
+    child: Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (_, box) {
+            final wide = box.maxWidth >= 1100;
+            final rightWidth = wide ? box.maxWidth * 652 / 1586 : box.maxWidth;
+            return Row(
+              children: [
+                if (wide)
+                  const Expanded(flex: 934, child: LoginReferenceArtwork()),
+                Expanded(
+                  flex: wide ? 652 : 1,
+                  child: LayoutBuilder(
+                    builder: (context, right) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: right.maxHeight),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            SizedBox(
+                              height: 88,
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  left: 24,
+                                  right: wide ? 48 : 24,
+                                  top: 26,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    if (!wide)
+                                      const Flexible(
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.school_rounded,
+                                              color: loginBlue,
+                                              size: 28,
+                                            ),
+                                            SizedBox(width: 9),
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  'CampusHub',
+                                                  style: TextStyle(
+                                                    color: loginInk,
+                                                    fontSize: 22,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    else
+                                      const SizedBox.shrink(),
+                                    TextButton.icon(
+                                      onPressed: () => information(
+                                        'Help & support',
+                                        'For account access, contact your institution’s placement administrator. If you forgot your password, choose “Forgot password?” to request a reset, or use your reset token below.',
+                                      ),
+                                      icon: const Icon(
+                                        Icons.help_outline_rounded,
+                                        color: Color(0xFF344D80),
+                                        size: 22,
+                                      ),
+                                      label: Text(
+                                        rightWidth < 360
+                                            ? 'Help'
+                                            : 'Help & support',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: loginBlue,
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.only(
+                                top: 40,
+                                bottom: 40,
+                                left: wide ? rightWidth * .14 : 24,
+                                right: wide ? rightWidth * .094 : 24,
+                              ),
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 500,
+                                  ),
+                                  child: loginForm(rightWidth),
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 88, child: footer(rightWidth)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+/// Crop the supplied marketing panel at render time; authentication stays live.
+class LoginReferenceArtwork extends StatelessWidget {
+  const LoginReferenceArtwork({super.key});
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'CampusHub. The campus placement workspace. Great talent. Brighter futures. Connect students, opportunities and your placement team.',
+    image: true,
+    child: ClipRect(
+      child: SizedBox.expand(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 934,
+            height: 992,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                minWidth: 1586,
+                maxWidth: 1586,
+                minHeight: 992,
+                maxHeight: 992,
+                child: Image.asset(
+                  'assets/images/login-reference.png',
+                  width: 1586,
+                  height: 992,
+                  fit: BoxFit.fill,
+                  excludeFromSemantics: true,
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     ),
   );

@@ -18,3 +18,8 @@ Future<void> saveDownload(List<int> bytes, String name) async {
       .click();
   web.URL.revokeObjectURL(url);
 }
+
+Future<void> openCrmLink(String url) async {
+  if (!['https','http','tel','mailto'].contains(Uri.parse(url).scheme)) return;
+  (web.HTMLAnchorElement()..href=url..target='_blank'..rel='noopener noreferrer').click();
+}

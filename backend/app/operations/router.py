@@ -6,7 +6,7 @@ from sqlalchemy import select, func, or_, update, delete, insert
 from ..core import db
 from ..models import Company, User, Student, Institution, now
 from ..models import FilterPreset
-from ..security import current, require
+from ..security import current, require, permissions
 from ..student360 import service as students
 from ..student360.placement_models import JobRole, Drive, Application, ApplicationStatusEvent
 from .models import *
@@ -91,10 +91,17 @@ async def companies(q:str='',status:str='',sector:str='',location:str='',hiring_
     return {'items':[svc.raw(row) for row in rows],'total':total,'page':page}
 
 async def save_company(session,actor,request,data,row=None,expected=None):
-    values=svc.values(data.model_dump())
+    from ..security import permissions
+    can_admin='admin.write' in await permissions(session,actor)
+    if data.status=='archived' and not can_admin:raise HTTPException(403,'Only officers can archive companies')
+    if (row is None or 'relationship_owner_id' in data.model_fields_set) and str(data.relationship_owner_id or '')!=str(getattr(row,'relationship_owner_id',None) or '') and not can_admin:
+        if str(data.relationship_owner_id or actor.id)!=actor.id:raise HTTPException(403,'Only officers can assign a different owner')
+    if data.website and not data.website.startswith(('https://','http://')):
+        data=data.model_copy(update={'website':'https://'+data.website})
+    values=svc.values(data.model_dump(exclude_unset=row is not None))
     await svc.links(session,actor,values)
     normalized=re.sub(r'[^a-z0-9]','',data.name.casefold())
-    website=data.website.casefold().removeprefix('https://').removeprefix('http://').removeprefix('www.').rstrip('/')
+    website=(data.website if row is None or 'website' in data.model_fields_set else row.website).casefold().removeprefix('https://').removeprefix('http://').removeprefix('www.').rstrip('/')
     query=select(Company.id).where(Company.institution_id==actor.institution_id,or_(Company.normalized_name==normalized,Company.website==website) if website else Company.normalized_name==normalized)
     if row: query=query.where(Company.id!=row.id)
     if await session.scalar(query): raise HTTPException(409,'Matching company name or website already exists')
@@ -131,6 +138,15 @@ async def company_profile(id:UUID,actor=Depends(require('companies.read')),sessi
     result['jobs']=[svc.raw(r) for r in (await session.scalars(select(JobOpening).where(JobOpening.company_id==row.id,JobOpening.institution_id==actor.institution_id))).all()]
     result['drives']=[svc.raw(r) for r in (await session.scalars(select(Drive).where(Drive.company_id==row.id,Drive.institution_id==actor.institution_id))).all()]
     result['activity']=[svc.raw(r) for r in (await session.scalars(select(RelationshipEvent).where(RelationshipEvent.company_id==row.id,RelationshipEvent.institution_id==actor.institution_id).order_by(RelationshipEvent.created_at.desc()).limit(100))).all()]
+    from ..student360.placement_models import Interview,Attendance,Offer
+    apps=select(Application.id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).where(Application.institution_id==actor.institution_id,Drive.company_id==row.id)
+    result['hiring_summary']={
+        'applications':await session.scalar(select(func.count()).select_from(apps.subquery())),
+        'interviews_scheduled':await session.scalar(select(func.count()).select_from(Interview).where(Interview.institution_id==actor.institution_id,Interview.application_id.in_(apps),Interview.status!='cancelled')),
+        'students_attended':await session.scalar(select(func.count(func.distinct(Interview.student_id))).join(Attendance,Attendance.interview_id==Interview.id).where(Interview.institution_id==actor.institution_id,Interview.application_id.in_(apps),Attendance.status.in_(['present','late']))),
+        'released_offers':await session.scalar(select(func.count()).select_from(Offer).where(Offer.institution_id==actor.institution_id,Offer.application_id.in_(apps),Offer.status.in_(['released','viewed','accepted','joined']))),
+        'students_joined':await session.scalar(select(func.count(func.distinct(Offer.student_id))).where(Offer.institution_id==actor.institution_id,Offer.application_id.in_(apps),Offer.status=='joined')),
+    }
     return result
 
 @router.get('/contacts')
@@ -145,10 +161,12 @@ async def contacts(q:str='',company_id:str|None=None,page:int=Query(1,ge=1),size
 @router.post('/companies/{id}/contacts',status_code=201)
 
 async def add_contact(id:UUID,data:HRInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
+    if data.assigned_owner_id and str(data.assigned_owner_id)!=actor.id and 'admin.write' not in await permissions(session,actor):raise HTTPException(403,'Only officers can assign another owner')
     await svc.get(session,Company,str(id),actor,True)
     if data.official_email and '@' not in data.official_email: raise HTTPException(422,'Invalid business email')
     if data.is_primary: await session.execute(update(HR).where(HR.company_id==str(id),HR.institution_id==actor.institution_id).values(is_primary=False))
-    row=HR(institution_id=actor.institution_id,company_id=str(id),record_version=1,**data.model_dump())
+    if data.assigned_owner_id:await svc.links(session,actor,{'relationship_owner_id':str(data.assigned_owner_id)})
+    row=HR(institution_id=actor.institution_id,company_id=str(id),record_version=1,**svc.values(data.model_dump()))
     session.add(row);await session.flush()
     session.add(RelationshipEvent(institution_id=actor.institution_id,company_id=str(id),contact_id=row.id,actor_id=actor.id,event_type='contact_created',notes='HR contact created'))
     svc.audit(session,request,actor,'contact.create',row);await session.commit();return svc.raw(row)
@@ -157,10 +175,12 @@ async def add_contact(id:UUID,data:HRInput,request:Request,actor=Depends(require
 
 async def edit_contact(id:UUID,contact_id:UUID,data:HRInput,request:Request,expected_version:int=Query(...,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
     await svc.get(session,Company,str(id),actor,True);row=await svc.get(session,HR,str(contact_id),actor)
+    if data.assigned_owner_id and str(data.assigned_owner_id)!=row.assigned_owner_id and str(data.assigned_owner_id)!=actor.id and 'admin.write' not in await permissions(session,actor):raise HTTPException(403,'Only officers can assign another owner')
     if row.company_id!=str(id):raise HTTPException(404,'Contact not found')
     await svc.version(session,row,expected_version)
     if data.is_primary:await session.execute(update(HR).where(HR.company_id==str(id),HR.id!=row.id).values(is_primary=False))
-    for key,value in data.model_dump().items():setattr(row,key,value)
+    if data.assigned_owner_id:await svc.links(session,actor,{'relationship_owner_id':str(data.assigned_owner_id)})
+    for key,value in svc.values(data.model_dump(exclude_unset=True)).items():setattr(row,key,value)
     session.add(RelationshipEvent(institution_id=actor.institution_id,company_id=str(id),contact_id=row.id,actor_id=actor.id,event_type='contact_updated',notes='HR contact updated'))
     svc.audit(session,request,actor,'contact.update',row);await session.commit();return svc.raw(row)
 
@@ -339,6 +359,9 @@ async def drive_status(id:UUID,data:DriveStatusInput,request:Request,actor=Depen
         await session.execute(update(Interview).where(Interview.application_id.in_(application_ids),Interview.institution_id==actor.institution_id,Interview.status=='scheduled').values(status='cancelled',record_version=Interview.record_version+1))
         session.add(NotificationEvent(institution_id=actor.institution_id,event_type='drive.cancelled',entity_id=row.id,payload={'reason':data['reason']}))
     session.add(DriveStatusEvent(institution_id=actor.institution_id,drive_id=row.id,previous_status=previous,status=target,actor_id=actor.id))
+    if target in {'published','applications_open','applications_closed','cancelled'}:
+        from ..lifecycle.service import notify
+        notify(session,actor,'drive.'+target,row,{'drive_id':row.id,'audience':'eligible'if target in {'published','applications_open'}else'applicants'})
     svc.audit(session,request,actor,'drive.status',row,{'from':previous,'to':target});await session.commit();return svc.raw(row)
 
 @router.get('/drives/{id}')
@@ -560,6 +583,8 @@ async def apply(id:UUID,request:Request,data:dict|None=None,actor=Depends(curren
     if now()>min(drive.application_end.replace(tzinfo=timezone.utc),opening.application_deadline.replace(tzinfo=timezone.utc)):raise HTTPException(409,'Application deadline passed during validation')
     row=Application(submission_key=key,institution_id=actor.institution_id,student_id=owner.id,job_role_id=role.id,status='submitted',applied_at=now(),eligibility_evaluation_id=evaluation['id'])
     session.add(row);await session.flush();session.add(ApplicationStatusEvent(institution_id=actor.institution_id,application_id=row.id,status='submitted',actor_id=actor.id))
+    from ..lifecycle.service import notify
+    notify(session,actor,'application.submitted',row,{'student_id':owner.id})
     svc.audit(session,request,actor,'application.submit',row,{'rule_version':rule.version});await session.commit();return svc.raw(row)
 
 @router.get('/applications')

@@ -61,6 +61,15 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
+        BranchSettings(
+          config: Map<String, dynamic>.from(
+            data['institution']['config'] ?? {},
+          ),
+          reload: reload,
+        ),
+        const SizedBox(height: 24),
+        StudentChoiceSettings(choices: data['entry_choices'], reload: reload),
+        const SizedBox(height: 24),
         for (final kind in ['departments', 'courses', 'batches']) ...[
           Panel(
             kind[0].toUpperCase() + kind.substring(1),
@@ -260,4 +269,352 @@ class SettingsPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+class BranchSettings extends StatelessWidget {
+  final Map<String, dynamic> config;
+  final VoidCallback reload;
+  const BranchSettings({super.key, required this.config, required this.reload});
+  @override
+  Widget build(BuildContext context) {
+    final branches = List<String>.from(config['student_branches'] ?? []);
+    return Panel(
+      'Student branches',
+      trailing: api.can('admin.write')
+          ? TextButton.icon(
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Manage branches'),
+              onPressed: () async {
+                final controller = TextEditingController(
+                  text: branches.join('\n'),
+                );
+                String? error;
+                bool saving = false;
+                await showDialog<void>(
+                  context: context,
+                  builder: (dialog) => StatefulBuilder(
+                    builder: (c, update) => AlertDialog(
+                      title: const Text('Manage student branches'),
+                      content: SizedBox(
+                        width: 500,
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Enter one branch per line. Changes affect dropdown choices; existing student values are preserved.',
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 6,
+                                children: [
+                                  for (final name in [
+                                    'CSE',
+                                    'ECE',
+                                    'EEE',
+                                    'IT',
+                                    'MECH',
+                                    'CIVIL',
+                                    'AIML',
+                                    'DS',
+                                  ])
+                                    ActionChip(
+                                      label: Text('+ $name'),
+                                      onPressed: saving
+                                          ? null
+                                          : () {
+                                              final values = controller.text
+                                                  .split('\n')
+                                                  .map(
+                                                    (x) =>
+                                                        x.trim().toUpperCase(),
+                                                  )
+                                                  .where((x) => x.isNotEmpty)
+                                                  .toSet();
+                                              values.add(name);
+                                              controller.text = values.join(
+                                                '\n',
+                                              );
+                                              update(() {});
+                                            },
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: controller,
+                                enabled: !saving,
+                                minLines: 5,
+                                maxLines: 10,
+                                decoration: const InputDecoration(
+                                  labelText: 'Branches · one per line',
+                                  hintText: 'CSE\nECE\nEEE',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              if (error != null)
+                                Text(
+                                  error!,
+                                  style: const TextStyle(color: Colors.red),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: saving ? null : () => Navigator.pop(c),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: saving
+                              ? null
+                              : () async {
+                                  update(() => saving = true);
+                                  try {
+                                    await api.request(
+                                      '/v1/data-entry/branches',
+                                      method: 'PUT',
+                                      data: {
+                                        'expected_version':
+                                            config['branches_version'] ?? 0,
+                                        'branches': controller.text
+                                            .split('\n')
+                                            .map((x) => x.trim())
+                                            .where((x) => x.isNotEmpty)
+                                            .toList(),
+                                      },
+                                    );
+                                    if (c.mounted) Navigator.pop(c);
+                                    reload();
+                                  } catch (e) {
+                                    update(() {
+                                      saving = false;
+                                      error = errorText(e);
+                                    });
+                                  }
+                                },
+                          child: Text(saving ? 'Saving…' : 'Save branches'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Managed choices used by Add Student, bulk edits and directory filters.',
+            style: TextStyle(color: muted),
+          ),
+          const SizedBox(height: 12),
+          if (branches.isEmpty)
+            const Text(
+              'No branches configured. Add your institution’s branches to reduce typing.',
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final value in branches) Chip(label: Text(value)),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class StudentChoiceSettings extends StatefulWidget {
+  final dynamic choices;
+  final VoidCallback reload;
+  const StudentChoiceSettings({
+    super.key,
+    required this.choices,
+    required this.reload,
+  });
+  @override
+  State<StudentChoiceSettings> createState() => _StudentChoiceSettingsState();
+}
+
+class _StudentChoiceSettingsState extends State<StudentChoiceSettings> {
+  String selected = 'nationality', country = 'India';
+  List<String> get countries =>
+      List<String>.from(widget.choices?['lists']?['country'] ?? []);
+  List<String> get values => List<String>.from(
+    selected == 'state'
+        ? widget.choices?['states_by_country']?[country] ?? []
+        : widget.choices?['lists']?[selected] ?? [],
+  );
+  Future<void> edit() async {
+    final controller = TextEditingController(text: values.join('\n'));
+    String? error;
+    bool busy = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialog) => StatefulBuilder(
+        builder: (c, update) => AlertDialog(
+          title: Text(
+            'Manage ${widget.choices['labels'][selected]}${selected == 'state' ? ' · $country' : ''}',
+          ),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'One option per line. Add missing choices here so operators can select them. Removing an option does not change existing student records.',
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: controller,
+                    enabled: !busy,
+                    minLines: 8,
+                    maxLines: 14,
+                    decoration: const InputDecoration(
+                      labelText: 'Dropdown options',
+                      hintText: 'One value per line',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Duplicates are rejected. At least one option is required.',
+                    style: TextStyle(color: muted),
+                  ),
+                  if (error != null)
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      update(() => busy = true);
+                      try {
+                        await api.request(
+                          '/v1/data-entry/choices',
+                          method: 'PUT',
+                          data: {
+                            'expected_version':
+                                widget.choices['record_version'],
+                            'key': selected,
+                            if (selected == 'state') 'country': country,
+                            'values': controller.text
+                                .split('\n')
+                                .map((v) => v.trim())
+                                .where((v) => v.isNotEmpty)
+                                .toList(),
+                          },
+                        );
+                        if (c.mounted) Navigator.pop(c);
+                        widget.reload();
+                      } catch (e) {
+                        if (c.mounted) {
+                          update(() {
+                            error = errorText(e);
+                            busy = false;
+                          });
+                        }
+                      }
+                    },
+              child: Text(busy ? 'Saving…' : 'Save options'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.choices == null) return const SizedBox.shrink();
+    if (!countries.contains(country) && countries.isNotEmpty) {
+      country = countries.first;
+    }
+    return Panel(
+      'Student dropdown master data',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Shared choices for Add Student, profile editors, student search and applicable bulk edits. New forms load the latest lists. Names, phone numbers, marks and street addresses remain individual entries.',
+            style: TextStyle(color: muted),
+          ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String>(
+            initialValue: selected,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Master list'),
+            items: [
+              for (final e in (widget.choices['labels'] as Map).entries)
+                DropdownMenuItem(value: '${e.key}', child: Text('${e.value}')),
+            ],
+            onChanged: (v) => setState(() => selected = v!),
+          ),
+          if (selected == 'state') ...[
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              key: ValueKey(countries.join('|')),
+              initialValue: country,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Country for these states / provinces',
+              ),
+              items: [
+                for (final v in countries)
+                  DropdownMenuItem(value: v, child: Text(v)),
+              ],
+              onChanged: (v) => setState(() => country = v!),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Text(
+            '${values.length} choices',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          if (values.isEmpty)
+            const Text(
+              'No states configured for this country. Add them before student entry.',
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [for (final value in values) Chip(label: Text(value))],
+            ),
+          if (api.can('admin.write'))
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: OutlinedButton.icon(
+                onPressed: edit,
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Manage options'),
+              ),
+            ),
+          const SizedBox(height: 16),
+          const Text(
+            'Gender, admission mode, residence type, qualification type, result status and proficiency already use fixed validated dropdowns. Departments, courses, batches and branches are managed in their own Settings panels.',
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
 }

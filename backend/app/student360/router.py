@@ -15,8 +15,11 @@ router = APIRouter(prefix='/api/v1', tags=['Student 360'])
 
 @router.get('/student-schema')
 async def schema(actor=Depends(current), session=Depends(db)):
+    from .entry_catalog import entry_catalog
+    from ..models import Institution
+    institution=await session.get(Institution,actor.institution_id)
     sections = {'master': Master, **SCHEMAS}
-    return {'sections': {key: {'schema': cls.model_json_schema(), 'editable_fields': sorted(await svc.allowed_fields(session, actor, key)),
+    return {'entry_choices':entry_catalog(institution.config), 'sections': {key: {'schema': cls.model_json_schema(), 'editable_fields': sorted(await svc.allowed_fields(session, actor, key)),
                 'privacy': {field: ('personal' if field in svc.SENSITIVE else 'institutional') for field in cls.model_fields}} for key, cls in sections.items()},
         'is_officer': await svc.is_officer(session, actor), 'references': {
             key: [svc.raw(row) for row in (await session.scalars(select(model).where(model.institution_id == actor.institution_id))).all()]
@@ -345,10 +348,7 @@ async def verify_record(id: UUID, section: str, record_id: UUID, request: Reques
     row = await svc.get(session, model, str(record_id), actor)
     if (row.id if model == Student else row.student_id) != owner.id:
         raise HTTPException(404, 'Record not found')
-    await svc.optimistic(session, row, expected_version)
-    setattr(row, 'profile_verification_status' if model == Student else 'verification', 'verified')
-    row.verified_by, row.verified_at = actor.id, now()
-    svc.history(session, request, actor, owner.id, section, row, 'verify', after={'verification': 'verified'})
+    await svc.verify_reviewed_record(session,actor,row,section,expected_version,request)
     await session.commit()
     return await svc.serialize(session, actor, section, row)
 

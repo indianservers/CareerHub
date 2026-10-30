@@ -553,6 +553,18 @@ class Company360Page extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
+        if (row['hiring_summary'] != null)
+          Panel(
+            'Hiring history · distinct attendance and joining',
+            child: Wrap(
+              spacing: 24,
+              runSpacing: 16,
+              children: [
+                for (final e in (row['hiring_summary'] as Map).entries)
+                  Info(fieldLabel(e.key), '${e.value}'),
+              ],
+            ),
+          ),
         Panel(
           'HR contacts',
           trailing: TextButton.icon(

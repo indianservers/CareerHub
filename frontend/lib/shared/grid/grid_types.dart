@@ -110,6 +110,10 @@ class GridSelectionController extends ChangeNotifier {
     List<String> page, {
     bool range = false,
   }) {
+    if (index < 0 || index >= page.length) return;
+    if (anchor != null && (anchor! < 0 || anchor! >= page.length)) {
+      anchor = null;
+    }
     if (allMatching) {
       if (range && anchor != null) {
         for (

@@ -8,7 +8,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import asyncpg
 from sqlalchemy.engine import make_url
-from backend.app.core import settings
+from backend.app.core import settings, Base
+from backend.app import models
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 
 async def run():
@@ -25,7 +28,9 @@ async def run():
         version = await check.fetchval('SELECT version_num FROM alembic_version')
         tables = await check.fetchval("SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")
         await check.close()
-        assert version == '0010' and tables >= 103
+        print(f'Observed fresh schema: revision {version}, {tables} tables.')
+        expected_head=ScriptDirectory.from_config(Config('backend/alembic.ini')).get_current_head()
+        assert version == expected_head and tables >= len(Base.metadata.tables)+1
         print(f'Fresh migration chain passed: revision {version}, {tables} tables.')
     finally:
         await connection.execute('DROP DATABASE "' + name + '"')

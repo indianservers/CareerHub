@@ -3,6 +3,20 @@ from .conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
+async def test_login_remember_option_survives_rotation(client):
+    response=await client.post('/api/auth/login',json={'email':'officer@test.local','password':'TestPassword123!','remember':False})
+    assert response.status_code==200
+    assert all('max-age=' not in header.lower() for header in response.headers.get_list('set-cookie'))
+    assert client.cookies.get('placement_remember')=='0'
+    rotated=await client.post('/api/auth/refresh')
+    assert rotated.status_code==200
+    assert all('max-age=' not in header.lower() for header in rotated.headers.get_list('set-cookie'))
+    await client.post('/api/auth/logout')
+    assert client.cookies.get('placement_refresh') is None and client.cookies.get('placement_remember') is None
+    persistent=await client.post('/api/auth/login',json={'email':'officer@test.local','password':'TestPassword123!','remember':True})
+    assert persistent.status_code==200
+    assert any('Max-Age=604800' in header for header in persistent.headers.get_list('set-cookie'))
+
 
 async def test_anonymous_blocked(client):
     assert (await client.get('/api/students')).status_code == 401

@@ -39,6 +39,22 @@ class Master(Strict):
     transfer_status: str = Field(default='none', max_length=40)
     enrollment_status: Literal['enrolled', 'completed', 'discontinued', 'suspended'] = 'enrolled'
     student_status: Literal['active', 'passed', 'discontinued', 'archived'] = 'active'
+    blood_group: str | None = Field(default=None, max_length=8)
+    mother_tongue: str | None = Field(default=None, max_length=80)
+    college_name: str | None = Field(default=None, max_length=200)
+    programme: str | None = Field(default=None, max_length=120)
+    degree_name: str | None = Field(default=None, max_length=120)
+    branch: str | None = Field(default=None, max_length=120)
+    academic_regulation: str | None = Field(default=None, max_length=80)
+    current_year: int | None = Field(default=None, ge=1, le=10)
+    current_semester: int | None = Field(default=None, ge=1, le=20)
+    accommodation_type: Literal['hosteller', 'day_scholar'] | None = None
+    hostel_name: str | None = Field(default=None, max_length=160)
+    hostel_block: str | None = Field(default=None, max_length=60)
+    hostel_room: str | None = Field(default=None, max_length=40)
+    transport_required: bool | None = None
+    transport_route: str | None = Field(default=None, max_length=160)
+    boarding_point: str | None = Field(default=None, max_length=160)
 
     @model_validator(mode='after')
     def dates(self):
@@ -85,6 +101,8 @@ class SectionBase(Strict):
             raise ValueError('Marks obtained require a maximum and cannot exceed it')
         if data.get('maximum_marks') is not None and data['maximum_marks'] <= 0:
             raise ValueError('Maximum marks must be positive')
+        if 'percentage' in self.__class__.model_fields and data.get('percentage') is None and data.get('marks_obtained') is not None and data.get('maximum_marks'):
+            self.percentage = (Decimal(str(data['marks_obtained'])) / Decimal(str(data['maximum_marks'])) * 100).quantize(Decimal('0.001'))
         if data.get('start_year') and data.get('passing_year') and data['passing_year'] < data['start_year']:
             raise ValueError('Passing year cannot precede the start year')
         if data.get('credits') is not None and data['credits'] <= 0:
@@ -98,6 +116,11 @@ class SectionBase(Strict):
         for key in ['verification_url', 'evidence_url', 'repository_url', 'demo_url']:
             if data.get(key) and not data[key].startswith(('https://', 'http://')):
                 raise ValueError(f'{key} must be an HTTP(S) URL')
+        for key in ['portfolio_url', 'linkedin_url', 'github_url']:
+            if data.get(key) and not data[key].startswith(('https://', 'http://')):
+                raise ValueError(f'{key} must be an HTTP(S) URL')
+        if data.get('aadhaar_number') and (len(data['aadhaar_number']) != 12 or not data['aadhaar_number'].isdigit()):
+            raise ValueError('Aadhaar must contain 12 digits')
         if data.get('contact_type') == 'email' and '@' not in data.get('value', ''):
             raise ValueError('Invalid email address')
         for key in ['email', 'supervisor_contact']:

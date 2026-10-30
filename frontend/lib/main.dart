@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -29,16 +30,25 @@ part 'shared/grid/grid_tools.dart';
 part 'features/students/detail_page.dart';
 part 'features/students/student360_page.dart';
 part 'features/students/student360_tools.dart';
+part 'features/students/student_intake_page.dart';
+part 'features/students/student_search_page.dart';
+part 'features/students/student_directory_page.dart';
+part 'features/students/student_workspace_views.dart';
 part 'features/settings/settings_page.dart';
 part 'features/reports/reports_page.dart';
+part 'features/reports/final_reports.dart';
 part 'features/placement/upcoming_page.dart';
 part 'features/placement/company_operations.dart';
+part 'features/placement/crm_workspace.dart';
 part 'features/placement/drive_operations.dart';
 part 'features/placement/eligibility_builder.dart';
+part 'features/placement/eligibility_workspace.dart';
 part 'features/placement/calendar_page.dart';
 part 'features/placement/opportunities_page.dart';
 part 'features/placement/lifecycle_pages.dart';
 part 'features/placement/selection_studio.dart';
+part 'features/placement/communication_center.dart';
+part 'features/placement/operational_imports.dart';
 
 const navy = Color(0xFF101F3D),
     blue = Color(0xFF245BE8),
@@ -157,7 +167,14 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
 
             GoRoute(
               path: '/students',
-              builder: (_, _) => const EnterpriseModulePage(module: 'students'),
+              builder: (_, s) => StudentDirectoryPage(
+                urlState: s.uri.queryParameters['state'],
+              ),
+            ),
+            GoRoute(
+              path: '/students/add',
+              builder: (_, s) =>
+                  StudentIntakePage(draftId: s.uri.queryParameters['draft']),
             ),
             GoRoute(
               path: '/academics',
@@ -168,14 +185,17 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               path: '/students/:id',
               builder: (_, state) => Student360Page(
                 id: state.pathParameters['id']!,
+                returnTo: state.uri.queryParameters['returnTo'],
                 initialSection:
                     state.uri.queryParameters['section'] ?? 'master',
               ),
             ),
             GoRoute(
               path: '/companies',
-              builder: (_, _) =>
-                  const EnterpriseModulePage(module: 'companies'),
+              builder: (_, state) => CRMWorkspace(
+                kind: 'companies',
+                initialId: state.uri.queryParameters['selected'],
+              ),
             ),
             GoRoute(
               path: '/companies/:id',
@@ -186,6 +206,18 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               path: '/settings/student360',
               builder: (_, _) => const Student360Tools(),
+            ),
+            GoRoute(
+              path: '/operational-imports',
+              builder: (_, _) => const OperationalImportsPage(),
+            ),
+            GoRoute(
+              path: '/analytics',
+              builder: (_, _) => const PlacementAnalyticsPage(),
+            ),
+            GoRoute(
+              path: '/custom-reports',
+              builder: (_, _) => const CustomReportBuilderPage(),
             ),
             GoRoute(
               path: '/reports',
@@ -238,6 +270,18 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             ),
             GoRoute(
               path: '/communications',
+              builder: (_, _) => const CommunicationCenter(),
+            ),
+            GoRoute(
+              path: '/notifications',
+              builder: (_, _) => const NotificationInbox(),
+            ),
+            GoRoute(
+              path: '/account-security',
+              builder: (_, _) => const AccountSecurityPage(),
+            ),
+            GoRoute(
+              path: '/communications/drafts',
               builder: (_, _) => const CommunicationDraftsPage(),
             ),
             GoRoute(
@@ -262,7 +306,15 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             ),
             GoRoute(
               path: '/contacts',
-              builder: (_, _) => const EnterpriseModulePage(module: 'contacts'),
+              builder: (_, state) => CRMWorkspace(
+                kind: 'contacts',
+                companyId: state.uri.queryParameters['company'],
+                initialId: state.uri.queryParameters['selected'],
+              ),
+            ),
+            GoRoute(
+              path: '/follow-ups',
+              builder: (_, _) => const CRMWorkspace(kind: 'follow-ups'),
             ),
             GoRoute(
               path: '/drives',
@@ -277,10 +329,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               builder: (_, s) =>
                   DriveOperationsPage(id: s.pathParameters['id']!),
             ),
-            GoRoute(
-              path: '/criteria',
-              builder: (_, _) => const CriteriaDirectory(),
-            ),
+            GoRoute(path: '/criteria', builder: (_, _) => const CriteriaPage()),
             GoRoute(
               path: '/criteria/:id',
               builder: (_, s) => CriteriaPage(id: s.pathParameters['id']!),
@@ -350,7 +399,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
-    title: 'CampusHub · PlacementOfficer',
+    title: 'Career Hub · PlacementOfficer',
     debugShowCheckedModeBanner: false,
     routerConfig: router,
     theme: ThemeData(

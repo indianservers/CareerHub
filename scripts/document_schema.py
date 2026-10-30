@@ -4,9 +4,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.app.main import app
 from backend.app.core import Base
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 Path('docs/openapi.json').write_text(json.dumps(app.openapi(), indent=2), encoding='utf-8')
-lines = ['# Database reference', '', 'Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed PostgreSQL schema.', '']
+head = ScriptDirectory.from_config(Config('backend/alembic.ini')).get_current_head()
+lines = ['# Database reference', '', f'Generated from SQLAlchemy metadata. Migrations 0001–{head} define the local PostgreSQL schema.', '']
 for table in sorted(Base.metadata.tables.values(), key=lambda row: row.name):
     lines.extend(['## ' + table.name, ''])
     for column in table.columns:

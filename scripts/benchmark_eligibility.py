@@ -17,7 +17,7 @@ SCHEME=str(uuid5(NAMESPACE_DNS,'placement.synthetic.benchmark.scheme'))
 COUNT=20000
 
 
-async def run():
+async def run(seed_only=False):
     async with engine.begin()as connection:
         params={'institution':INSTITUTION,'department':DEPARTMENT,'scheme':SCHEME,'count':COUNT}
         await connection.execute(text("INSERT INTO institutions (id,name,code,config,editable_fields,created_at,updated_at) VALUES (:institution,'SYNTHETIC BENCHMARK Institute — 20000 test students','SYNTH-BENCH-20K','{}','[]',now(),now()) ON CONFLICT DO NOTHING"),params)
@@ -43,6 +43,8 @@ async def run():
             await connection.execute(text(statement),params);print('Prepared synthetic '+label,flush=True)
         for table in ['students','student_qualifications','student_degree_enrollments','student_semesters','student_subjects','student_subject_attempts','student_skills']:
             await connection.execute(text('ANALYZE '+table))
+    if seed_only:
+        return
     expression=validate_rule({'op':'and','children':[{'field':'department','operator':'in','value':['CSE','IT']},{'field':'class10_percentage','operator':'gte','value':70},{'field':'class12_percentage','operator':'gte','value':70},{'field':'degree_cgpa','operator':'gte','value':'7'},{'field':'active_backlogs','operator':'eq','value':0},{'field':'graduation_year','operator':'eq','value':2026}]})
     runs=[]
     for run in range(2):
@@ -65,4 +67,5 @@ async def run():
     await engine.dispose()
 
 
-asyncio.run(run())
+if __name__=='__main__':
+    asyncio.run(run())

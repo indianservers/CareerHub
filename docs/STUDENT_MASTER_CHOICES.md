@@ -1,0 +1,13 @@
+# Student dropdown master data
+
+Open **Settings → Student dropdown master data**. Select a master list, then **Manage options**. Enter one value per line and save. For states/provinces, select the country first. Add a country to Countries before configuring its states.
+
+Managed lists: nationalities, blood groups, mother tongues, spoken languages, countries, states/provinces by country, school boards/awarding bodies, education media, guardian occupations, admission categories, programmes, degree names and school/college streams. Common starter choices are available immediately; all 28 Indian states and eight union territories are included. State lists for other countries can be configured by the institution.
+
+These lists drive Add Student, Student 360 master/section editors, applicable student search filters and bulk nationality/mother-tongue edits. Changing a country clears the previous state selection. An unconfigured country's state list has no free-text fallback. In search, selecting no country shows states from all configured countries. Returning from Add Student's Manage entry choices action reloads the latest choices while preserving entered form data.
+
+Existing values removed from a list remain visible as “existing value” when editing the corresponding record. Removing choices never rewrites student records. Blank optional fields remain blank; the app does not guess blood group, nationality or language. Names, numbers, grades, streets, employers, institutions/universities and other individual descriptions remain text or numeric entries. Branches, courses, departments, batches and specializations retain their existing master/reference workflows. Schema-defined status/type/proficiency values remain fixed validated dropdowns.
+
+The shared API payload is `entry_choices` on `/api/catalog` and `/api/v1/student-schema`. Settings writes use `PUT /api/v1/data-entry/choices` with a version, list key, values and (for states) country. Overrides live in the existing institution JSON configuration. Writes require `admin.write`, validate duplicates/lengths/ABO-Rh blood groups, reject stale versions and record an audit entry. Institution defaults and overrides are isolated; no database migration or student record rewrite is needed. Existing API/import values stay compatible.
+
+Validation: 84 Flutter tests and 21 isolated PostgreSQL tests passed. The release web build succeeded. Focused tests exercise shared nationality choices, country/state resets in intake and profile editors, historical-value preservation, shared API payloads, version conflicts, validation, staff permissions and institution isolation.

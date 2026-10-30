@@ -28,7 +28,7 @@ class _CommunicationDraftsPageState extends State<CommunicationDraftsPage> {
         children: [
           Heading(
             'Communication preparation',
-            'Prepare drive-specific drafts for the final integration phase. No messages are delivered.',
+            'Prepare drive-specific drafts and queue approved messages in the local outbox.',
             action: FilledButton.icon(
               onPressed: () => prepare(catalog),
               icon: const Icon(Icons.edit_note),
@@ -36,9 +36,9 @@ class _CommunicationDraftsPageState extends State<CommunicationDraftsPage> {
             ),
           ),
           const Panel(
-            'Delivery is not configured',
+            'Local dispatch',
             child: Text(
-              'Drafts retain the exact selected drive audience. An officer can mark them ready for Phase 3 provider integration. Preparing or approving a draft does not send email or WhatsApp messages.',
+              'Drafts retain the exact selected audience. After officer approval, queue local processing. Consent is checked by the worker. No external email or WhatsApp delivery is enabled.',
             ),
           ),
           const SizedBox(height: 20),
@@ -68,7 +68,12 @@ class _CommunicationDraftsPageState extends State<CommunicationDraftsPage> {
                               if (context.mounted) toast(context, errorText(e));
                             }
                           },
-                          child: const Text('Approve for future delivery'),
+                          child: const Text('Approve for local dispatch'),
+                        ),
+                      if (row['status'] == 'ready')
+                        TextButton(
+                          onPressed: () => queueDraft(row),
+                          child: const Text('Queue local dispatch'),
                         ),
                     ],
                   ),
@@ -89,6 +94,80 @@ class _CommunicationDraftsPageState extends State<CommunicationDraftsPage> {
       ),
     ),
   );
+  Future<void> queueDraft(dynamic row) async {
+    try {
+      final payload = <String, dynamic>{};
+      if (row['channel'] == 'whatsapp') {
+        final data = await api.request('$communicationRoot/templates');
+        final templates = (data['items'] as List)
+            .where(
+              (t) =>
+                  t['channel'] == 'whatsapp' &&
+                  t['approved'] == true &&
+                  t['provider_template'] != null,
+            )
+            .toList();
+        if (!mounted) return;
+        if (templates.isEmpty) {
+          toast(
+            context,
+            'Record an approved WhatsApp provider template in Communication center first.',
+          );
+          return;
+        }
+        final saved = await showEditor(
+          context,
+          'Choose approved WhatsApp template',
+          [
+            FieldSpec(
+              'template_id',
+              'Template',
+              required: true,
+              options: {for (final t in templates) t['id']: t['name']},
+            ),
+          ],
+          {},
+          (values) async {
+            payload.addAll(values);
+            return {};
+          },
+        );
+        if (!saved) return;
+      }
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text('Queue ${row['recipient_count']} local messages?'),
+          content: SingleChildScrollView(
+            child: Text(
+              '${row['subject']}\n\n${row['body']}\n\nNo external delivery is enabled. The worker will honor consent and opt-outs.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Queue locally'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      await api.request(
+        '$communicationRoot/from-draft/${row['id']}/queue-local',
+        method: 'POST',
+        data: payload,
+      );
+      if (mounted) setState(() => revision++);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
   Future<void> prepare(dynamic catalog) async {
     if (await showEditor(
       context,

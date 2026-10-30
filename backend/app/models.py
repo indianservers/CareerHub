@@ -205,7 +205,9 @@ class FilterPreset(Scoped, Base):
 
 # Register normalized Student 360 entities and extend the retained foundation tables.
 from .student360 import models as student360_models
+from .student360 import intake_models
 from .operations import models as operation_models
 from .lifecycle import models as lifecycle_models
 
 from .grids import models as grid_models
+from .communications import models as communication_models

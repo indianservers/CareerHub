@@ -4,6 +4,12 @@ from .conftest import sign_in,ident
 from .test_student360 import post,OWN,PEER
 from .test_operations_1b import eligible_student,recruiting_setup,ROOT
 pytestmark=pytest.mark.asyncio
+async def test_student_preview_uses_fresh_academics_without_prior_profile_open(client):
+ from decimal import Decimal
+ from .test_operations_1b import eligible_student
+ await eligible_student(client)
+ preview=(await client.get('/api/v1/grids/students/'+OWN+'/preview')).json()
+ assert Decimal(str(preview['cgpa']))==Decimal('8') and preview['active_backlogs']==0
 GRID='/api/v1/grids'
 async def test_grid_catalog_projections_and_role_isolation(client):
  await sign_in(client)
@@ -63,6 +69,8 @@ async def test_private_fields_are_absent_from_queries_filters_and_previews(clien
  assert all('cgpa'not in row for row in data['items'])
  assert(await client.post(GRID+'/students/query',json={'filters':{'field':'cgpa','operator':'gte','value':0}})).status_code==422
  assert 'cgpa'not in(await client.get(GRID+'/students/'+OWN+'/preview')).json()
+ assert(await client.post('/api/v1/custom-reports/run',json={'dataset':'students','columns':['name','cgpa']})).status_code==422
+ assert(await client.post(GRID+'/students/query',json={'aggregates':[{'field':'cgpa','function':'average'}]})).status_code==422
 
 async def test_atomic_batch_stale_review_and_date_numeric_filters(client):
  await sign_in(client)

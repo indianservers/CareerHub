@@ -14,6 +14,12 @@ class PlacementDataGrid<T> extends StatefulWidget {
   final GridViewPreset? defaultView;
   final GridFilterDefinition? initialFilters;
   final List<GridSortDefinition> initialSorts;
+  // Controlled presentation for workspaces that already own query and selection.
+  final GridPage<T>? controlledPage;
+  final void Function(String field, String direction)? onControlledSort;
+  final void Function(T row)? onPreview;
+  final VoidCallback? onControlledReload;
+  final void Function(GridColumnDefinition<T>)? onControlledFilter;
   const PlacementDataGrid({
     super.key,
     required this.adapter,
@@ -27,6 +33,11 @@ class PlacementDataGrid<T> extends StatefulWidget {
     this.defaultView,
     this.initialFilters,
     this.initialSorts = const [],
+    this.controlledPage,
+    this.onControlledSort,
+    this.onPreview,
+    this.onControlledReload,
+    this.onControlledFilter,
   });
   @override
   State<PlacementDataGrid<T>> createState() => _PlacementDataGridState<T>();
@@ -71,7 +82,44 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
       restore(widget.defaultView!.layout, load: false);
     }
     selection.addListener(selectionChanged);
-    initialize();
+    if (widget.controlledPage != null) {
+      data = widget.controlledPage;
+      query['sorts'] = widget.initialSorts
+          .map((sort) => sort.toJson())
+          .toList();
+      loading = false;
+      order.addAll(columns.map((c) => c.field));
+    } else {
+      initialize();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PlacementDataGrid<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controlledPage != null) {
+      if (jsonEncode(
+            oldWidget.controlledPage?.rows.map(widget.adapter.rowId).toList(),
+          ) !=
+          jsonEncode(
+            widget.controlledPage!.rows.map(widget.adapter.rowId).toList(),
+          )) {
+        selection.anchor = null;
+      }
+      data = widget.controlledPage;
+      query['sorts'] = widget.initialSorts
+          .map((sort) => sort.toJson())
+          .toList();
+      revision++;
+      if (jsonEncode(oldWidget.defaultView?.layout) !=
+              jsonEncode(widget.defaultView?.layout) &&
+          widget.defaultView != null) {
+        restore(widget.defaultView!.layout, load: false);
+        query['sorts'] = widget.initialSorts
+            .map((sort) => sort.toJson())
+            .toList();
+      }
+    }
   }
 
   void selectionChanged() {
@@ -432,7 +480,11 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
       edits.clear();
       selection.clear();
       cache.clear();
-      await fetch(force: true);
+      if (widget.controlledPage != null) {
+        widget.onControlledReload?.call();
+      } else {
+        await fetch(force: true);
+      }
       if (mounted) toast(context, 'Changes saved.');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
@@ -701,17 +753,21 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                         ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Filter ${c.title}',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 28,
-                    minHeight: 28,
+                if (widget.controlledPage == null ||
+                    widget.onControlledFilter != null)
+                  IconButton(
+                    tooltip: 'Filter ${c.title}',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
+                    onPressed: () => widget.onControlledFilter != null
+                        ? widget.onControlledFilter!(c)
+                        : filter(c),
+                    icon: const Icon(Icons.filter_alt_outlined, size: 15),
                   ),
-                  onPressed: () => filter(c),
-                  icon: const Icon(Icons.filter_alt_outlined, size: 15),
-                ),
               ],
             );
           },
@@ -769,6 +825,10 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
             onSelected: (value) {
               if (value == 'preview') {
                 previewRow(row);
+              } else if (value == 'company') {
+                context.go(
+                  '/companies/${widget.adapter.values(row)['company_id']}',
+                );
               } else if (value == 'workflow' && data!.workflow.isNotEmpty) {
                 context.go(data!.workflow);
               } else {
@@ -778,6 +838,12 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
               }
             },
             itemBuilder: (_) => [
+              if (widget.adapter.values(row)['company_id'] != null &&
+                  api.can('companies.read'))
+                const PopupMenuItem(
+                  value: 'company',
+                  child: Text('Open Company 360'),
+                ),
               const PopupMenuItem(
                 value: 'preview',
                 child: Text('Quick preview'),
@@ -844,7 +910,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
           manager = e.stateManager;
           manager!.setSortOnlyEvent(true);
         },
-        onSorted: (e) => sorted(
+        onSorted: (e) => (widget.onControlledSort ?? sorted)(
           e.column.field,
           e.column.sort == TrinaColumnSort.ascending
               ? 'asc'
@@ -965,6 +1031,10 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
   }
 
   void previewRow(T row) {
+    if (widget.onPreview != null) {
+      widget.onPreview!(row);
+      return;
+    }
     final values = widget.adapter.values(row);
     if (values['student_id'] != null) {
       workspaceNavigation.remember(
@@ -997,6 +1067,27 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
   @override
   Widget build(BuildContext context) {
     final mobile = MediaQuery.sizeOf(context).width < 700;
+    if (widget.controlledPage != null) {
+      return Column(
+        children: [
+          if (edits.isNotEmpty)
+            MaterialBanner(
+              content: Text('${edits.length} rows with unsaved changes'),
+              actions: [
+                TextButton(
+                  onPressed: () => setState(() => edits.clear()),
+                  child: const Text('Discard'),
+                ),
+                FilledButton(
+                  onPressed: review,
+                  child: const Text('Review & save'),
+                ),
+              ],
+            ),
+          table(mobile),
+        ],
+      );
+    }
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -1133,6 +1224,57 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                         child: Icon(Icons.density_small, size: 18),
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'Approved aggregate',
+                      icon: const Icon(Icons.functions, size: 18),
+                      onPressed: () async {
+                        await showEditor(
+                          context,
+                          'Add aggregate',
+                          [
+                            FieldSpec(
+                              'field',
+                              'Field',
+                              required: true,
+                              options: {
+                                for (final c in columns) c.field: c.title,
+                              },
+                            ),
+                            const FieldSpec(
+                              'function',
+                              'Function',
+                              required: true,
+                              options: {
+                                'count': 'Recorded count',
+                                'distinct': 'Distinct count',
+                                'sum': 'Sum',
+                                'average': 'Average',
+                                'minimum': 'Minimum',
+                                'maximum': 'Maximum',
+                              },
+                            ),
+                          ],
+                          {'function': 'count'},
+                          (values) async {
+                            change(() {
+                              query['aggregates'] = [
+                                ...List<Map<String, dynamic>>.from(
+                                  query['aggregates'] ?? [],
+                                ),
+                                values,
+                              ];
+                            });
+                            return {};
+                          },
+                        );
+                      },
+                    ),
+                    if ((query['aggregates'] as List? ?? []).isNotEmpty)
+                      TextButton(
+                        onPressed: () =>
+                            change(() => query.remove('aggregates')),
+                        child: const Text('Clear aggregates'),
+                      ),
                     PopupMenuButton<String>(
                       tooltip: 'Group entire result set',
                       onSelected: (v) => change(() {
@@ -1149,6 +1291,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                             'department',
                             'batch',
                             'company',
+                            'currency',
                             'drive',
                             'status',
                             'verification',
@@ -1396,17 +1539,19 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                         for (final group in data!.groups)
                           FilterChip(
                             label: Text(
-                              '${group['value'] ?? 'Unassigned'} · ${group['count']}',
+                              '${group['value'] ?? 'Unassigned'} · ${group['count']}${group.entries.where((e) => !['value', 'count'].contains(e.key)).map((e) => ' · ${fieldLabel(e.key)}: ${e.value ?? '—'}').join()}',
                             ),
                             selected:
                                 query['group_value'] ==
                                 '${group['value'] ?? '__null__'}',
-                            onSelected: (v) => change(() {
-                              v
-                                  ? query['group_value'] =
-                                        '${group['value'] ?? '__null__'}'
-                                  : query.remove('group_value');
-                            }),
+                            onSelected: query['group'] == null
+                                ? null
+                                : (v) => change(() {
+                                    v
+                                        ? query['group_value'] =
+                                              '${group['value'] ?? '__null__'}'
+                                        : query.remove('group_value');
+                                  }),
                           ),
                       ],
                     ),

@@ -195,6 +195,7 @@ Future<Map<String, dynamic>?> gridFilterPopover<T>(
   BuildContext context,
   GridColumnDefinition<T> column, {
   List<dynamic> choices = const [],
+  bool allowTopN = true,
 }) async {
   String operator = gridOperators(column.type).first;
   final value = TextEditingController();
@@ -213,7 +214,9 @@ Future<Map<String, dynamic>?> gridFilterPopover<T>(
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Condition'),
           items: [
-            for (final op in gridOperators(column.type))
+            for (final op in gridOperators(
+              column.type,
+            ).where((op) => allowTopN || op != 'top_n'))
               DropdownMenuItem(value: op, child: Text(gridOperatorLabel(op))),
           ],
           onChanged: (v) => change(() => operator = v!),
@@ -924,7 +927,9 @@ Future<void> showStudentGridPreview(BuildContext context, String id) async {
   final mobile = MediaQuery.sizeOf(context).width < 700;
   Widget body(BuildContext c) => SafeArea(
     child: SizedBox(
-      width: 540,
+      width: mobile
+          ? MediaQuery.sizeOf(c).width
+          : (MediaQuery.sizeOf(c).width * .38).clamp(450, 650),
       height: MediaQuery.sizeOf(c).height * .94,
       child: Column(
         children: [
@@ -937,95 +942,12 @@ Future<void> showStudentGridPreview(BuildContext context, String id) async {
             ),
           ),
           Expanded(
-            child: Remote(
-              path: '/v1/grids/students/$id/preview',
-              builder: (data, _) => ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 64,
-                        height: 64,
-                        child: FittedBox(
-                          child: StudentPhoto(
-                            studentId: id,
-                            version: 1,
-                            hasPhoto: data['has_photo'] == true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              data['name'] ?? '',
-                              style: Theme.of(c).textTheme.titleLarge,
-                            ),
-                            Text(
-                              '${data['roll_number'] ?? ''} · ${data['department'] ?? 'Unassigned'}',
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 20,
-                    runSpacing: 12,
-                    children: [
-                      Info('Batch', '${data['batch'] ?? '—'}'),
-                      Info('CGPA', '${data['cgpa'] ?? 'Incomplete'}'),
-                      Info(
-                        'Active backlogs',
-                        '${data['active_backlogs'] ?? 'Incomplete'}',
-                      ),
-                      Info(
-                        'Verification',
-                        '${data['verification'] ?? 'Pending'}',
-                      ),
-                    ],
-                  ),
-                  for (final section in [
-                    'skills',
-                    'certifications',
-                    'applications',
-                    'interviews',
-                    'offers',
-                  ]) ...[
-                    const Divider(height: 28),
-                    Text(
-                      '${fieldLabel(section)} · ${data[section]['total']}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    for (final row in data[section]['items'])
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          '${row['skill'] ?? row['title'] ?? row['company'] ?? row['name'] ?? ''}',
-                        ),
-                        subtitle: Text(
-                          '${row['proficiency'] ?? row['issuer'] ?? row['scheduled_at'] ?? row['annual_ctc'] ?? ''}',
-                        ),
-                        trailing: Status(
-                          '${row['status'] ?? row['verification'] ?? row['result'] ?? ''}',
-                        ),
-                      ),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: () {
-                      Navigator.pop(c);
-                      context.go('/students/$id');
-                    },
-                    child: const Text('Open complete Student 360'),
-                  ),
-                ],
-              ),
+            child: StudentWorkspacePreview(
+              studentId: id,
+              onOpenFull: () {
+                Navigator.pop(c);
+                context.go('/students/$id');
+              },
             ),
           ),
         ],

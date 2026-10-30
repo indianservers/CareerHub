@@ -1,0 +1,3321 @@
+part of '../../main.dart';
+
+const directoryInk = Color(0xFF102448),
+    directoryAccent = Color(0xFF0860FF),
+    directoryLine = Color(0xFFE2EAF5);
+const directoryApi = '/v1/student-directory';
+
+class StudentDirectoryPage extends StatefulWidget {
+  final String? urlState;
+  final String initialView;
+  const StudentDirectoryPage({
+    super.key,
+    this.urlState,
+    this.initialView = 'grid',
+  });
+  @override
+  State<StudentDirectoryPage> createState() => _StudentDirectoryPageState();
+}
+
+class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
+  Map<String, dynamic> state = {
+    'page': 1,
+    'size': 25,
+    'sort': 'name',
+    'view': 'list',
+    'columns': ['student', 'academics', 'skills', 'placement'],
+  };
+  final search = TextEditingController();
+  final directorySearchFocus = FocusNode();
+  final scaffold = GlobalKey<ScaffoldState>();
+  final directoryGridKey =
+      GlobalKey<_PlacementDataGridState<Map<String, dynamic>>>();
+  dynamic data, catalog, refs, options;
+  String? focusedStudent;
+  String? error, snapshotId, lastUrl;
+  int generation = 0, snapshotCount = 0;
+  int controlRevision = 0;
+  bool loading = true, actionBusy = false;
+  String category = 'All';
+  final workspaceSelection = GridSelectionController();
+  Set<String> get selected => workspaceSelection.ids;
+  Set<String> get excluded => workspaceSelection.excluded;
+  Timer? debounce;
+  CancelToken? requestToken;
+  static const labels = {
+    'missing_fields': 'Missing information',
+    'department_ids': 'Department',
+    'course_ids': 'Degree / programme',
+    'branches': 'Branch',
+    'batch_ids': 'Batch',
+    'study_years': 'Study year',
+    'semesters': 'Semester',
+    'min_cgpa': 'CGPA min',
+    'max_cgpa': 'CGPA max',
+    'min_class10': '10th % min',
+    'min_class12': '12th % min',
+    'min_diploma': 'Diploma % min',
+    'backlogs_min': 'Backlogs min',
+    'backlogs_max': 'Backlogs max',
+    'backlog_state': 'Active backlogs',
+    'backlog_history': 'Backlog history',
+    'education_gap': 'Education gap',
+    'skills': 'Skills',
+    'certifications': 'Certifications',
+    'placement_status': 'Placement status',
+    'preferred_roles': 'Preferred role',
+    'preferred_locations': 'Preferred location',
+    'relocation': 'Relocation',
+    'internship': 'Internship',
+    'min_completion': 'Completion min %',
+    'max_completion': 'Completion max %',
+    'residence': 'Residence type',
+    'documents': 'Documents verified',
+    'readiness': 'Readiness',
+    'cgpa_band': 'CGPA distribution',
+    'filters': 'Custom criteria',
+    'rule_version_id': 'Company eligibility rule',
+  };
+  static const choices = {
+    'backlog_state': {
+      'any': 'Any',
+      'none': 'No active backlogs',
+      'active': 'Has active backlogs',
+      'unknown': 'Not available',
+    },
+    'backlog_history': {
+      'any': 'Any',
+      'none': 'No backlog history',
+      'has': 'Has backlog history',
+      'unknown': 'Not available',
+    },
+    'education_gap': {
+      'any': 'Any',
+      'none': 'No recorded gap',
+      'has': 'Has an education gap',
+      'unknown': 'Not available',
+    },
+    'relocation': {
+      'any': 'Any',
+      'yes': 'Willing to relocate',
+      'no': 'Not willing',
+      'unknown': 'Not entered',
+    },
+    'internship': {
+      'any': 'Any',
+      'yes': 'Internship recorded',
+      'none': 'No internship recorded',
+    },
+    'documents': {
+      'any': 'Any',
+      'verified': 'All documents verified',
+      'pending': 'Verification pending',
+      'rejected': 'Has rejected document',
+      'missing': 'No documents',
+    },
+    'readiness': {
+      'any': 'Any',
+      'ready': 'Placement ready',
+      'not_ready': 'Not ready',
+      'unknown': 'Not assessed',
+    },
+  };
+  static const statusOptions = {
+    'eligible': 'Eligible',
+    'not_assessed': 'Not assessed',
+    'not_ready': 'Not ready',
+    'shortlisted': 'Shortlisted',
+    'interview': 'Interview',
+    'offered': 'Offered',
+    'placed': 'Placed',
+  };
+  int get page => (state['page'] as num?)?.toInt() ?? 1;
+  int get pageSize => (state['size'] as num?)?.toInt() ?? 25;
+  int get selectionCount =>
+      snapshotId == null ? selected.length : snapshotCount - excluded.length;
+  List<dynamic> get rows => data?['items'] ?? [];
+  List<String> get columns => List<String>.from(
+    state['columns'] ?? ['student', 'academics', 'skills', 'placement'],
+  );
+  Map<String, dynamic> get selection => snapshotId == null
+      ? {'student_ids': selected.toList()}
+      : {'snapshot_id': snapshotId, 'excluded_ids': excluded.toList()};
+  bool active(dynamic value) =>
+      value != null &&
+      value != '' &&
+      value != 'any' &&
+      !(value is List && value.isEmpty);
+  List<String> get activeKeys =>
+      labels.keys.where((key) => active(state[key])).toList();
+  @override
+  void initState() {
+    super.initState();
+    workspaceSelection.addListener(selectionUpdated);
+    restore(widget.urlState);
+    if (widget.urlState == null) state['view'] = widget.initialView;
+    load();
+  }
+
+  @override
+  void didUpdateWidget(StudentDirectoryPage old) {
+    super.didUpdateWidget(old);
+    if (widget.urlState != old.urlState &&
+        (widget.urlState == null || widget.urlState != lastUrl)) {
+      restore(widget.urlState);
+      clearSelection();
+      fetch();
+    }
+  }
+
+  @override
+  void dispose() {
+    workspaceSelection.removeListener(selectionUpdated);
+    workspaceSelection.dispose();
+    debounce?.cancel();
+    requestToken?.cancel();
+    directorySearchFocus.dispose();
+    search.dispose();
+    super.dispose();
+  }
+
+  void selectionUpdated() {
+    snapshotId = workspaceSelection.token;
+    snapshotCount = workspaceSelection.matchingCount;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> switchDirectoryView(String value) async {
+    if (directoryGridKey.currentState != null &&
+        !await directoryGridKey.currentState!.guard()) {
+      return;
+    }
+    if (!mounted) return;
+    captureDirectoryGrid();
+    setState(() => state['view'] = value);
+    writeUrl();
+    fetch();
+  }
+
+  void updateGridLayout(Map<String, dynamic> layout) {
+    setState(() => state['grid_layout'] = layout);
+  }
+
+  void updateBoardScope(String? drive, String? role) {
+    setState(() {
+      drive == null
+          ? state.remove('board_drive_id')
+          : state['board_drive_id'] = drive;
+      role == null
+          ? state.remove('board_role_id')
+          : state['board_role_id'] = role;
+    });
+    writeUrl();
+  }
+
+  void captureDirectoryGrid() {
+    final grid = directoryGridKey.currentState;
+    if (grid != null) {
+      grid.captureLayout();
+      state['grid_layout'] = grid.layout();
+    }
+  }
+
+  void directorySort(String field, String direction) {
+    final keep =
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isShiftPressed;
+    final sorts = keep
+        ? List<Map<String, dynamic>>.from(state['sorts'] ?? [])
+        : <Map<String, dynamic>>[];
+    sorts.removeWhere((sort) => sort['field'] == field);
+    if (direction != 'none') {
+      sorts.add({'field': field, 'direction': direction});
+    }
+    setState(() {
+      state['sorts'] = sorts.take(5).toList();
+      state['page'] = 1;
+    });
+    writeUrl();
+    fetch();
+  }
+
+  void previewStudent(String id) {
+    if (state['view'] == '360' && MediaQuery.sizeOf(context).width >= 1000) {
+      setState(() => focusedStudent = id);
+    } else {
+      showStudentGridPreview(context, id);
+    }
+  }
+
+  void restore(String? value) {
+    controlRevision++;
+    state = {'page': 1, 'size': 25, 'sort': 'name', 'view': 'list'};
+    try {
+      if (value != null) {
+        final parsed = jsonDecode(value);
+        if (parsed is Map) {
+          state = Map<String, dynamic>.from(parsed);
+        }
+      }
+      search.text = state['q'] ?? '';
+    } catch (_) {
+      state = {'page': 1, 'size': 25, 'sort': 'name', 'view': 'list'};
+      error = 'This directory link is invalid. Reset the filters to continue.';
+    }
+  }
+
+  void writeUrl() {
+    final encoded = jsonEncode(state);
+    lastUrl = encoded;
+    if (mounted) {
+      GoRouter.maybeOf(
+        context,
+      )?.replace('/students?${Uri(queryParameters: {'state': encoded}).query}');
+    }
+  }
+
+  void clearSelection() {
+    workspaceSelection.anchor = null;
+    workspaceSelection.token = null;
+    workspaceSelection.matchingCount = 0;
+    selected.clear();
+    excluded.clear();
+    snapshotId = null;
+    snapshotCount = 0;
+  }
+
+  Future<void> load() async {
+    if (!api.can('students.read')) {
+      setState(() => loading = false);
+      return;
+    }
+    try {
+      final results = await Future.wait([
+        api.request('/catalog'),
+        api.request('/v1/student-schema'),
+        api.request('$directoryApi/options'),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        catalog = results[0];
+        refs = results[1]['references'];
+        options = results[2];
+      });
+      await fetch();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = errorText(e);
+          loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> fetch() async {
+    final current = ++generation;
+    requestToken?.cancel();
+    requestToken = CancelToken();
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final response = await api.request(
+        '$directoryApi/query',
+        method: 'POST',
+        data: state,
+        cancelToken: requestToken,
+      );
+      if (!mounted || current != generation) return;
+      setState(() => data = response);
+      final maxPage = math.max(
+        1,
+        ((response['total'] as num) / pageSize).ceil(),
+      );
+      if (page > maxPage) {
+        state['page'] = maxPage;
+        writeUrl();
+        await fetch();
+      }
+    } catch (e) {
+      if (mounted &&
+          current == generation &&
+          !(e is DioException && CancelToken.isCancel(e))) {
+        setState(() => error = errorText(e));
+      }
+    } finally {
+      if (mounted && current == generation) setState(() => loading = false);
+    }
+  }
+
+  void change(String key, dynamic value, {bool immediate = false}) {
+    debounce?.cancel();
+    generation++;
+    requestToken?.cancel();
+    setState(() {
+      if (value == null) controlRevision++;
+      if (!active(value)) {
+        state.remove(key);
+      } else {
+        state[key] = value;
+      }
+      if (key == 'sort') state.remove('sorts');
+      state['page'] = 1;
+      if (!['sort', 'size'].contains(key)) clearSelection();
+      loading = true;
+    });
+    writeUrl();
+    if (immediate) {
+      fetch();
+    } else {
+      debounce = Timer(const Duration(milliseconds: 350), fetch);
+    }
+  }
+
+  void reset() {
+    debounce?.cancel();
+    setState(() {
+      controlRevision++;
+      state = {
+        'page': 1,
+        'size': pageSize,
+        'sort': 'name',
+        'view': state['view'] ?? 'list',
+        'columns': columns,
+      };
+      search.clear();
+      clearSelection();
+    });
+    writeUrl();
+    fetch();
+  }
+
+  void turnPage(int value) {
+    setState(() => state['page'] = value);
+    writeUrl();
+    fetch();
+  }
+
+  String text(dynamic value, {String missing = 'Not available'}) =>
+      value == null || '$value'.isEmpty ? missing : '$value';
+  String score(dynamic value) => value == null
+      ? 'Not available'
+      : (num.tryParse('$value')?.toStringAsFixed(2) ?? '$value');
+  bool rowSelected(String id) =>
+      snapshotId != null ? !excluded.contains(id) : selected.contains(id);
+  void selectRow(String id, bool yes) {
+    setState(() {
+      if (snapshotId != null) {
+        yes ? excluded.remove(id) : excluded.add(id);
+      } else {
+        yes ? selected.add(id) : selected.remove(id);
+      }
+    });
+  }
+
+  Future<void> selectMatching() async {
+    setState(() => actionBusy = true);
+    try {
+      final result = await api.request(
+        '$directoryApi/snapshots',
+        method: 'POST',
+        data: state,
+      );
+      if (mounted) {
+        setState(() {
+          snapshotId = result['id'];
+          snapshotCount = result['count'];
+          selected.clear();
+          excluded.clear();
+        });
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
+  Future<void> export({bool all = false}) async {
+    final configuration = await directoryExportOptions(all);
+    if (configuration == null || !mounted) return;
+    setState(() => state['export_layout'] = configuration);
+    setState(() => actionBusy = true);
+    try {
+      dynamic scope = selection;
+      if (all) {
+        final snapshot = await api.request(
+          '$directoryApi/snapshots',
+          method: 'POST',
+          data: state,
+        );
+        scope = {'snapshot_id': snapshot['id']};
+      }
+      final bytes = await api.request(
+        '$directoryApi/export',
+        method: 'POST',
+        data: {...Map<String, dynamic>.from(scope), ...configuration},
+        responseType: ResponseType.bytes,
+      );
+      await saveDownload(
+        List<int>.from(bytes),
+        'career-hub-students.${configuration['format']}',
+      );
+      if (mounted) toast(context, 'Student export downloaded.');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
+  Future<void> compare() async {
+    setState(() => actionBusy = true);
+    try {
+      final result = await api.request(
+        '$directoryApi/compare',
+        method: 'POST',
+        data: selection,
+      );
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => DirectoryComparison(
+            items: List<Map<String, dynamic>>.from(
+              (result['items'] as List).map(
+                (r) => Map<String, dynamic>.from(r),
+              ),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
+  Future<void> shortlist([String? studentId]) async {
+    setState(() => actionBusy = true);
+    try {
+      final available = await api.request('/v1/operations/shortlists?size=100');
+      if (!mounted) return;
+      final lists = (available['items'] as List)
+          .where((r) => r['finalized'] != true)
+          .toList();
+      String? chosen;
+      String reason = '';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => StatefulBuilder(
+          builder: (c, update) => AlertDialog(
+            title: const Text('Add to shortlist'),
+            content: SizedBox(
+              width: 440,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (lists.isEmpty)
+                    const Text(
+                      'No draft shortlist is available. Create one linked to a job role in Shortlists first.',
+                    ),
+                  if (lists.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      decoration: const InputDecoration(
+                        labelText: 'Draft shortlist',
+                      ),
+                      items: [
+                        for (final r in lists)
+                          DropdownMenuItem(
+                            value: r['id'],
+                            child: Text(r['name']),
+                          ),
+                      ],
+                      onChanged: (v) => update(() => chosen = v),
+                    ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Eligibility is rechecked. Assistants can include eligible students; officer overrides require a recorded reason.',
+                    style: TextStyle(color: muted, fontSize: 12, height: 1.5),
+                  ),
+                  if (api.can('admin.write'))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: TextField(
+                        decoration: const InputDecoration(
+                          labelText: 'Override reason (only if necessary)',
+                        ),
+                        onChanged: (v) => reason = v,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Cancel'),
+              ),
+              if (lists.isEmpty)
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialog, false);
+                    context.go('/workflows/shortlists');
+                  },
+                  child: const Text('Open Shortlists'),
+                ),
+              FilledButton(
+                onPressed: chosen == null
+                    ? null
+                    : () => Navigator.pop(dialog, true),
+                child: const Text('Add students'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed != true || chosen == null) return;
+      final row = lists.firstWhere((r) => r['id'] == chosen);
+      final result = await api.request(
+        '$directoryApi/shortlist',
+        method: 'POST',
+        data: {
+          'selection': studentId == null
+              ? selection
+              : {
+                  'student_ids': [studentId],
+                },
+          'shortlist_id': chosen,
+          'expected_version': row['record_version'] ?? 1,
+          'override_reason': reason,
+        },
+      );
+      if (mounted) {
+        toast(context, '${result['added']} students added to the shortlist.');
+        await fetch();
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
+  Future<void> saveSearch() async {
+    captureDirectoryGrid();
+    final name = await gridViewName(context);
+    if (name == null) return;
+    try {
+      await api.request(
+        '$directoryApi/saved-searches',
+        method: 'POST',
+        data: {'name': name.$1, 'shared': name.$2, 'state': state},
+      );
+      if (mounted) toast(context, 'Workspace view saved.');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> savedSearches() async {
+    try {
+      final response = await api.request('$directoryApi/saved-searches');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (c) => StatefulBuilder(
+          builder: (c, update) => AlertDialog(
+            title: const Text('Saved searches'),
+            content: SizedBox(
+              width: 520,
+              child: (response['items'] as List).isEmpty
+                  ? const Text(
+                      'No saved searches yet. Save your current filters to find them here.',
+                    )
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final item in response['items'])
+                          ListTile(
+                            title: Text(
+                              '${item['name']}${item['shared'] == true ? ' (shared)' : ''}',
+                            ),
+                            onTap: () {
+                              Navigator.pop(c);
+                              setState(() {
+                                state = Map<String, dynamic>.from(
+                                  item['state'],
+                                );
+                                search.text = state['q'] ?? '';
+                                clearSelection();
+                              });
+                              writeUrl();
+                              fetch();
+                            },
+                            trailing: item['owned'] == false
+                                ? null
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Rename search',
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                        ),
+                                        onPressed: () async {
+                                          final ok = await showEditor(
+                                            context,
+                                            'Rename search',
+                                            const [
+                                              FieldSpec(
+                                                'name',
+                                                'Name',
+                                                required: true,
+                                              ),
+                                            ],
+                                            {'name': item['name']},
+                                            (values) async {
+                                              await api.request(
+                                                '$directoryApi/saved-searches/${item['id']}',
+                                                method: 'PATCH',
+                                                data: values,
+                                              );
+                                              item['name'] = values['name'];
+                                            },
+                                          );
+                                          if (ok && c.mounted) update(() {});
+                                        },
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Delete saved search',
+                                        icon: const Icon(
+                                          Icons.delete_outline,
+                                          size: 18,
+                                        ),
+                                        onPressed: () async {
+                                          try {
+                                            await api.request(
+                                              '$directoryApi/saved-searches/${item['id']}',
+                                              method: 'DELETE',
+                                            );
+                                            if (c.mounted) {
+                                              update(
+                                                () =>
+                                                    (response['items'] as List)
+                                                        .remove(item),
+                                              );
+                                            }
+                                          } catch (e) {
+                                            if (c.mounted) {
+                                              toast(c, errorText(e));
+                                            }
+                                          }
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                      ],
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Map<String, String> optionsFor(String key) {
+    if (key == 'rule_version_id') {
+      return {
+        for (final rule in options?['eligibility_rules'] ?? [])
+          rule['id']: rule['label'],
+      };
+    }
+    final sources = {
+      'department_ids': catalog?['departments'],
+      'course_ids': catalog?['courses'],
+      'batch_ids': catalog?['batches'],
+    };
+    if (sources[key] != null) {
+      return {
+        for (final r in sources[key]) '${r['id']}': '${r['code'] ?? r['name']}',
+        '__missing__': 'Not available',
+      };
+    }
+    if (key == 'missing_fields') {
+      return const {
+        'branch': 'Branch',
+        'department_id': 'Department',
+        'course_id': 'Course',
+        'batch_id': 'Batch',
+        'graduation_year': 'Graduation year',
+        'study_year': 'Study year',
+        'semester': 'Current semester',
+        'class10_percentage': '10th percentage',
+        'class12_percentage': '12th percentage',
+        'diploma_percentage': 'Diploma percentage',
+        'cgpa': 'Current CGPA',
+        'photo': 'Profile photo',
+        'contacts': 'All contacts',
+        'guardians': 'Parents / guardians',
+        'addresses': 'All addresses',
+        'skills': 'Skills',
+        'documents': 'All documents',
+      };
+    }
+    if (key == 'branches') {
+      return {
+        for (final value
+            in catalog?['institution']?['config']?['student_branches'] ?? [])
+          '$value': '$value',
+        for (final r in refs?['specializations'] ?? [])
+          '${r['id']}': '${r['name']}',
+        for (final value in options?['branches'] ?? []) '$value': '$value',
+        '__missing__': 'Not available',
+      };
+    }
+    if (key == 'study_years') {
+      return {for (var i = 1; i <= 10; i++) '$i': 'Year $i'};
+    }
+    if (key == 'semesters') {
+      return {for (var i = 1; i <= 20; i++) '$i': semesterRoman(i)};
+    }
+    if (key == 'placement_status') return statusOptions;
+    if (key == 'residence') {
+      return {
+        'hosteller': 'Hosteller',
+        'day_scholar': 'Day Scholar',
+        '__missing__': 'Not entered',
+      };
+    }
+    return {for (final value in options?[key] ?? []) '$value': '$value'};
+  }
+
+  Future<void> chooseMany(String key) async {
+    final values = Set<String>.from(
+      (state[key] as List? ?? []).map((v) => '$v'),
+    );
+    final available = optionsFor(key);
+    String term = '';
+    final chosen = await showDialog<List<String>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (c, update) {
+          final filtered = available.entries
+              .where((e) => e.value.toLowerCase().contains(term.toLowerCase()))
+              .toList();
+          return AlertDialog(
+            title: Text(labels[key]!),
+            content: SizedBox(
+              width: 420,
+              height: 410,
+              child: Column(
+                children: [
+                  TextField(
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Search options',
+                    ),
+                    onChanged: (v) => update(() => term = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final option = filtered[i];
+                        return CheckboxListTile(
+                          dense: true,
+                          value: values.contains(option.key),
+                          title: Text(option.value),
+                          onChanged: (yes) => update(
+                            () => yes == true
+                                ? values.add(option.key)
+                                : values.remove(option.key),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (term.trim().isNotEmpty &&
+                      [
+                        'skills',
+                        'certifications',
+                        'preferred_roles',
+                        'preferred_locations',
+                      ].contains(key) &&
+                      !available.containsKey(term.trim()))
+                    TextButton(
+                      onPressed: () => update(() => values.add(term.trim())),
+                      child: Text('Use “${term.trim()}”'),
+                    ),
+                  Text(
+                    '${values.length} selected',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => update(() => values.clear()),
+                child: const Text('Clear'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, values.toList()),
+                child: const Text('Apply'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (chosen != null) {
+      change(
+        key,
+        ['study_years', 'semesters'].contains(key)
+            ? chosen.map(int.parse).toList()
+            : chosen,
+        immediate: true,
+      );
+    }
+  }
+
+  Widget multi(String key) {
+    final values = state[key] as List? ?? [];
+    final choices = optionsFor(key);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          labels[key]!,
+          style: const TextStyle(fontSize: 11, color: directoryInk),
+        ),
+        const SizedBox(height: 5),
+        InkWell(
+          borderRadius: BorderRadius.circular(5),
+          onTap: () => chooseMany(key),
+          child: Container(
+            height: 33,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: directoryLine),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    values.isEmpty
+                        ? 'Any'
+                        : values.map((v) => choices['$v'] ?? '$v').join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: values.isEmpty ? muted : directoryInk,
+                    ),
+                  ),
+                ),
+                const Icon(Icons.expand_more, size: 16, color: muted),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget numeric(String key) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        labels[key]!,
+        style: const TextStyle(fontSize: 11, color: directoryInk),
+      ),
+      const SizedBox(height: 5),
+      SizedBox(
+        height: 33,
+        child: TextFormField(
+          key: ValueKey('$key:$controlRevision'),
+          initialValue: state[key]?.toString(),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: const TextStyle(fontSize: 11),
+          decoration: const InputDecoration(
+            hintText: 'Any',
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          ),
+          onChanged: (v) => change(key, v),
+          onFieldSubmitted: (_) => fetch(),
+        ),
+      ),
+    ],
+  );
+  Widget single(String key) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        labels[key]!,
+        style: const TextStyle(fontSize: 11, color: directoryInk),
+      ),
+      const SizedBox(height: 5),
+      SizedBox(
+        height: 33,
+        child: DropdownButtonFormField<String>(
+          key: ValueKey('$key:${state[key]}'),
+          initialValue: state[key] ?? 'any',
+          isExpanded: true,
+          style: const TextStyle(fontSize: 11, color: directoryInk),
+          decoration: const InputDecoration(
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          ),
+          items: [
+            for (final e
+                in (key == 'rule_version_id'
+                        ? {
+                            'any': 'Institution readiness rules',
+                            ...optionsFor(key),
+                          }
+                        : choices[key]!)
+                    .entries)
+              DropdownMenuItem(
+                value: e.key,
+                child: Text(e.value, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (v) => change(key, v, immediate: true),
+        ),
+      ),
+    ],
+  );
+  Widget pairs(List<Widget> controls) => LayoutBuilder(
+    builder: (_, c) => Wrap(
+      spacing: 12,
+      runSpacing: 11,
+      children: [
+        for (final item in controls)
+          SizedBox(width: (c.maxWidth - 12) / 2, child: item),
+      ],
+    ),
+  );
+  Widget filterGroup(String title, List<Widget> controls) => ExpansionTile(
+    initiallyExpanded: true,
+    maintainState: true,
+    tilePadding: EdgeInsets.zero,
+    childrenPadding: const EdgeInsets.only(bottom: 15),
+    dense: true,
+    title: Text(
+      title,
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: directoryInk,
+      ),
+    ),
+    children: [pairs(controls)],
+  );
+  Widget filters() => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(8),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Advanced filters',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: directoryInk,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: directoryAccent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${activeKeys.length}',
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: reset,
+                icon: const Icon(Icons.restart_alt, size: 15),
+                label: const Text('Reset', style: TextStyle(fontSize: 11)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11)),
+              ),
+              segments: [
+                for (final v in ['All', 'Academic', 'Career'])
+                  ButtonSegment(value: v, label: Text(v)),
+              ],
+              selected: {category},
+              onSelectionChanged: (v) => setState(() => category = v.first),
+            ),
+          ),
+          if (api.can('companies.read'))
+            filterGroup('Company eligibility', [
+              single('rule_version_id'),
+              single('readiness'),
+            ]),
+          if (category != 'Career')
+            filterGroup('Department & batch', [
+              multi('department_ids'),
+              multi('course_ids'),
+              multi('branches'),
+              multi('batch_ids'),
+              multi('study_years'),
+              multi('semesters'),
+            ]),
+          if (category != 'Career')
+            filterGroup('Academic details', [
+              numeric('min_cgpa'),
+              numeric('max_cgpa'),
+              numeric('min_class10'),
+              numeric('min_class12'),
+              numeric('min_diploma'),
+              single('backlog_state'),
+              numeric('backlogs_min'),
+              numeric('backlogs_max'),
+              single('backlog_history'),
+              single('education_gap'),
+            ]),
+          if (category != 'Academic') ...[
+            filterGroup('Skills & certifications', [
+              multi('skills'),
+              multi('certifications'),
+            ]),
+            if ((state['skills'] as List? ?? []).isNotEmpty)
+              DropdownButtonFormField<String>(
+                initialValue: state['skill_mode'] ?? 'any',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Skill matching'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'any',
+                    child: Text(
+                      'Match Any skill',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'all',
+                    child: Text(
+                      'Match All skills',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+                onChanged: (v) => change('skill_mode', v, immediate: true),
+              ),
+            filterGroup('Placement preferences', [
+              multi('placement_status'),
+              multi('preferred_roles'),
+              multi('preferred_locations'),
+              single('relocation'),
+              single('internship'),
+              single('readiness'),
+            ]),
+          ],
+          filterGroup('Missing information', [
+            multi('missing_fields'),
+            DropdownButtonFormField<String>(
+              initialValue: state['missing_mode'] ?? 'any',
+              decoration: const InputDecoration(
+                labelText: 'Missing-data matching',
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'any',
+                  child: Text('Any selected field is missing'),
+                ),
+                DropdownMenuItem(
+                  value: 'all',
+                  child: Text('All selected fields are missing'),
+                ),
+              ],
+              isExpanded: true,
+              onChanged: (v) => change('missing_mode', v, immediate: true),
+            ),
+            const Text(
+              'Missing marks remain unknown, never zero. A missing section means no active records.',
+              style: TextStyle(fontSize: 11, color: muted),
+            ),
+          ]),
+          filterGroup('Personal', [multi('residence')]),
+          filterGroup('Verification', [
+            numeric('min_completion'),
+            numeric('max_completion'),
+            single('documents'),
+          ]),
+          filterGroup('Custom filters', [
+            TextButton.icon(
+              onPressed: advancedDirectoryFilters,
+              icon: const Icon(Icons.account_tree_outlined, size: 16),
+              label: const Text('Nested AND / OR criteria'),
+            ),
+            if (state['filters'] != null)
+              TextButton(
+                onPressed: () => change('filters', null, immediate: true),
+                child: const Text('Clear custom criteria'),
+              ),
+          ]),
+          filterGroup('Saved filters', [
+            TextButton(
+              onPressed: savedSearches,
+              child: const Text('Open saved views'),
+            ),
+            TextButton(
+              onPressed: saveSearch,
+              child: const Text('Save workspace view'),
+            ),
+          ]),
+          const Text(
+            'Missing academic results remain unknown. “No internship recorded” describes the stored profile. Multi-select values use OR; different filters use AND.',
+            style: TextStyle(fontSize: 10, color: muted, height: 1.5),
+          ),
+        ],
+      ),
+    ),
+  );
+  Widget pill(String label, Color color, {IconData? icon}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .1),
+      borderRadius: BorderRadius.circular(30),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 5),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+  Widget summaryCards(double width) {
+    final entries = [
+      ('Total students', 'total', Icons.people_outline, directoryAccent),
+      (
+        'Placement-ready',
+        'ready',
+        Icons.check_circle_outline,
+        const Color(0xFF00A889),
+      ),
+      ('Active backlogs', 'backlogs', Icons.schedule, const Color(0xFFF49A00)),
+      ('Placed', 'placed', Icons.work_outline, const Color(0xFF6735FF)),
+    ];
+    final n = width < 640 ? 2 : 4;
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: [
+        for (final e in entries)
+          SizedBox(
+            width: (width - (n - 1) * 12) / n,
+            child: Tooltip(
+              message: e.$2 == 'ready'
+                  ? data?['definitions']?['readiness'] ?? readinessLabel
+                  : e.$2 == 'placed'
+                  ? 'Overall students with released, viewed, accepted or joined offers.'
+                  : 'Overall institution total, before directory filters.',
+              child: Container(
+                height: 88,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: directoryLine),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: e.$4.withValues(alpha: .08),
+                      child: Icon(e.$3, color: e.$4, size: 26),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            e.$1,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: directoryInk,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            data == null ? '—' : '${data['overall'][e.$2]}',
+                            style: const TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
+                              color: directoryInk,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  static const readinessLabel =
+      'Readiness uses current, non-stale saved eligibility evaluations for published job rules. Missing assessments are not marked ready.';
+  Widget insightCard(String title, Widget child) => Container(
+    height: 156,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: directoryLine),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: directoryInk,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Expanded(child: child),
+      ],
+    ),
+  );
+  Widget insights(double width) {
+    final total = data?['total'] ?? 0;
+    final cgpa = data?['insights']?['cgpa'] as List? ?? [];
+    final ready =
+        data?['insights']?['readiness'] ??
+        {'ready': 0, 'not_ready': 0, 'unknown': 0};
+    final top = data?['insights']?['skills'] as List? ?? [];
+    const names = {
+      '9_10': '9 – 10',
+      '8_9': '8 – <9',
+      '7_5_8': '7.5 – <8',
+      'below_7_5': 'Below 7.5',
+      'other_scale': 'Other scales',
+      'missing': 'Not available',
+    };
+    Widget bars(List<dynamic> values, {required bool academic}) =>
+        SingleChildScrollView(
+          child: Column(
+            children: [
+              for (final item in values)
+                InkWell(
+                  onTap: () => change(
+                    academic ? 'cgpa_band' : 'skills',
+                    academic ? item['key'] : [item['name']],
+                    immediate: true,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: academic ? 3 : 5),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: academic ? 74 : 64,
+                          child: Text(
+                            academic ? names[item['key']] ?? '' : item['name'],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10, color: muted),
+                          ),
+                        ),
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: total == 0 ? 0 : item['count'] / total,
+                            minHeight: academic ? 7 : 9,
+                            borderRadius: BorderRadius.circular(9),
+                            color: directoryAccent,
+                            backgroundColor: const Color(0xFFECF1F8),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 30,
+                          child: Text(
+                            '${item['count']}',
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: directoryInk,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+    final readyChart = Tooltip(
+      message: data?['definitions']?['readiness'] ?? readinessLabel,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 86,
+            height: 86,
+            child: CustomPaint(
+              painter: DirectoryRing(
+                ready: ready['ready'],
+                notReady: ready['not_ready'],
+                unknown: ready['unknown'],
+              ),
+              child: Center(
+                child: Text(
+                  total == 0
+                      ? '—'
+                      : '${(100 * ready['ready'] / total).round()}%\nready',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: directoryInk,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final entry in [
+                  ('ready', 'Ready', const Color(0xFF00B795)),
+                  ('not_ready', 'Not ready', const Color(0xFF9BB1D3)),
+                  ('unknown', 'Not assessed', const Color(0xFFF5AB28)),
+                ])
+                  InkWell(
+                    onTap: () => change('readiness', entry.$1, immediate: true),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        children: [
+                          Icon(Icons.circle, size: 7, color: entry.$3),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              entry.$2,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: muted,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${ready[entry.$1]}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: directoryInk,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    final cards = [
+      insightCard(
+        'CGPA distribution · $total students',
+        bars(cgpa, academic: true),
+      ),
+      insightCard('Placement readiness', readyChart),
+      insightCard(
+        'Top skills · matching students',
+        top.isEmpty
+            ? const Center(
+                child: Text(
+                  'No skills recorded',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+              )
+            : bars(top, academic: false),
+      ),
+    ];
+    return width < 760
+        ? Column(
+            children: [
+              for (final card in cards)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: card,
+                ),
+            ],
+          )
+        : Row(
+            children: [
+              for (final (i, card) in cards.indexed) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: card),
+              ],
+            ],
+          );
+  }
+
+  String directoryLocation() =>
+      '/students?${Uri(queryParameters: {'state': jsonEncode(state)}).query}';
+  void profile(String id, [String section = 'master']) => context.go(
+    '/students/$id?${Uri(queryParameters: {'section': section, 'returnTo': directoryLocation()}).query}',
+  );
+  Widget avatar(dynamic row) => row['has_photo'] == true
+      ? SizedBox(
+          width: 36,
+          height: 36,
+          child: StudentPhoto(
+            studentId: row['id'],
+            version: row['photo_version'] ?? 1,
+            hasPhoto: true,
+          ),
+        )
+      : CircleAvatar(
+          radius: 18,
+          backgroundColor: [
+            const Color(0xFFE9E0FF),
+            const Color(0xFFD5E6FF),
+            const Color(0xFFD3F4E9),
+            const Color(0xFFFFEFC1),
+          ][row['name'].hashCode.abs() % 4],
+          child: Text(
+            (row['name'] as String)
+                .trim()
+                .split(RegExp(r'\s+'))
+                .take(2)
+                .map((w) => w.isEmpty ? '' : w[0])
+                .join()
+                .toUpperCase(),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: directoryInk,
+            ),
+          ),
+        );
+  Widget student(dynamic row) => InkWell(
+    onTap: () => previewStudent(row['id']),
+    child: Row(
+      children: [
+        avatar(row),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                row['name'],
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: directoryInk,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${text(row['student_code'], missing: row['roll_number'])}  ·  ${text(row['department'])} · ${text(row['graduation_year'], missing: text(row['batch']))}',
+                style: const TextStyle(fontSize: 10, color: muted),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+  Widget academics(dynamic row) => Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Tooltip(
+        message: 'CGPA: ${score(row['cgpa'])} / ${text(row['cgpa_scale'])}',
+        child: Text(
+          score(row['cgpa']),
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            color: directoryInk,
+          ),
+        ),
+      ),
+      const SizedBox(height: 5),
+      pill(
+        row['active_backlogs'] == null
+            ? 'Not available'
+            : '${row['active_backlogs']} backlogs',
+        row['active_backlogs'] == null
+            ? muted
+            : row['active_backlogs'] == 0
+            ? const Color(0xFF009565)
+            : const Color(0xFFE78B00),
+        icon: row['active_backlogs'] == 0
+            ? Icons.check_circle_outline
+            : Icons.schedule,
+      ),
+    ],
+  );
+  Widget skillChips(dynamic row) {
+    final skills = row['skills'] as List? ?? [];
+    return skills.isEmpty
+        ? const Text(
+            'Not available',
+            style: TextStyle(fontSize: 11, color: muted),
+          )
+        : Wrap(
+            spacing: 5,
+            runSpacing: 5,
+            children: [
+              for (final skill in skills.take(2))
+                pill('$skill', directoryAccent),
+              if (skills.length > 2)
+                Tooltip(
+                  message: skills.skip(2).join(', '),
+                  child: pill('+${skills.length - 2}', muted),
+                ),
+            ],
+          );
+  }
+
+  Widget status(dynamic row) {
+    final value = row['placement_status'];
+    final color =
+        {
+          'eligible': const Color(0xFF009565),
+          'shortlisted': directoryAccent,
+          'interview': const Color(0xFFDD8A00),
+          'offered': const Color(0xFF00A786),
+          'placed': const Color(0xFF6336D9),
+        }[value] ??
+        muted;
+    return pill(
+      statusOptions[value] ?? 'Not available',
+      color,
+      icon:
+          {
+            'eligible': Icons.check_circle_outline,
+            'shortlisted': Icons.people_outline,
+            'interview': Icons.calendar_today_outlined,
+            'offered': Icons.emoji_events_outlined,
+            'placed': Icons.work_outline,
+          }[value] ??
+          Icons.help_outline,
+    );
+  }
+
+  Widget rowActions(dynamic row) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        tooltip: 'View student profile',
+        visualDensity: VisualDensity.compact,
+        icon: const Icon(
+          Icons.visibility_outlined,
+          size: 18,
+          color: directoryInk,
+        ),
+        onPressed: () => profile(row['id']),
+      ),
+      if (api.can('companies.write'))
+        IconButton(
+          tooltip: row['shortlisted'] == true
+              ? 'Add to another shortlist'
+              : 'Add to shortlist',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(
+            row['shortlisted'] == true ? Icons.star : Icons.star_outline,
+            size: 20,
+            color: row['shortlisted'] == true ? directoryAccent : directoryInk,
+          ),
+          onPressed: actionBusy ? null : () => shortlist(row['id']),
+        ),
+      PopupMenuButton<String>(
+        tooltip: 'More student actions',
+        icon: const Icon(Icons.more_horiz, size: 20, color: directoryInk),
+        onSelected: (v) => profile(row['id'], v),
+        itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: 'academic-overview',
+            child: Text('View academics'),
+          ),
+          PopupMenuItem(value: 'documents', child: Text('View documents')),
+          PopupMenuItem(
+            value: 'placement-history',
+            child: Text('View placement history'),
+          ),
+        ],
+      ),
+    ],
+  );
+  Widget resultsTable(double width) {
+    final showAcademic = columns.contains('academics'),
+        showSkills = columns.contains('skills'),
+        showPlacement = columns.contains('placement');
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: directoryLine),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              children: [
+                Checkbox(
+                  value:
+                      rows.isNotEmpty &&
+                      rows.every((r) => rowSelected(r['id'])),
+                  onChanged: loading
+                      ? null
+                      : (yes) => setState(() {
+                          for (final r in rows) {
+                            if (snapshotId != null) {
+                              yes == true
+                                  ? excluded.remove(r['id'])
+                                  : excluded.add(r['id']);
+                            } else {
+                              yes == true
+                                  ? selected.add(r['id'])
+                                  : selected.remove(r['id']);
+                            }
+                          }
+                        }),
+                ),
+                const Expanded(
+                  child: Text(
+                    'Select this page to shortlist or export',
+                    style: TextStyle(fontSize: 11, color: muted),
+                  ),
+                ),
+                if (data['total'] > rows.length)
+                  TextButton(
+                    onPressed: actionBusy ? null : selectMatching,
+                    child: Text(
+                      'Select all ${data['total']} matches',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Container(
+            color: const Color(0xFFF1F5FB),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                const SizedBox(width: 34),
+                Expanded(flex: 4, child: sortableHeader('Student', 'name')),
+                if (showAcademic)
+                  Expanded(flex: 2, child: sortableHeader('Academics', 'cgpa')),
+                if (showSkills)
+                  const Expanded(
+                    flex: 3,
+                    child: Text(
+                      'Skills',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                if (showPlacement)
+                  const Expanded(
+                    flex: 2,
+                    child: Text(
+                      'Placement',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                const SizedBox(
+                  width: 136,
+                  child: Text(
+                    'Actions',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final (index, row) in rows.indexed)
+            Container(
+              height: 72,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: rowSelected(row['id'])
+                    ? const Color(0xFFEDF4FF)
+                    : index.isOdd
+                    ? const Color(0xFFF8FAFD)
+                    : Colors.white,
+                border: const Border(top: BorderSide(color: directoryLine)),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 34,
+                    child: Checkbox(
+                      value: rowSelected(row['id']),
+                      onChanged: (v) => selectRow(row['id'], v == true),
+                    ),
+                  ),
+                  Expanded(flex: 4, child: student(row)),
+                  if (showAcademic) Expanded(flex: 2, child: academics(row)),
+                  if (showSkills) Expanded(flex: 3, child: skillChips(row)),
+                  if (showPlacement)
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: status(row),
+                      ),
+                    ),
+                  SizedBox(width: 136, child: rowActions(row)),
+                ],
+              ),
+            ),
+          pagination(),
+        ],
+      ),
+    );
+  }
+
+  Widget resultsCards(double width) => Column(
+    children: [
+      if (data['total'] > rows.length)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: actionBusy ? null : selectMatching,
+            child: Text('Select all ${data['total']} matching students'),
+          ),
+        ),
+      Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final row in rows)
+            SizedBox(
+              width: width > 720 ? (width - 12) / 2 : width,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: rowSelected(row['id'])
+                      ? const Color(0xFFEDF4FF)
+                      : Colors.white,
+                  border: Border.all(
+                    color: rowSelected(row['id'])
+                        ? directoryAccent
+                        : directoryLine,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: rowSelected(row['id']),
+                          onChanged: (v) => selectRow(row['id'], v == true),
+                        ),
+                        Expanded(child: student(row)),
+                      ],
+                    ),
+                    const Divider(height: 24),
+                    Wrap(
+                      spacing: 18,
+                      runSpacing: 12,
+                      children: [
+                        if (columns.contains('academics')) academics(row),
+                        if (columns.contains('placement')) status(row),
+                      ],
+                    ),
+                    if (columns.contains('skills'))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: skillChips(row),
+                      ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: rowActions(row),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+      pagination(),
+    ],
+  );
+  Widget pagination() {
+    final total = data?['total'] ?? 0;
+    final pages = math.max(1, (total / pageSize).ceil());
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 14,
+        runSpacing: 8,
+        children: [
+          Text(
+            total == 0
+                ? 'No results'
+                : 'Showing ${(page - 1) * pageSize + 1}–${math.min(page * pageSize, total)} of $total',
+            style: const TextStyle(fontSize: 11, color: muted),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Rows ', style: TextStyle(fontSize: 11, color: muted)),
+              DropdownButton<int>(
+                value: [10, 25, 50, 100].contains(pageSize) ? pageSize : 25,
+                items: [
+                  for (final n in [10, 25, 50, 100])
+                    DropdownMenuItem(
+                      value: n,
+                      child: Text('$n', style: const TextStyle(fontSize: 11)),
+                    ),
+                ],
+                onChanged: (v) => change('size', v, immediate: true),
+              ),
+              IconButton(
+                tooltip: 'Previous page',
+                onPressed: loading || page <= 1
+                    ? null
+                    : () => turnPage(page - 1),
+                icon: const Icon(Icons.chevron_left, size: 19),
+              ),
+              Text(
+                '$page / $pages',
+                style: const TextStyle(fontSize: 11, color: directoryInk),
+              ),
+              IconButton(
+                tooltip: 'Next page',
+                onPressed: loading || page >= pages
+                    ? null
+                    : () => turnPage(page + 1),
+                icon: const Icon(Icons.chevron_right, size: 19),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget bulkToolbar() => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: directoryLine),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 16,
+      runSpacing: 10,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Clear selection',
+              onPressed: () => setState(clearSelection),
+              icon: const Icon(Icons.close, size: 18, color: directoryAccent),
+            ),
+            Flexible(
+              child: Text(
+                '$selectionCount students selected${snapshotId != null ? ' · all-matching snapshot' : ''}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: directoryInk,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(
+          width: MediaQuery.sizeOf(context).width,
+          height: 48,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed:
+                      actionBusy || selectionCount < 2 || selectionCount > 6
+                      ? null
+                      : compare,
+                  icon: const Icon(Icons.compare_arrows, size: 17),
+                  label: const Text('Compare'),
+                ),
+                if (api.can('companies.write'))
+                  FilledButton.icon(
+                    onPressed: actionBusy ? null : () => shortlist(),
+                    icon: const Icon(Icons.star_outline, size: 17),
+                    label: const Text('Shortlist'),
+                  ),
+                if (api.can('reports.read'))
+                  OutlinedButton.icon(
+                    onPressed: actionBusy ? null : () => export(),
+                    icon: const Icon(Icons.file_download_outlined, size: 17),
+                    label: const Text('Export selected'),
+                  ),
+                if (api.can('admin.write'))
+                  OutlinedButton.icon(
+                    onPressed: actionBusy || selectionCount > 50
+                        ? null
+                        : verifySelectedRecords,
+                    icon: const Icon(Icons.verified_outlined, size: 17),
+                    label: const Text('Verify records'),
+                  ),
+                if (api.can('admin.write'))
+                  OutlinedButton.icon(
+                    onPressed: actionBusy || selectionCount > 500
+                        ? null
+                        : bulkEntryEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: const Text('Bulk edit details'),
+                  ),
+                if (api.can('admin.write'))
+                  OutlinedButton.icon(
+                    onPressed: actionBusy || selectionCount > 500
+                        ? null
+                        : bulkStudentStatus,
+                    icon: const Icon(Icons.edit_note, size: 17),
+                    label: const Text('Update status'),
+                  ),
+                if (api.can('companies.write'))
+                  OutlinedButton.icon(
+                    onPressed: actionBusy || selectionCount > 2000
+                        ? null
+                        : notifySelectedStudents,
+                    icon: const Icon(Icons.notifications_outlined, size: 17),
+                    label: const Text('Notify selected'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+  Future<void> columnsDialog() async {
+    final chosen = columns.toSet();
+    await showDialog<void>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, update) => AlertDialog(
+          title: const Text('Visible columns'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final key in ['student', 'academics', 'skills', 'placement'])
+                CheckboxListTile(
+                  value: chosen.contains(key),
+                  title: Text(fieldLabel(key)),
+                  onChanged: key == 'student'
+                      ? null
+                      : (v) => update(
+                          () =>
+                              v == true ? chosen.add(key) : chosen.remove(key),
+                        ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                setState(() => state['columns'] = chosen.toList());
+                writeUrl();
+                Navigator.pop(c);
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget sortableHeader(String title, String field) => InkWell(
+    onTap: () => change(
+      'sort',
+      state['sort'] == field ? '-$field' : field,
+      immediate: true,
+    ),
+    child: Row(
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        ),
+        Icon(
+          state['sort'] == '-$field'
+              ? Icons.arrow_downward
+              : Icons.arrow_upward,
+          size: 12,
+          color: muted,
+        ),
+      ],
+    ),
+  );
+  Widget activeChip(String key, dynamic value) => InputChip(
+    backgroundColor: const Color(0xFFDDEBFF),
+    side: BorderSide.none,
+    label: Text(
+      '${labels[key]}: ${optionsFor(key)['$value'] ?? choices[key]?[value] ?? value}',
+      style: const TextStyle(fontSize: 11, color: directoryAccent),
+    ),
+    onDeleted: () {
+      if (state[key] is List) {
+        final next = List<dynamic>.from(state[key])..remove(value);
+        change(key, next, immediate: true);
+      } else {
+        change(key, null, immediate: true);
+      }
+    },
+  );
+  Widget results(double width) => SingleChildScrollView(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (selectionCount > 0 && MediaQuery.sizeOf(context).width < 700)
+          bulkToolbar(),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            SizedBox(
+              width: width > 700 ? math.max(300, width - 285) : width,
+              child: TextField(
+                controller: search,
+                focusNode: directorySearchFocus,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search, size: 20),
+                  hintText: 'Search by name, student ID, roll number, email or skill…',
+                ),
+                onChanged: (v) => change('q', v),
+                onSubmitted: (_) => fetch(),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: savedSearches,
+              icon: const Icon(Icons.bookmark_border, size: 17),
+              label: const Text('Saved searches'),
+            ),
+            OutlinedButton.icon(
+              onPressed: saveSearch,
+              icon: const Icon(Icons.save_outlined, size: 17),
+              label: const Text('Save search'),
+            ),
+          ],
+        ),
+        if (activeKeys.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Wrap(
+              spacing: 7,
+              runSpacing: 6,
+              children: [
+                for (final key in activeKeys)
+                  if (state[key] is List) ...[
+                    for (final value in state[key]) activeChip(key, value),
+                  ] else
+                    activeChip(key, state[key]),
+              ],
+            ),
+          ),
+        const SizedBox(height: 14),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            RichText(
+              text: TextSpan(
+                style: const TextStyle(color: directoryInk, fontSize: 12),
+                children: [
+                  TextSpan(
+                    text: loading
+                        ? 'Updating results…'
+                        : '${data?['total'] ?? 0} matching students ',
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  TextSpan(
+                    text: data == null
+                        ? ''
+                        : 'of ${data['overall']['total']} students',
+                    style: const TextStyle(color: muted, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  emptySelectionAllowed: true,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11)),
+                  ),
+                  segments: const [
+                    ButtonSegment(
+                      value: 'grid',
+                      icon: Icon(Icons.format_list_bulleted, size: 15),
+                      label: Text('Grid'),
+                    ),
+                    ButtonSegment(
+                      value: 'cards',
+                      icon: Icon(Icons.grid_view_outlined, size: 15),
+                      label: Text('Cards'),
+                    ),
+                  ],
+                  selected:
+                      [
+                        'grid',
+                        'cards',
+                        'list',
+                      ].contains(state['view'] ?? 'grid')
+                      ? {
+                          state['view'] == 'list'
+                              ? 'grid'
+                              : state['view'] ?? 'grid',
+                        }
+                      : <String>{},
+                  onSelectionChanged: (values) {
+                    if (values.isNotEmpty) {
+                      switchDirectoryView(values.first);
+                    }
+                  },
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Additional workspace views',
+                  icon: const Icon(
+                    Icons.dashboard_customize_outlined,
+                    size: 18,
+                  ),
+                  onSelected: (value) {
+                    switchDirectoryView(value);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'compact',
+                      child: Text('Compact list'),
+                    ),
+                    PopupMenuItem(
+                      value: 'board',
+                      child: Text('Recruitment board'),
+                    ),
+                    PopupMenuItem(value: 'analytics', child: Text('Analytics')),
+                    PopupMenuItem(value: '360', child: Text('Student 360')),
+                  ],
+                ),
+                SizedBox(
+                  width: 145,
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey(state['sort']),
+                    initialValue: state['sort'] ?? 'name',
+                    isExpanded: true,
+                    style: const TextStyle(fontSize: 11, color: directoryInk),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'name',
+                        child: Text('Name: A to Z'),
+                      ),
+                      DropdownMenuItem(
+                        value: '-name',
+                        child: Text('Name: Z to A'),
+                      ),
+                      DropdownMenuItem(
+                        value: '-cgpa',
+                        child: Text('CGPA: High to low'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'cgpa',
+                        child: Text('CGPA: Low to high'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'backlogs',
+                        child: Text('Backlogs: Low first'),
+                      ),
+                      DropdownMenuItem(
+                        value: '-completion',
+                        child: Text('Completion: High first'),
+                      ),
+                      DropdownMenuItem(
+                        value: '-created_at',
+                        child: Text('Newest first'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'student_code',
+                        child: Text('Student ID'),
+                      ),
+                    ],
+                    onChanged: (v) => change('sort', v, immediate: true),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Configure columns',
+                  onPressed: columnsDialog,
+                  icon: const Icon(Icons.view_column_outlined, size: 19),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (error != null)
+          Container(
+            padding: const EdgeInsets.all(24),
+            color: Colors.white,
+            child: Column(
+              children: [
+                const Icon(Icons.error_outline, color: Colors.red),
+                const SizedBox(height: 12),
+                SelectableText(error!),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  children: [
+                    OutlinedButton(
+                      onPressed: fetch,
+                      child: const Text('Retry'),
+                    ),
+                    TextButton(
+                      onPressed: reset,
+                      child: const Text('Clear Filters'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else if (loading && data == null) ...[
+          for (var i = 0; i < 4; i++)
+            Container(
+              height: 86,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE8EEF7),
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+        ] else if (data != null) ...[
+          if ([
+            'list',
+            'cards',
+            'analytics',
+          ].contains(state['view'] ?? 'list')) ...[
+            insights(width),
+            if (state['view'] == 'analytics') directoryBreakdowns(width),
+          ],
+          const SizedBox(height: 14),
+          if (loading) const LinearProgressIndicator(minHeight: 2),
+          if (state['view'] == 'board')
+            DirectoryRecruitmentBoard(
+              query: Map<String, dynamic>.from(state),
+              initialDrive: state['board_drive_id'],
+              initialRole: state['board_role_id'],
+              onScopeChanged: updateBoardScope,
+              isSelected: rowSelected,
+              onSelect: selectRow,
+              onPreview: (id) => showStudentGridPreview(context, id),
+            )
+          else if (state['view'] == 'analytics')
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'Charts reflect the full filtered population. Click a bar to filter all views.',
+              ),
+            )
+          else if (rows.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(40),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.person_search_outlined,
+                    size: 38,
+                    color: muted,
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    data['overall']['total'] == 0
+                        ? 'No students yet'
+                        : 'No students match these filters',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (data['overall']['total'] == 0 && api.can('admin.write'))
+                    FilledButton(
+                      onPressed: () => context.go('/students/add'),
+                      child: const Text('Add your first student'),
+                    )
+                  else
+                    TextButton(
+                      onPressed: reset,
+                      child: const Text('Clear Filters'),
+                    ),
+                ],
+              ),
+            )
+          else
+            state['view'] == 'compact' || state['view'] == '360'
+                ? compactResults(width)
+                : width < 760 || state['view'] == 'cards'
+                ? resultsCards(width)
+                : state['view'] == 'grid'
+                ? enterpriseResults(width)
+                : resultsTable(width),
+        ],
+        const SizedBox(height: 18),
+      ],
+    ),
+  );
+  Widget sidebar() => Material(
+    color: const Color(0xFF132941),
+    child: Container(
+      width: 220,
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 13, bottom: 18),
+            child: Row(
+              children: [
+                Icon(Icons.school, color: Color(0xFF367EFF), size: 39),
+                SizedBox(width: 12),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Career Hub',
+                        style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Placements Made Possible',
+                        style: TextStyle(fontSize: 9, color: Color(0xFFCDD9EB)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(color: Color(0xFF22394E)),
+          const SizedBox(height: 9),
+          for (final item in [
+            ('Dashboard', Icons.home_outlined, '/'),
+            ('Students', Icons.people_outline, '/students'),
+            ('Companies', Icons.business_outlined, '/companies'),
+            ('Drives', Icons.calendar_today_outlined, '/drives'),
+            ('Interviews', Icons.forum_outlined, '/interviews'),
+            ('Reports', Icons.bar_chart_outlined, '/reports'),
+            ('Settings', Icons.settings_outlined, '/settings'),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: ListTile(
+                dense: true,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                tileColor: item.$3 == '/students'
+                    ? const Color(0xFF204E98)
+                    : Colors.transparent,
+                leading: Icon(item.$2, color: Colors.white, size: 22),
+                title: Text(
+                  item.$1,
+                  style: const TextStyle(fontSize: 13, color: Colors.white),
+                ),
+                onTap: () => context.go(item.$3),
+              ),
+            ),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              api.user?['name'] ?? 'Placement workspace',
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  Future<void> importStudents() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const DirectoryImportDialog(),
+    );
+    await fetch();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!api.can('students.read')) {
+      return const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lock_outline, size: 40),
+              SizedBox(height: 14),
+              Text(
+                'Staff directory access is required. Students can open only their own profile.',
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Theme(
+      data: Theme.of(context).copyWith(
+        scaffoldBackgroundColor: const Color(0xFFF3F7FC),
+        inputDecorationTheme: const InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(5)),
+            borderSide: BorderSide(color: directoryLine),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(5)),
+            borderSide: BorderSide(color: directoryLine),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(5)),
+            borderSide: BorderSide(color: directoryAccent),
+          ),
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: directoryAccent,
+            side: const BorderSide(color: Color(0xFF7D9FFF)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(5),
+            ),
+            textStyle: const TextStyle(fontSize: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: directoryAccent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+            ),
+            textStyle: const TextStyle(fontSize: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+          ),
+        ),
+      ),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+              directorySearchFocus.requestFocus,
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+              directorySearchFocus.requestFocus,
+        },
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final desktop = box.maxWidth >= 1100;
+            return Scaffold(
+              key: scaffold,
+              drawer: desktop ? null : Drawer(child: sidebar()),
+              endDrawer: Drawer(
+                width: box.maxWidth < 700
+                    ? box.maxWidth
+                    : math.min(700, box.maxWidth * .65),
+                child: SafeArea(child: filters()),
+              ),
+              body: SafeArea(
+                child: Row(
+                  children: [
+                    if (desktop) sidebar(),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.all(box.maxWidth < 600 ? 14 : 24),
+                        child: LayoutBuilder(
+                          builder: (context, workspace) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 24,
+                                    runSpacing: 12,
+                                    children: [
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (!desktop)
+                                            IconButton(
+                                              tooltip: 'Open navigation',
+                                              onPressed: () => scaffold
+                                                  .currentState
+                                                  ?.openDrawer(),
+                                              icon: const Icon(Icons.menu),
+                                            ),
+                                          const Flexible(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'Student Directory',
+                                                  style: TextStyle(
+                                                    fontSize: 29,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: directoryInk,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  'Discover, filter and shortlist placement-ready talent.',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    color: muted,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Wrap(
+                                        spacing: 10,
+                                        runSpacing: 8,
+                                        children: [
+                                          if (api.can('admin.write'))
+                                            OutlinedButton.icon(
+                                              onPressed: importStudents,
+                                              icon: const Icon(
+                                                Icons.file_upload_outlined,
+                                                size: 17,
+                                              ),
+                                              label: const Text('Import'),
+                                            ),
+                                          if (api.can('reports.read'))
+                                            OutlinedButton.icon(
+                                              onPressed: actionBusy
+                                                  ? null
+                                                  : () => export(all: true),
+                                              icon: const Icon(
+                                                Icons.file_download_outlined,
+                                                size: 17,
+                                              ),
+                                              label: const Text('Export'),
+                                            ),
+                                          if (api.can('admin.write'))
+                                            FilledButton.icon(
+                                              onPressed: () =>
+                                                  context.go('/students/add'),
+                                              icon: const Icon(
+                                                Icons.add,
+                                                size: 18,
+                                              ),
+                                              label: const Text('Add Student'),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Overall institution totals',
+                                  style: TextStyle(fontSize: 10, color: muted),
+                                ),
+                                const SizedBox(height: 8),
+                                summaryCards(workspace.maxWidth),
+                                const SizedBox(height: 16),
+                                if (!desktop)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: OutlinedButton.icon(
+                                      onPressed: () => scaffold.currentState
+                                          ?.openEndDrawer(),
+                                      icon: const Icon(Icons.tune, size: 18),
+                                      label: Text(
+                                        'Advanced filters (${activeKeys.length})',
+                                      ),
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (desktop) ...[
+                                        SizedBox(width: 300, child: filters()),
+                                        const SizedBox(width: 14),
+                                      ],
+                                      Expanded(
+                                        child: LayoutBuilder(
+                                          builder: (_, c) =>
+                                              results(c.maxWidth),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (selectionCount > 0 && box.maxWidth >= 700)
+                                  bulkToolbar(),
+                                if (actionBusy)
+                                  const LinearProgressIndicator(minHeight: 2),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class DirectoryRing extends CustomPainter {
+  final int ready, notReady, unknown;
+  DirectoryRing({
+    required this.ready,
+    required this.notReady,
+    required this.unknown,
+  });
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(6, 6, size.width - 12, size.height - 12);
+    final total = ready + notReady + unknown;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10;
+    canvas.drawOval(rect, paint..color = const Color(0xFFEDF2F8));
+    if (total == 0) return;
+    var angle = -math.pi / 2;
+    for (final part in [
+      (ready, const Color(0xFF00B795)),
+      (notReady, const Color(0xFF9BB1D3)),
+      (unknown, const Color(0xFFF5AB28)),
+    ]) {
+      final sweep = 2 * math.pi * part.$1 / total;
+      canvas.drawArc(rect, angle, sweep, false, paint..color = part.$2);
+      angle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(DirectoryRing old) =>
+      ready != old.ready || notReady != old.notReady || unknown != old.unknown;
+}
+
+class DirectoryComparison extends StatelessWidget {
+  final List<Map<String, dynamic>> items;
+  const DirectoryComparison({super.key, required this.items});
+  String describe(dynamic value) {
+    if (value == null) return 'Not available';
+    if (value is List) {
+      if (value.isEmpty) return 'Not recorded';
+      return value.map(describe).join('\n\n');
+    }
+    if (value is Map) {
+      return value.entries
+          .where(
+            (e) =>
+                !e.key.toString().endsWith('_id') &&
+                ![
+                  'id',
+                  'record_version',
+                  'created_at',
+                  'updated_at',
+                  'institution_id',
+                ].contains(e.key),
+          )
+          .map((e) => '${fieldLabel(e.key.toString())}: ${describe(e.value)}')
+          .join('\n');
+    }
+    return '$value';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = {
+      'cgpa': 'Current CGPA',
+      'class10_percentage': '10th percentage',
+      'class12_percentage': '12th / Intermediate percentage',
+      'diploma_percentage': 'Diploma percentage',
+      'active_backlogs': 'Active backlogs',
+      'historical_backlogs': 'Historical backlogs',
+      'semesters': 'Semester results',
+      'backlog_history': 'Backlog attempts & clearances',
+      'skills': 'Skills',
+      'certifications': 'Certifications',
+      'projects': 'Projects',
+      'internships': 'Internships',
+      'placement-preferences': 'Placement preferences',
+    };
+    return Dialog(
+      child: SizedBox(
+        width: 1200,
+        height: 700,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Compare students',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close comparison',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Table(
+                    defaultColumnWidth: const FixedColumnWidth(250),
+                    border: TableBorder.all(color: directoryLine),
+                    children: [
+                      TableRow(
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFEDF4FF),
+                        ),
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.all(14),
+                            child: Text('Student'),
+                          ),
+                          for (final item in items)
+                            Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Text(
+                                item['name'],
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      for (final entry in sections.entries)
+                        TableRow(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Text(
+                                entry.value,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            for (final item in items)
+                              Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: SelectableText(
+                                  describe(item[entry.key]),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    height: 1.5,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class DirectoryImportDialog extends StatefulWidget {
+  const DirectoryImportDialog({super.key});
+  @override
+  State<DirectoryImportDialog> createState() => _DirectoryImportDialogState();
+}
+
+class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
+  dynamic job;
+  bool busy = false;
+  String? error;
+  String sheet = 'Student master';
+  final Map<String, dynamic> decisions = {};
+  List<dynamic> get conflicts => job?['summary']?['conflicts'] ?? [];
+  void choose(String key, String field, dynamic value) => setState(() {
+    decisions.putIfAbsent(key, () => <String, dynamic>{});
+    decisions[key][field] = value;
+  });
+  Future<void> reviewDuplicates() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await api.request(
+        '/v1/students/import/review',
+        method: 'POST',
+        data: {'job_id': job['id'], 'decisions': decisions},
+      );
+      if (mounted) setState(() => job = result);
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget duplicateReview(dynamic conflict) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${conflict['student_code']} · ${conflict['sheet']} row ${conflict['row']}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          Text('${conflict['message']}'),
+          if (conflict['candidates'] != null)
+            DropdownButtonFormField<String>(
+              initialValue: decisions[conflict['key']]?['target_id'],
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Matching student'),
+              items: [
+                for (final c in conflict['candidates'])
+                  DropdownMenuItem(
+                    value: c['id'],
+                    child: Text('${c['student_code']} · ${c['name']}'),
+                  ),
+              ],
+              onChanged: busy
+                  ? null
+                  : (v) => choose(conflict['key'], 'target_id', v),
+            ),
+          if ((conflict['fields'] as List).isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columns: const [
+                  DataColumn(label: Text('Field')),
+                  DataColumn(label: Text('Existing')),
+                  DataColumn(label: Text('From Excel')),
+                ],
+                rows: [
+                  for (final f in conflict['fields'])
+                    DataRow(
+                      cells: [
+                        DataCell(Text(fieldLabel(f['field']))),
+                        DataCell(Text('${f['existing'] ?? 'Empty'}')),
+                        DataCell(Text('${f['incoming'] ?? 'Empty'}')),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          DropdownButtonFormField<String>(
+            initialValue: decisions[conflict['key']]?['action'],
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Your decision (required)',
+            ),
+            items: [
+              const DropdownMenuItem(
+                value: 'skip',
+                child: Text('Skip row (master: skip student)'),
+              ),
+              if (conflict['immutable'] != true) ...[
+                const DropdownMenuItem(
+                  value: 'fill_empty',
+                  child: Text('Merge: fill empty fields only'),
+                ),
+                const DropdownMenuItem(
+                  value: 'overwrite',
+                  child: Text('Merge: replace supplied values'),
+                ),
+              ],
+            ],
+            onChanged: busy
+                ? null
+                : (v) => choose(conflict['key'], 'action', v),
+          ),
+        ],
+      ),
+    ),
+  );
+  Future<void> preview() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['xlsx', 'csv'],
+    );
+    if (file == null) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await api.request(
+        '/v1/students/import/preview',
+        method: 'POST',
+        data: FormData.fromMap({
+          'partial_success': false,
+          'csv_sheet': sheet,
+          'file': MultipartFile.fromBytes(
+            await file.readAsBytes(),
+            filename: file.name,
+          ),
+        }),
+      );
+      if (mounted) {
+        setState(() {
+          job = result;
+          decisions.clear();
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Import complete student profiles'),
+    content: SizedBox(
+      width: 700,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Download the Excel template, fill the relevant sheets, then preview and resolve duplicates before saving. Blank cells preserve existing values. Aadhaar is masked in review and exports. Upload actual documents and photos separately in Student 360.',
+            ),
+            const SizedBox(height: 18),
+            DropdownButtonFormField<String>(
+              initialValue: sheet,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Target sheet for CSV files',
+              ),
+              items: [
+                for (final name in [
+                  'Student master',
+                  'Contacts',
+                  'Guardians',
+                  'Class 10',
+                  'Class 12',
+                  'Diploma',
+                  'Degree',
+                  'Semesters',
+                  'Subjects',
+                  'Backlogs',
+                  'Skills',
+                  'Certifications',
+                  'Addresses',
+                  'Emergency contacts',
+                  'Identity',
+                  'Academic gaps',
+                  'Languages',
+                  'Training',
+                  'Achievements',
+                  'Activities',
+                  'Projects',
+                  'Project members',
+                  'Internships',
+                  'Work experience',
+                  'Placement preferences',
+                  'Consent',
+                ])
+                  DropdownMenuItem(value: name, child: Text(name)),
+              ],
+              onChanged: (v) => setState(() => sheet = v!),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          try {
+                            final bytes = await api.request(
+                              '/v1/students/import/template',
+                              responseType: ResponseType.bytes,
+                            );
+                            await saveDownload(
+                              List<int>.from(bytes),
+                              'student360-template.xlsx',
+                            );
+                          } catch (e) {
+                            if (mounted) setState(() => error = errorText(e));
+                          }
+                        },
+                  icon: const Icon(Icons.download, size: 18),
+                  label: const Text('Download Excel template'),
+                ),
+                FilledButton.icon(
+                  onPressed: busy ? null : preview,
+                  icon: const Icon(Icons.upload_file, size: 18),
+                  label: const Text('Choose file & preview'),
+                ),
+              ],
+            ),
+            if (busy)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: LinearProgressIndicator(),
+              ),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(error!, style: const TextStyle(color: Colors.red)),
+              ),
+            if (job != null) ...[
+              const SizedBox(height: 18),
+              Text(
+                'Status: ${job['status']} · ${job['summary']?['created'] ?? 0} new · ${job['summary']?['updated'] ?? 0} updates · ${job['summary']?['skipped'] ?? 0} unchanged/skipped · ${conflicts.length} conflicts',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (job['status'] == 'committed')
+                Text(
+                  '${job['summary']?['committed_rows'] ?? 0} records saved successfully.',
+                ),
+              for (final conflict in conflicts) duplicateReview(conflict),
+              if (conflicts.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed:
+                      busy ||
+                          conflicts.any(
+                            (c) =>
+                                decisions[c['key']]?['action'] == null ||
+                                (c['candidates'] != null &&
+                                    decisions[c['key']]?['action'] != 'skip' &&
+                                    decisions[c['key']]?['target_id'] == null),
+                          )
+                      ? null
+                      : reviewDuplicates,
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: const Text('Apply choices & validate again'),
+                ),
+              if (conflicts.isEmpty && job['status'] != 'committed') ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Validated row preview',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                for (final row in job['summary']?['preview_rows'] ?? [])
+                  ExpansionTile(
+                    dense: true,
+                    title: Text(
+                      '${row['student_code']} · ${row['sheet']} row ${row['row']}',
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: SelectableText(
+                          (row['values'] as Map).entries
+                              .map(
+                                (e) =>
+                                    '${fieldLabel(e.key)}: ${e.value ?? 'Empty'}',
+                              )
+                              .join('\n'),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+              for (final row in job['errors'] ?? [])
+                ListTile(
+                  dense: true,
+                  leading: const Icon(
+                    Icons.error_outline,
+                    color: Colors.red,
+                    size: 18,
+                  ),
+                  title: Text('${row['sheet']} · row ${row['row']}'),
+                  subtitle: Text('${row['error']}'),
+                ),
+            ],
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: busy ? null : () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
+      if (job != null &&
+          job['status'] == 'preview' &&
+          conflicts.isEmpty &&
+          (job['errors'] as List).isEmpty)
+        FilledButton(
+          onPressed: busy
+              ? null
+              : () async {
+                  setState(() => busy = true);
+                  try {
+                    final result = await api.request(
+                      '/v1/students/import/commit',
+                      method: 'POST',
+                      data: {'job_id': job['id']},
+                    );
+                    if (mounted) setState(() => job = result);
+                  } catch (e) {
+                    if (mounted) setState(() => error = errorText(e));
+                  } finally {
+                    if (mounted) setState(() => busy = false);
+                  }
+                },
+          child: const Text('Confirm & import validated records'),
+        ),
+    ],
+  );
+}

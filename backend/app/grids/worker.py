@@ -15,6 +15,8 @@ async def run(id,bind):
         actor=await session.get(User,job.actor_id)
         try:
             if not actor or not actor.active or actor.institution_id!=job.institution_id or 'reports.read'not in await permissions(session,actor):raise ValueError('Export authorization unavailable')
+            from ..operations.export_authorization import authorize
+            await authorize(session,actor,job.request_data['fields'],job.request_data['grid_module'],job.institution_id)
             job.status='processing';await session.commit()
             folder=Path(settings().storage_path)/'exports';folder.mkdir(parents=True,exist_ok=True)
             fields=job.request_data['fields'];rows=job.request_data['rows'];fmt=job.request_data['format'];key=str(uuid.uuid4())+'.'+fmt;path=folder/key

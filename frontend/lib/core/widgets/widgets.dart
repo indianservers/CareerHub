@@ -17,7 +17,7 @@ class Brand extends StatelessWidget {
       ),
       const SizedBox(width: 10),
       Text(
-        'CampusHub',
+        'Career Hub',
         style: TextStyle(
           fontWeight: FontWeight.w800,
           fontSize: 22,
@@ -30,8 +30,16 @@ class Brand extends StatelessWidget {
 
 class Remote extends StatefulWidget {
   final String path;
+  final String method;
+  final Map<String, dynamic>? data;
   final Widget Function(dynamic, VoidCallback) builder;
-  const Remote({super.key, required this.path, required this.builder});
+  const Remote({
+    super.key,
+    required this.path,
+    required this.builder,
+    this.method = 'GET',
+    this.data,
+  });
   @override
   State<Remote> createState() => _RemoteState();
 }
@@ -47,14 +55,20 @@ class _RemoteState extends State<Remote> {
   @override
   void didUpdateWidget(Remote old) {
     super.didUpdateWidget(old);
-    if (old.path != widget.path) {
+    if (old.path != widget.path ||
+        old.method != widget.method ||
+        jsonEncode(old.data) != jsonEncode(widget.data)) {
       reload();
     }
   }
 
   void reload() {
     setState(() {
-      future = api.request(widget.path);
+      future = api.request(
+        widget.path,
+        method: widget.method,
+        data: widget.data,
+      );
     });
   }
 
@@ -185,18 +199,75 @@ class Empty extends StatelessWidget {
 }
 
 class Status extends StatelessWidget {
- final String value;
- const Status(this.value,{super.key});
- @override Widget build(BuildContext context){
-  final normalized=value.toLowerCase().replaceAll(' ','_');
-  final positive={'active','verified','confirmed','cleared','eligible','selected','placed','accepted','joined','present','passed'};
-  final negative={'ineligible','rejected','failed','absent','declined','withdrawn','cancelled'};
-  final waiting={'pending','data_incomplete','incomplete','verification_pending','on_hold','draft','not_marked','expired'};
-  final purple={'shortlisted','offer_released','released','approved'};
-  final color=positive.contains(normalized)?const Color(0xFF087F5B):negative.contains(normalized)?const Color(0xFFBC3347):waiting.contains(normalized)?const Color(0xFF8C5B00):purple.contains(normalized)?const Color(0xFF7043BD):blue;
-  final label=normalized=='pending'?'Pending':fieldLabel(value);
-  return Semantics(label:label,child:Container(padding:const EdgeInsets.symmetric(horizontal:7,vertical:3),decoration:BoxDecoration(color:color.withValues(alpha:.09),borderRadius:BorderRadius.circular(5)),child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,fontWeight:FontWeight.w600,color:color))));
- }
+  final String value;
+  const Status(this.value, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final normalized = value.toLowerCase().replaceAll(' ', '_');
+    final positive = {
+      'active',
+      'verified',
+      'confirmed',
+      'cleared',
+      'eligible',
+      'selected',
+      'placed',
+      'accepted',
+      'joined',
+      'present',
+      'passed',
+    };
+    final negative = {
+      'ineligible',
+      'rejected',
+      'failed',
+      'absent',
+      'declined',
+      'withdrawn',
+      'cancelled',
+    };
+    final waiting = {
+      'pending',
+      'data_incomplete',
+      'incomplete',
+      'verification_pending',
+      'on_hold',
+      'draft',
+      'not_marked',
+      'expired',
+    };
+    final purple = {'shortlisted', 'offer_released', 'released', 'approved'};
+    final color = positive.contains(normalized)
+        ? const Color(0xFF087F5B)
+        : negative.contains(normalized)
+        ? const Color(0xFFBC3347)
+        : waiting.contains(normalized)
+        ? const Color(0xFF8C5B00)
+        : purple.contains(normalized)
+        ? const Color(0xFF7043BD)
+        : blue;
+    final label = normalized == 'pending' ? 'Pending' : fieldLabel(value);
+    return Semantics(
+      label: label,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .09),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class Info extends StatelessWidget {

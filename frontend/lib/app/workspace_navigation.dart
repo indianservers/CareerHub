@@ -35,6 +35,7 @@ class WorkspaceNavigation extends ChangeNotifier {
             ),
           ),
         );
+        if (recent.length > 5) recent.removeRange(5, recent.length);
         collapsed = data['collapsed'] == true;
       }
     } catch (_) {}
@@ -53,7 +54,7 @@ class WorkspaceNavigation extends ChangeNotifier {
           'layout': {
             'favorites': favorites.toList(),
             'pinned': pinned.toList(),
-            'recent': recent.take(12).toList(),
+            'recent': recent.take(5).toList(),
             'collapsed': collapsed,
           },
           if (version != null) 'expected_version': version,
@@ -68,7 +69,7 @@ class WorkspaceNavigation extends ChangeNotifier {
     if (owner == null) return;
     recent.removeWhere((v) => v['path'] == path);
     recent.insert(0, {'path': path, 'label': label});
-    if (recent.length > 12) recent.removeLast();
+    if (recent.length > 5) recent.removeRange(5, recent.length);
     save();
   }
 }
@@ -152,10 +153,6 @@ Future<void> openWorkspaceCommands(
                         ),
                         onTap: () {
                           Navigator.pop(c);
-                          workspaceNavigation.remember(
-                            match['path'],
-                            '${match['label']}',
-                          );
                           if (match['student_id'] != null) {
                             showStudentGridPreview(
                               context,
@@ -171,7 +168,7 @@ Future<void> openWorkspaceCommands(
                       const ListTile(
                         dense: true,
                         title: Text(
-                          'Recent records & pages',
+                          'Recent Pages · Last 5',
                           style: TextStyle(color: muted, fontSize: 12),
                         ),
                       ),

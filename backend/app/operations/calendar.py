@@ -1,14 +1,15 @@
 from datetime import datetime,timedelta,timezone
 from uuid import UUID
 from fastapi import APIRouter,Depends,HTTPException,Request,Query
-from sqlalchemy import select
+from sqlalchemy import select,func
 from ..core import db
 from ..models import now
 from ..security import require
 from .models import CalendarEvent,CalendarResource,RescheduleProposal,DriveEvent,Drive,HR
 from .schemas import CalendarInput
 from . import service as svc
-from ..student360.placement_models import Interview
+from ..student360.placement_models import Interview,Offer,Application,JobRole
+from ..models import Student
 
 router=APIRouter(prefix='/api/v1/operations',tags=['Recruitment calendar'])
 
@@ -27,13 +28,42 @@ async def events(date_from:datetime|None=None,date_to:datetime|None=None,company
     if date_from:query=query.where(CalendarEvent.ends_at>=date_from)
     if date_to:query=query.where(CalendarEvent.starts_at<=date_to)
     if company_id:query=query.where(Drive.company_id==svc.student_svc.valid_id(company_id))
-    if status:query=query.where(Drive.status==status)
+    if status:query=query.where(CalendarEvent.status==status)
     if event_type:query=query.where(CalendarEvent.event_type==event_type)
     if hr_contact_id:query=query.where(CalendarEvent.hr_contact_id==svc.student_svc.valid_id(hr_contact_id))
     if student_id:query=query.where(select(Interview.id).where(Interview.calendar_event_id==CalendarEvent.id,Interview.student_id==svc.student_svc.valid_id(student_id),Interview.institution_id==actor.institution_id).exists())
-    rows=(await session.scalars(query.order_by(CalendarEvent.starts_at).offset((page-1)*size).limit(size))).all()
+    rows=(await session.scalars(query.order_by(CalendarEvent.starts_at).limit(10001))).all()
     if department_id:rows=[row for row in rows if department_id in row.department_ids]
-    return {'items':[svc.raw(row)for row in rows]}
+    items=[svc.raw(row)for row in rows]
+    # Milestones derive from authoritative records and are edited through their source workflow.
+    for event_kind,column in [('application_deadline',Drive.application_end),('offer_deadline',Offer.acceptance_deadline),('joining_date',Offer.joining_date)]:
+        if event_type and event_type!=event_kind:continue
+        if event_kind=='application_deadline':
+            source=select(Drive.id,Drive.id.label('drive_id'),Drive.title,column.label('stamp'),Drive.status).where(Drive.institution_id==actor.institution_id,Drive.status.not_in(['draft','cancelled','archived']),column.is_not(None))
+            if company_id:source=source.where(Drive.company_id==company_id)
+            if hr_contact_id:source=source.where(Drive.hr_contact_id==hr_contact_id)
+            if student_id or department_id:
+                students=select(Student.id).where(Student.institution_id==actor.institution_id)
+                if student_id:students=students.where(Student.id==student_id)
+                if department_id:students=students.where(Student.department_id==department_id)
+                source=source.where(Drive.id.in_(select(JobRole.drive_id).join(Application,Application.job_role_id==JobRole.id).where(Application.student_id.in_(students),Application.institution_id==actor.institution_id)))
+        else:
+            source=select(Offer.id,Drive.id.label('drive_id'),Drive.title,column.label('stamp'),Offer.status).join(Application,Application.id==Offer.application_id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).join(Student,Student.id==Offer.student_id).where(Offer.institution_id==actor.institution_id,Offer.status.in_(['released','viewed','accepted','joined']),column.is_not(None))
+            if event_kind=='joining_date':source=source.where(Offer.status.in_(['accepted','joined']))
+            if company_id:source=source.where(Drive.company_id==company_id)
+            if hr_contact_id:source=source.where(Drive.hr_contact_id==hr_contact_id)
+            if student_id:source=source.where(Offer.student_id==student_id)
+            if department_id:source=source.where(Student.department_id==department_id)
+        if date_from:source=source.where(func.date(column)>=date_from.date())
+        if date_to:source=source.where(func.date(column)<=date_to.date())
+        if status:source=source.where((Drive.status if event_kind=='application_deadline'else Offer.status)==status)
+        for row in(await session.execute(source.order_by(column).limit(10001))).mappings():
+            stamp=row['stamp']
+            if not isinstance(stamp,datetime):stamp=datetime.combine(stamp,datetime.min.time(),tzinfo=timezone.utc)
+            elif stamp.tzinfo is None:stamp=stamp.replace(tzinfo=timezone.utc)
+            items.append({'id':event_kind+':'+row['id'],'drive_id':row['drive_id'],'title':row['title']+' · '+event_kind.replace('_',' '),'event_type':event_kind,'starts_at':stamp,'ends_at':stamp+timedelta(minutes=1),'status':row['status'],'read_only':True,'source_id':row['id']})
+    items.sort(key=lambda item:(item['starts_at'].replace(tzinfo=timezone.utc),item['id']))
+    return {'items':items[(page-1)*size:page*size],'total':len(items),'page':page,'truncated':len(items)>page*size,'limit_notice':'Narrow the calendar date range if more records remain.'}
 
 
 @router.post('/calendar',status_code=201)
@@ -95,5 +125,7 @@ async def reschedule(id:UUID,data:dict,request:Request,actor=Depends(require('co
     before={'starts_at':row.starts_at.isoformat(),'ends_at':row.ends_at.isoformat()}
     await svc.version(session,row,proposal.expected_version)
     row.starts_at,row.ends_at=proposal.starts_at,proposal.ends_at;proposal.used=True
+    from ..lifecycle.service import notify
+    notify(session,actor,'calendar.rescheduled',row,{'drive_id':row.drive_id,'audience':'applicants'})
     session.add(DriveEvent(institution_id=actor.institution_id,drive_id=row.drive_id,actor_id=actor.id,event_type='rescheduled',detail={'before':before,'after':{'starts_at':row.starts_at.isoformat(),'ends_at':row.ends_at.isoformat()},'event_id':row.id}))
     svc.audit(session,request,actor,'calendar.reschedule',row,{'before':before,'notifications_sent':False});await session.commit();return {**svc.raw(row),'notifications_sent':False}

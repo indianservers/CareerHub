@@ -1,6 +1,6 @@
 {
-    "name": "CampusHub PlacementOfficer",
-    "short_name": "CampusHub",
+    "name": "Career Hub PlacementOfficer",
+    "short_name": "Career Hub",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#101F3D",

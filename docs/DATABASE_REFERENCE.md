@@ -1,6 +1,6 @@
 # Database reference
 
-Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed PostgreSQL schema.
+Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local PostgreSQL schema.
 
 ## academic_batches
 
@@ -86,6 +86,81 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
 
+## communication_batches
+
+- `actor_id`: CHAR(32); required; references users.id
+- `idempotency_key`: VARCHAR(100); required
+- `fingerprint`: VARCHAR(64); required
+- `channel`: VARCHAR(20); required
+- `status`: VARCHAR(30); required
+- `audience`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## communication_channels
+
+- `channel`: VARCHAR(20); required
+- `mode`: VARCHAR(20); required
+- `sender`: VARCHAR(254); required
+- `enabled`: BOOLEAN; required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## communication_consents
+
+- `student_id`: CHAR(32); required; references students.id
+- `channel`: VARCHAR(20); required
+- `allowed`: BOOLEAN; required
+- `source`: VARCHAR(200); required
+- `changed_by`: CHAR(32); required; references users.id
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## communication_deliveries
+
+- `batch_id`: CHAR(32); references communication_batches.id
+- `event_id`: CHAR(32); references placement_notification_events.id
+- `student_id`: CHAR(32); required; references students.id
+- `user_id`: CHAR(32); references users.id
+- `channel`: VARCHAR(20); required
+- `subject`: VARCHAR(200); required
+- `body`: TEXT; required
+- `category`: VARCHAR(80); required
+- `priority`: VARCHAR(20); required
+- `status`: VARCHAR(30); required
+- `read_at`: DATETIME
+- `attempts`: INTEGER; required
+- `next_attempt_at`: DATETIME
+- `provider_id`: VARCHAR(200)
+- `error_code`: VARCHAR(80)
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## communication_templates
+
+- `key`: VARCHAR(80); required
+- `name`: VARCHAR(160); required
+- `channel`: VARCHAR(20); required
+- `subject`: VARCHAR(200); required
+- `body`: TEXT; required
+- `provider_template`: VARCHAR(160)
+- `language`: VARCHAR(15); required
+- `approved`: BOOLEAN; required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## companies
 
 - `name`: VARCHAR(200); required
@@ -108,6 +183,11 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `record_version`: INTEGER
 - `archived_at`: DATETIME
 - `relationship_owner_id`: CHAR(32); references users.id
+- `description`: TEXT
+- `address`: TEXT
+- `notes`: TEXT
+- `tags`: VARCHAR(1000)
+- `hiring_status`: VARCHAR(30)
 
 ## company_export_templates
 
@@ -139,6 +219,13 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `record_version`: INTEGER
 - `is_primary`: BOOLEAN
 - `archived_at`: DATETIME
+- `alternate_email`: VARCHAR(254)
+- `office_phone`: VARCHAR(30)
+- `extension`: VARCHAR(15)
+- `linkedin_url`: VARCHAR(300)
+- `tags`: VARCHAR(1000)
+- `notes`: TEXT
+- `assigned_owner_id`: CHAR(32); references users.id
 
 ## company_job_openings
 
@@ -193,6 +280,9 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
+- `details`: JSON
+- `occurred_at`: DATETIME
+- `request_key`: VARCHAR(80)
 
 ## company_relationship_history
 
@@ -217,6 +307,31 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 
 - `name`: VARCHAR(150); required
 - `semesters`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## crm_follow_ups
+
+- `company_id`: CHAR(32); required; references companies.id
+- `contact_id`: CHAR(32); references company_hr_contacts.id
+- `drive_id`: CHAR(32); references recruitment_drives.id
+- `title`: VARCHAR(200); required
+- `due_at`: DATETIME; required
+- `assigned_to`: CHAR(32); required; references users.id
+- `created_by`: CHAR(32); required; references users.id
+- `priority`: VARCHAR(20); required
+- `channel`: VARCHAR(20); required
+- `notes`: TEXT; required
+- `reminder_minutes`: INTEGER
+- `reminder_state`: VARCHAR(20); required
+- `reminder_delivered_at`: DATETIME
+- `status`: VARCHAR(20); required
+- `completed_at`: DATETIME
+- `completed_by`: CHAR(32); references users.id
+- `record_version`: INTEGER; required
+- `source_event_id`: CHAR(32); references company_relationship_events.id
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -850,6 +965,8 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
+- `competition`: VARCHAR(180)
+- `rank`: VARCHAR(40)
 
 ## student_addresses
 
@@ -873,6 +990,8 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `verified_at`: DATETIME
 - `record_version`: INTEGER
 - `archived_at`: DATETIME
+- `district`: VARCHAR(100)
+- `village_town`: VARCHAR(100)
 
 ## student_applications
 
@@ -1135,6 +1254,24 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `verified_at`: DATETIME
 - `record_version`: INTEGER
 - `archived_at`: DATETIME
+- `address`: TEXT
+
+## student_identity_details
+
+- `aadhaar_number`: VARCHAR(12)
+- `apaar_id`: VARCHAR(40)
+- `abc_id`: VARCHAR(40)
+- `passport_number`: VARCHAR(30)
+- `verification`: VARCHAR(20); required
+- `verified_by`: CHAR(32); references users.id
+- `verified_at`: DATETIME
+- `student_id`: CHAR(32); required; references students.id
+- `record_version`: INTEGER; required
+- `archived_at`: DATETIME
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
 
 ## student_import_jobs
 
@@ -1145,6 +1282,17 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `rows`: JSON; required
 - `errors`: JSON; required
 - `summary`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## student_intake_drafts
+
+- `owner_id`: CHAR(32); required; references users.id
+- `payload`: JSON; required
+- `record_version`: INTEGER; required
+- `student_id`: CHAR(32); references students.id
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -1172,6 +1320,7 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `verified_at`: DATETIME
 - `record_version`: INTEGER
 - `archived_at`: DATETIME
+- `completion_document_id`: CHAR(32); references student_documents.id
 
 ## student_interviews
 
@@ -1268,6 +1417,52 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `approved_by`: CHAR(32); references users.id
 - `released_by`: CHAR(32); references users.id
 
+## student_placement_preferences
+
+- `placement_opt_in`: BOOLEAN
+- `higher_study_plans`: TEXT
+- `entrepreneurship_plans`: TEXT
+- `preferred_roles`: VARCHAR(500)
+- `preferred_industries`: VARCHAR(500)
+- `preferred_locations`: VARCHAR(500)
+- `relocation_willing`: BOOLEAN
+- `work_arrangement`: VARCHAR(30)
+- `shift_preference`: VARCHAR(80)
+- `expected_salary`: NUMERIC(14, 2)
+- `salary_currency`: VARCHAR(8)
+- `joining_availability`: DATE
+- `portfolio_url`: VARCHAR(500)
+- `linkedin_url`: VARCHAR(500)
+- `github_url`: VARCHAR(500)
+- `verification`: VARCHAR(20); required
+- `verified_by`: CHAR(32); references users.id
+- `verified_at`: DATETIME
+- `student_id`: CHAR(32); required; references students.id
+- `record_version`: INTEGER; required
+- `archived_at`: DATETIME
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## student_profile_consent
+
+- `profile_declaration`: BOOLEAN
+- `recruiter_sharing_consent`: BOOLEAN
+- `consent_date`: DATE
+- `record_owner`: VARCHAR(160)
+- `source_of_entry`: VARCHAR(100)
+- `verification`: VARCHAR(20); required
+- `verified_by`: CHAR(32); references users.id
+- `verified_at`: DATETIME
+- `student_id`: CHAR(32); required; references students.id
+- `record_version`: INTEGER; required
+- `archived_at`: DATETIME
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## student_project_members
 
 - `project_id`: CHAR(32); required; references student_projects.id
@@ -1306,6 +1501,8 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `verified_at`: DATETIME
 - `record_version`: INTEGER
 - `archived_at`: DATETIME
+- `domain`: VARCHAR(120)
+- `role`: VARCHAR(120)
 
 ## student_qualifications
 
@@ -1340,6 +1537,7 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `record_version`: INTEGER
 - `archived_at`: DATETIME
 - `grading_scheme_id`: CHAR(32); references grading_schemes.id
+- `medium`: VARCHAR(80)
 
 ## student_semesters
 
@@ -1365,6 +1563,8 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `remarks`: TEXT
 - `degree_enrollment_id`: CHAR(32); references student_degree_enrollments.id
 - `grading_scheme_id`: CHAR(32); references grading_schemes.id
+- `percentage`: NUMERIC(6, 3)
+- `marksheet_document_id`: CHAR(32); references student_documents.id
 
 ## student_skills
 
@@ -1386,6 +1586,7 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `record_version`: INTEGER
 - `archived_at`: DATETIME
 - `skill_catalog_id`: CHAR(32); references skill_catalog.id
+- `assessment_score`: NUMERIC(6, 2)
 
 ## student_subject_attempts
 
@@ -1506,6 +1707,22 @@ Generated from SQLAlchemy metadata. Migrations 0001–0010 define the deployed P
 - `created_by`: CHAR(32); references users.id
 - `updated_by`: CHAR(32); references users.id
 - `verified_by`: CHAR(32); references users.id
+- `blood_group`: VARCHAR(8)
+- `mother_tongue`: VARCHAR(80)
+- `college_name`: VARCHAR(200)
+- `programme`: VARCHAR(120)
+- `degree_name`: VARCHAR(120)
+- `branch`: VARCHAR(120)
+- `academic_regulation`: VARCHAR(80)
+- `current_year`: INTEGER
+- `current_semester`: INTEGER
+- `accommodation_type`: VARCHAR(30)
+- `hostel_name`: VARCHAR(160)
+- `hostel_block`: VARCHAR(60)
+- `hostel_room`: VARCHAR(40)
+- `transport_required`: BOOLEAN
+- `transport_route`: VARCHAR(160)
+- `boarding_point`: VARCHAR(160)
 
 ## user_role_assignments
 
