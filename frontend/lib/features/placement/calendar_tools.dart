@@ -129,11 +129,12 @@ class _CalendarChoiceDialogState extends State<_CalendarChoiceDialog> {
         error = '';
       });
     } catch (e) {
-      if (mounted && g == generation)
+      if (mounted && g == generation) {
         setState(() {
           busy = false;
           error = errorText(e);
         });
+      }
     }
   }
 
@@ -287,6 +288,13 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
       setState(() => error = 'End time must be after start time');
       return;
     }
+    if (!calendarValidWall(start, widget.zone) ||
+        !calendarValidWall(end, widget.zone)) {
+      setState(
+        () => error = 'This local time does not exist because of a daylight-saving change. Choose another time.',
+      );
+      return;
+    }
     setState(() {
       busy = true;
       error = null;
@@ -331,11 +339,12 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
         ? null
         : () async {
             final selected = await calendarPickWall(context, value);
-            if (selected != null)
+            if (selected != null) {
               setState(() {
                 update(selected);
                 dirty = true;
               });
+            }
           },
     icon: const Icon(Icons.schedule),
     label: Text('$label: ${calendarDateLabel(value)} ${calendarClock(value)}'),
@@ -521,12 +530,14 @@ class CalendarEventPanel extends StatefulWidget {
   final Map<String, dynamic> event, catalog;
   final String zone;
   final Future<void> Function() onReschedule;
+  final Future<void> Function(DateTime)? onChangeEnd;
   const CalendarEventPanel({
     super.key,
     required this.event,
     required this.catalog,
     required this.zone,
     required this.onReschedule,
+    this.onChangeEnd,
   });
   @override
   State<CalendarEventPanel> createState() => _CalendarEventPanelState();
@@ -534,6 +545,7 @@ class CalendarEventPanel extends StatefulWidget {
 
 class _CalendarEventPanelState extends State<CalendarEventPanel> {
   Map<String, dynamic> data = {}, planning = {};
+  List<dynamic> syncRecords = [];
   final notes = TextEditingController(), meeting = TextEditingController();
   final checklist = <String, bool>{
     for (final name in [
@@ -551,16 +563,48 @@ class _CalendarEventPanelState extends State<CalendarEventPanel> {
   int version = 0, buffer = 0, reminder = 30;
   String live = 'scheduled', error = '';
   bool loading = true, busy = false, changed = false;
+  String initialValues = '';
+  Map<String, dynamic> get values => {
+    'notes': notes.text,
+    'meeting_url': meeting.text,
+    'checklist': checklist,
+    'rsvp': rsvp,
+    'predecessor_ids': predecessors,
+    'buffer_minutes': buffer,
+    'reminder_minutes': [reminder],
+    'live_state': live,
+    'series_id': planning['series_id'] ?? '',
+  };
+  bool get dirty =>
+      !loading &&
+      initialValues.isNotEmpty &&
+      jsonEncode(values) != initialValues;
   bool get editable =>
       api.can('companies.write') && widget.event['read_only'] != true;
   @override
   void initState() {
     super.initState();
+    workspaceDrafts[this] = (dirty: () => dirty, busy: () => busy);
+    notes.addListener(onTextChanged);
+    meeting.addListener(onTextChanged);
     load();
+  }
+
+  void onTextChanged() {
+    if (mounted && !loading) {
+      setState(() {});
+    }
+  }
+
+  Future<void> close() async {
+    if (busy) return;
+    if (dirty && !await confirmDiscardChanges(context)) return;
+    if (mounted) Navigator.pop(context, changed);
   }
 
   @override
   void dispose() {
+    workspaceDrafts.remove(this);
     notes.dispose();
     meeting.dispose();
     super.dispose();
@@ -577,6 +621,7 @@ class _CalendarEventPanelState extends State<CalendarEventPanel> {
       );
       if (!mounted) return;
       data = Map<String, dynamic>.from(result);
+      widget.event.addAll(Map<String, dynamic>.from(data['event']));
       final detail = data['detail'];
       planning = Map<String, dynamic>.from(detail?['data'] ?? {});
       version = detail?['record_version'] ?? 0;
@@ -590,13 +635,20 @@ class _CalendarEventPanelState extends State<CalendarEventPanel> {
       reminder =
           (planning['reminder_minutes'] as List? ?? [30]).firstOrNull ?? 30;
       live = planning['live_state'] ?? 'scheduled';
+      final sync = await api.request(
+        '/v1/operations/calendar-connections/events/${widget.event['id']}',
+      );
+      if (!mounted) return;
+      syncRecords = sync['items'];
+      initialValues = jsonEncode(values);
       setState(() => loading = false);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           loading = false;
           error = errorText(e);
         });
+      }
     }
   }
 
@@ -621,7 +673,51 @@ class _CalendarEventPanelState extends State<CalendarEventPanel> {
       );
       version = row['record_version'];
       changed = true;
+      initialValues = jsonEncode(values);
       if (mounted) toast(context, 'Event details saved');
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> publish(String provider) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Publish to ${fieldLabel(provider)}?'),
+        content: Text(
+          '${widget.event['title']}\n${widget.event['starts_at']} – ${widget.event['ends_at']}\n\nCreate or update a private copy in the connected institution account. No attendees or student records are included.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Publish reviewed event'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => busy = true);
+    try {
+      await api.request(
+        '/v1/operations/calendar-connections/$provider/events/${widget.event['id']}/publish',
+        method: 'POST',
+        data: {
+          'expected_version':
+              data['event']?['record_version'] ??
+              widget.event['record_version'],
+        },
+      );
+      final result = await api.request(
+        '/v1/operations/calendar-connections/events/${widget.event['id']}',
+      );
+      if (mounted) setState(() => syncRecords = result['items']);
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
     } finally {
@@ -647,306 +743,369 @@ class _CalendarEventPanelState extends State<CalendarEventPanel> {
           widget.zone,
         );
     final completed = checklist.values.where((v) => v).length;
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * .9,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.event['title'],
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close details',
-                  onPressed: () => Navigator.pop(context, changed),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-          ),
-          if (loading || busy) const LinearProgressIndicator(),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PopScope(
+      canPop: !dirty && !busy,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) close();
+      },
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .9,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
                 children: [
-                  Text(
-                    '${calendarDateLabel(start)} · ${calendarClock(start)} – ${calendarDateLabel(end)} ${calendarClock(end)} · ${widget.zone}',
+                  Expanded(
+                    child: Text(
+                      widget.event['title'],
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      Chip(
-                        label: Text(
-                          calendarTypes[widget.event['event_type']] ??
-                              fieldLabel(widget.event['event_type']),
-                        ),
-                      ),
-                      Chip(
-                        label: Text(
-                          fieldLabel(widget.event['status'] ?? 'scheduled'),
-                        ),
-                      ),
-                    ],
+                  IconButton(
+                    tooltip: 'Close details',
+                    onPressed: close,
+                    icon: const Icon(Icons.close),
                   ),
-                  if (error.isNotEmpty)
-                    Text(error, style: const TextStyle(color: Colors.red)),
-                  Text(
-                    'Coordinator: ${label('users', widget.event['coordinator_id'])}',
-                  ),
-                  Text(
-                    'Resources: ${(widget.event['resource_ids'] as List? ?? []).map((id) => label('resources', id)).join(', ')}',
-                  ),
-                  Text(
-                    'Company: ${label('companies', widget.event['company_id'])}',
-                  ),
-                  Wrap(
-                    spacing: 10,
-                    children: [
-                      if (widget.event['drive_id'] != null)
-                        TextButton.icon(
-                          onPressed: () {
-                            Navigator.pop(context, changed);
-                            context.go('/drives/${widget.event['drive_id']}');
-                          },
-                          icon: const Icon(Icons.open_in_new),
-                          label: const Text('Open recruitment drive'),
-                        ),
-                      if ([
-                        'offer_deadline',
-                        'joining_date',
-                      ].contains(widget.event['event_type']))
-                        TextButton(
-                          onPressed: () {
-                            Navigator.pop(context, changed);
-                            context.go('/offers');
-                          },
-                          child: const Text('Open offers workflow'),
-                        ),
-                      if (editable)
-                        TextButton.icon(
-                          onPressed: () async {
-                            await widget.onReschedule();
-                            if (mounted) {
-                              changed = true;
-                              setState(() {});
-                            }
-                          },
-                          icon: const Icon(Icons.edit_calendar),
-                          label: const Text('Reschedule'),
-                        ),
-                    ],
-                  ),
-                  if (widget.event['read_only'] == true)
-                    const Text(
-                      'This milestone is derived from its source workflow. Update that workflow to change it.',
-                    ),
-                  if (!loading && widget.event['read_only'] != true) ...[
-                    const Divider(),
-                    Text(
-                      'Readiness · $completed / ${checklist.length}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    LinearProgressIndicator(
-                      value: completed / checklist.length,
-                    ),
-                    for (final key in checklist.keys)
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(key),
-                        value: checklist[key],
-                        onChanged: editable
-                            ? (value) => setState(() => checklist[key] = value!)
-                            : null,
-                      ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: meeting,
-                      readOnly: !editable,
-                      decoration: const InputDecoration(
-                        labelText: 'HTTPS meeting link',
-                      ),
-                    ),
-                    if (meeting.text.startsWith('https://'))
-                      TextButton.icon(
-                        onPressed: () => openCrmLink(meeting.text),
-                        icon: const Icon(Icons.video_call_outlined),
-                        label: const Text('Join meeting'),
-                      ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: notes,
-                      readOnly: !editable,
-                      minLines: 2,
-                      maxLines: 5,
-                      decoration: const InputDecoration(
-                        labelText: 'Preparation notes',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
-                      initialValue: buffer,
-                      decoration: const InputDecoration(
-                        labelText: 'Preparation / travel buffer',
-                      ),
-                      items: [
-                        for (final value in {
-                          0,
-                          5,
-                          10,
-                          15,
-                          30,
-                          45,
-                          60,
-                          90,
-                          120,
-                          180,
-                          buffer,
-                        })
-                          DropdownMenuItem(
-                            value: value,
-                            child: Text('$value minutes'),
-                          ),
-                      ],
-                      onChanged: editable
-                          ? (value) => setState(() => buffer = value!)
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
-                      initialValue: reminder,
-                      decoration: const InputDecoration(
-                        labelText: 'In-app reminder',
-                      ),
-                      items: [
-                        for (final value in {0, 5, 15, 30, 60, 1440, reminder})
-                          DropdownMenuItem(
-                            value: value,
-                            child: Text(
-                              value == 0 ? 'At start' : '$value minutes before',
-                            ),
-                          ),
-                      ],
-                      onChanged: editable
-                          ? (value) => setState(() => reminder = value!)
-                          : null,
-                    ),
-                    const Text(
-                      'Reminders appear while the calendar is open. External and background delivery require a connected provider.',
-                      style: TextStyle(color: muted, fontSize: 11),
-                    ),
-                    const SizedBox(height: 12),
-                    CalendarRemoteChoice(
-                      label: 'Required predecessor activity',
-                      path: '$operationsRoot/calendar',
-                      onChanged: (id) {
-                        if (id != null &&
-                            id.isNotEmpty &&
-                            id != widget.event['id'])
-                          setState(() => predecessors.add(id));
-                      },
-                    ),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final id in predecessors)
-                          InputChip(
-                            label: Text('Predecessor ${id.substring(0, 8)}'),
-                            onDeleted: editable
-                                ? () => setState(() => predecessors.remove(id))
-                                : null,
-                          ),
-                      ],
-                    ),
-                    const Divider(),
-                    const Text(
-                      'Recruiter RSVP · manually recorded',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    for (final entry in rsvp.entries)
-                      DropdownButtonFormField<String>(
-                        initialValue: entry.value,
-                        decoration: InputDecoration(labelText: entry.key),
-                        items: [
-                          for (final state in [
-                            'pending',
-                            'accepted',
-                            'declined',
-                            'tentative',
-                          ])
-                            DropdownMenuItem(
-                              value: state,
-                              child: Text(fieldLabel(state)),
-                            ),
-                        ],
-                        onChanged: editable
-                            ? (value) =>
-                                  setState(() => rsvp[entry.key] = value!)
-                            : null,
-                      ),
-                    if (editable)
-                      TextButton(
-                        onPressed: () async {
-                          await showEditor(
-                            context,
-                            'Add RSVP contact',
-                            const [
-                              FieldSpec(
-                                'name',
-                                'Contact name or email',
-                                required: true,
-                              ),
-                            ],
-                            {},
-                            (values) async {
-                              setState(() => rsvp[values['name']] = 'pending');
-                            },
-                          );
-                        },
-                        child: const Text('Add RSVP contact'),
-                      ),
-                    if ((data['affected_students'] as List? ?? []).isNotEmpty)
-                      ExpansionTile(
-                        title: Text(
-                          '${(data['affected_students'] as List).length} affected students',
-                        ),
-                        children: [
-                          for (final student
-                              in (data['affected_students'] as List).take(100))
-                            ListTile(
-                              title: Text(student['name']),
-                              subtitle: Text(student['roll_number']),
-                            ),
-                        ],
-                      ),
-                    if (planning['series_id']?.isNotEmpty == true)
-                      const Text(
-                        'Part of a recurring series. This occurrence can be rescheduled independently.',
-                      ),
-                  ],
                 ],
               ),
             ),
-          ),
-          if (editable)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: FilledButton(
-                onPressed: busy || loading ? null : save,
-                child: const Text('Save event details'),
+            if (loading || busy) const LinearProgressIndicator(),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '${calendarDateLabel(start)} · ${calendarClock(start)} – ${calendarDateLabel(end)} ${calendarClock(end)} · ${widget.zone}',
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        Chip(
+                          label: Text(
+                            calendarTypes[widget.event['event_type']] ??
+                                fieldLabel(widget.event['event_type']),
+                          ),
+                        ),
+                        Chip(
+                          label: Text(
+                            fieldLabel(widget.event['status'] ?? 'scheduled'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (error.isNotEmpty)
+                      Text(error, style: const TextStyle(color: Colors.red)),
+                    Text(
+                      'Coordinator: ${label('users', widget.event['coordinator_id'])}',
+                    ),
+                    Text(
+                      'Resources: ${(widget.event['resource_ids'] as List? ?? []).map((id) => label('resources', id)).join(', ')}',
+                    ),
+                    Text(
+                      'Company: ${label('companies', widget.event['company_id'])}',
+                    ),
+                    Wrap(
+                      spacing: 10,
+                      children: [
+                        if (widget.event['drive_id'] != null)
+                          TextButton.icon(
+                            onPressed: () {
+                              Navigator.pop(context, changed);
+                              context.go('/drives/${widget.event['drive_id']}');
+                            },
+                            icon: const Icon(Icons.open_in_new),
+                            label: const Text('Open recruitment drive'),
+                          ),
+                        if ([
+                          'offer_deadline',
+                          'joining_date',
+                        ].contains(widget.event['event_type']))
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(context, changed);
+                              context.go('/offers');
+                            },
+                            child: const Text('Open offers workflow'),
+                          ),
+                        if (editable)
+                          TextButton.icon(
+                            onPressed: () async {
+                              await widget.onReschedule();
+                              if (mounted) {
+                                changed = true;
+                                setState(() {});
+                              }
+                            },
+                            icon: const Icon(Icons.edit_calendar),
+                            label: const Text('Reschedule'),
+                          ),
+                      ],
+                    ),
+                    if (editable && widget.onChangeEnd != null)
+                      TextButton.icon(
+                        onPressed: () async {
+                          final picked = await calendarPickWall(context, end);
+                          if (picked != null) {
+                            await widget.onChangeEnd!(picked);
+                            await load();
+                            changed = true;
+                          }
+                        },
+                        icon: const Icon(Icons.more_time),
+                        label: const Text('Change duration'),
+                      ),
+                    if (widget.event['read_only'] == true)
+                      const Text(
+                        'This milestone is derived from its source workflow. Update that workflow to change it.',
+                      ),
+                    if (!loading && widget.event['read_only'] != true) ...[
+                      const Text(
+                        'External calendar copies',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      for (final record in syncRecords)
+                        Text(
+                          '${fieldLabel(record['provider'])}: ${record['outdated'] == true ? 'Changes pending publication' : 'Published'} · ${record['synced_at']}',
+                        ),
+                      if (editable)
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final provider in ['google', 'outlook'])
+                              OutlinedButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => publish(provider),
+                                child: Text(
+                                  'Publish to ${fieldLabel(provider)}',
+                                ),
+                              ),
+                          ],
+                        ),
+                      const Text(
+                        'Manual one-way publication. Provider edits are not imported; no attendee invitations are sent.',
+                        style: TextStyle(fontSize: 11, color: muted),
+                      ),
+                      const Divider(),
+                      Text(
+                        'Readiness · $completed / ${checklist.length}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      LinearProgressIndicator(
+                        value: completed / checklist.length,
+                      ),
+                      for (final key in checklist.keys)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(key),
+                          value: checklist[key],
+                          onChanged: editable
+                              ? (value) =>
+                                    setState(() => checklist[key] = value!)
+                              : null,
+                        ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: meeting,
+                        readOnly: !editable,
+                        decoration: const InputDecoration(
+                          labelText: 'HTTPS meeting link',
+                        ),
+                      ),
+                      if (meeting.text.startsWith('https://'))
+                        TextButton.icon(
+                          onPressed: () => openCrmLink(meeting.text),
+                          icon: const Icon(Icons.video_call_outlined),
+                          label: const Text('Join meeting'),
+                        ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: notes,
+                        readOnly: !editable,
+                        minLines: 2,
+                        maxLines: 5,
+                        decoration: const InputDecoration(
+                          labelText: 'Preparation notes',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        initialValue: buffer,
+                        decoration: const InputDecoration(
+                          labelText: 'Preparation / travel buffer',
+                        ),
+                        items: [
+                          for (final value in {
+                            0,
+                            5,
+                            10,
+                            15,
+                            30,
+                            45,
+                            60,
+                            90,
+                            120,
+                            180,
+                            buffer,
+                          })
+                            DropdownMenuItem(
+                              value: value,
+                              child: Text('$value minutes'),
+                            ),
+                        ],
+                        onChanged: editable
+                            ? (value) => setState(() => buffer = value!)
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        initialValue: reminder,
+                        decoration: const InputDecoration(
+                          labelText: 'In-app reminder',
+                        ),
+                        items: [
+                          for (final value in {
+                            0,
+                            5,
+                            15,
+                            30,
+                            60,
+                            1440,
+                            reminder,
+                          })
+                            DropdownMenuItem(
+                              value: value,
+                              child: Text(
+                                value == 0
+                                    ? 'At start'
+                                    : '$value minutes before',
+                              ),
+                            ),
+                        ],
+                        onChanged: editable
+                            ? (value) => setState(() => reminder = value!)
+                            : null,
+                      ),
+                      const Text(
+                        'Reminders appear while the calendar is open. External and background delivery require a connected provider.',
+                        style: TextStyle(color: muted, fontSize: 11),
+                      ),
+                      const SizedBox(height: 12),
+                      CalendarRemoteChoice(
+                        label: 'Required predecessor activity',
+                        path: '$operationsRoot/calendar',
+                        onChanged: (id) {
+                          if (id != null &&
+                              id.isNotEmpty &&
+                              id != widget.event['id']) {
+                            setState(() => predecessors.add(id));
+                          }
+                        },
+                      ),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final id in predecessors)
+                            InputChip(
+                              label: Text('Predecessor ${id.substring(0, 8)}'),
+                              onDeleted: editable
+                                  ? () =>
+                                        setState(() => predecessors.remove(id))
+                                  : null,
+                            ),
+                        ],
+                      ),
+                      const Divider(),
+                      const Text(
+                        'Recruiter RSVP · manually recorded',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      for (final entry in rsvp.entries)
+                        DropdownButtonFormField<String>(
+                          initialValue: entry.value,
+                          decoration: InputDecoration(labelText: entry.key),
+                          items: [
+                            for (final state in [
+                              'pending',
+                              'accepted',
+                              'declined',
+                              'tentative',
+                            ])
+                              DropdownMenuItem(
+                                value: state,
+                                child: Text(fieldLabel(state)),
+                              ),
+                          ],
+                          onChanged: editable
+                              ? (value) =>
+                                    setState(() => rsvp[entry.key] = value!)
+                              : null,
+                        ),
+                      if (editable)
+                        TextButton(
+                          onPressed: () async {
+                            await showEditor(
+                              context,
+                              'Add RSVP contact',
+                              const [
+                                FieldSpec(
+                                  'name',
+                                  'Contact name or email',
+                                  required: true,
+                                ),
+                              ],
+                              {},
+                              (values) async {
+                                setState(
+                                  () => rsvp[values['name']] = 'pending',
+                                );
+                              },
+                            );
+                          },
+                          child: const Text('Add RSVP contact'),
+                        ),
+                      if ((data['affected_students'] as List? ?? []).isNotEmpty)
+                        ExpansionTile(
+                          title: Text(
+                            '${(data['affected_students'] as List).length} affected students',
+                          ),
+                          children: [
+                            for (final student
+                                in (data['affected_students'] as List).take(
+                                  100,
+                                ))
+                              ListTile(
+                                title: Text(student['name']),
+                                subtitle: Text(student['roll_number']),
+                              ),
+                          ],
+                        ),
+                      if (planning['series_id']?.isNotEmpty == true)
+                        const Text(
+                          'Part of a recurring series. This occurrence can be rescheduled independently.',
+                        ),
+                    ],
+                  ],
+                ),
               ),
             ),
-        ],
+            if (editable)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: FilledButton(
+                  onPressed: busy || loading ? null : save,
+                  child: const Text('Save event details'),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -954,17 +1113,31 @@ class _CalendarEventPanelState extends State<CalendarEventPanel> {
 
 String calendarIcsEscape(String value) => value
     .replaceAll('\\', '\\\\')
+    .replaceAll('\r', '')
     .replaceAll('\n', r'\n')
     .replaceAll(',', r'\,')
     .replaceAll(';', r'\;');
 String calendarIcsStamp(dynamic value) =>
-    DateTime.parse('$value')
-        .toUtc()
-        .toIso8601String()
-        .replaceAll(RegExp(r'[-:]'), '')
-        .split('.')
-        .first +
-    'Z';
+    '${DateTime.parse('$value').toUtc().toIso8601String().replaceAll(RegExp(r'[-:]'), '').split('.').first}Z';
+String calendarIcsFold(String line) {
+  final chunks = <String>[];
+  var current = '';
+  var bytes = 0;
+  for (final rune in line.runes) {
+    final char = String.fromCharCode(rune);
+    final length = utf8.encode(char).length;
+    if (bytes + length > 74) {
+      chunks.add(current);
+      current = ' ';
+      bytes = 1;
+    }
+    current += char;
+    bytes += length;
+  }
+  chunks.add(current);
+  return chunks.join('\r\n');
+}
+
 Future<void> exportCalendarIcs(List<Map<String, dynamic>> events) async {
   final lines = <String>[
     'BEGIN:VCALENDAR',
@@ -987,7 +1160,7 @@ Future<void> exportCalendarIcs(List<Map<String, dynamic>> events) async {
   }
   lines.add('END:VCALENDAR');
   await saveDownload(
-    utf8.encode('${lines.join('\r\n')}\r\n'),
+    utf8.encode('${lines.map(calendarIcsFold).join('\r\n')}\r\n'),
     'recruitment-calendar.ics',
   );
 }
@@ -1093,23 +1266,7 @@ class _CalendarToolsDialogState extends State<CalendarToolsDialog> {
                   zone: widget.zone,
                   onChanged: () => changed = true,
                 ),
-                _ => const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'ICS import and export are available.',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    SizedBox(height: 14),
-                    Text(
-                      'Google Calendar: not connected\nMicrosoft Outlook: not connected\nExternal invitation and reminder delivery: not connected',
-                    ),
-                    SizedBox(height: 14),
-                    Text(
-                      'Use Export ICS to add a snapshot to Google Calendar or Outlook. This is a one-time transfer; changes do not synchronize automatically.',
-                    ),
-                  ],
-                ),
+                _ => const CalendarConnectionsPanel(),
               },
             ),
           ),
@@ -1147,10 +1304,7 @@ class _CalendarPreferencesEditorState extends State<CalendarPreferencesEditor> {
         SearchableOptionField(
           label: 'Display timezone',
           value: data['timezone'],
-          options: const {
-            'Asia/Kolkata': 'India · IST (UTC+05:30)',
-            'UTC': 'Coordinated Universal Time · UTC',
-          },
+          options: calendarTimezones(),
           onChanged: (value) => setState(() => data['timezone'] = value),
         ),
         const SizedBox(height: 18),
@@ -1275,7 +1429,7 @@ class _CalendarSlotFinderState extends State<CalendarSlotFinder> {
         },
       );
       if (!mounted) return;
-      final link = Uri.base.resolve(row['path']).toString();
+      final link = calendarBookingUrl(Uri.base, row['path']);
       await showDialog(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -1567,8 +1721,9 @@ class _CalendarBlockEditorState extends State<CalendarBlockEditor> {
                   context,
                   isStart ? start : end,
                 );
-                if (selected != null)
+                if (selected != null) {
                   setState(() => isStart ? start = selected : end = selected);
+                }
               },
               icon: const Icon(Icons.schedule),
               label: Text(
@@ -1654,8 +1809,9 @@ class _CalendarBlockEditorState extends State<CalendarBlockEditor> {
                                 widget.onChanged();
                                 await refresh();
                               } catch (e) {
-                                if (mounted)
+                                if (mounted) {
                                   setState(() => error = errorText(e));
+                                }
                               }
                             }
                           },
@@ -1705,33 +1861,50 @@ class _CalendarLiveDeskState extends State<CalendarLiveDesk> {
       final all = <Map<String, dynamic>>[];
       var page = 1;
       while (true) {
-        final data = await api.request(
+        final result = await api.request(
           '$lifecycleRoot/interviews?${Uri(queryParameters: {'date_from': calendarInstant(widget.anchor, widget.zone).toIso8601String(), 'date_to': calendarInstant(widget.anchor.add(const Duration(days: 1)), widget.zone).toIso8601String(), 'page': '$page', 'size': '100'}).query}',
         );
         if (!mounted) return;
-        all.addAll(List<Map<String, dynamic>>.from(data['items']));
-        if (all.length >= (data['total'] as int)) break;
+        all.addAll(List<Map<String, dynamic>>.from(result['items']));
+        if (all.length >= (result['total'] as int)) {
+          break;
+        }
         page++;
       }
-      final eventRows = await api.request(
-        '$operationsRoot/calendar?${Uri(queryParameters: {'date_from': calendarInstant(widget.anchor, widget.zone).toIso8601String(), 'date_to': calendarInstant(widget.anchor.add(const Duration(days: 1)), widget.zone).toIso8601String(), 'size': '1000'}).query}',
-      );
-      if (!mounted) return;
-      for (final event in eventRows['items'])
-        planning[event['id']] = Map<String, dynamic>.from(
-          event['planning'] ?? {},
+      final newPlanning = <String, Map<String, dynamic>>{};
+      page = 1;
+      while (true) {
+        final result = await api.request(
+          '$operationsRoot/calendar?${Uri(queryParameters: {'date_from': calendarInstant(widget.anchor, widget.zone).toIso8601String(), 'date_to': calendarInstant(widget.anchor.add(const Duration(days: 1)), widget.zone).toIso8601String(), 'size': '1000', 'page': '$page'}).query}',
         );
-      setState(() {
-        interviews = all;
-        busy = false;
-        error = '';
-      });
+        if (!mounted) return;
+        for (final event in result['items']) {
+          newPlanning[event['id']] = Map<String, dynamic>.from(
+            event['planning'] ?? {},
+          );
+        }
+        if (result['truncated'] != true) {
+          break;
+        }
+        page++;
+      }
+      if (mounted) {
+        setState(() {
+          interviews = all;
+          planning
+            ..clear()
+            ..addAll(newPlanning);
+          busy = false;
+          error = '';
+        });
+      }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           error = errorText(e);
           busy = false;
         });
+      }
     }
   }
 
@@ -1918,10 +2091,12 @@ class _CalendarBatchEditorState extends State<CalendarBatchEditor> {
           '$lifecycleRoot/applications?${Uri(queryParameters: {'job_role_id': '${round['job_role_id']}', 'page': '$page', 'size': '100'}).query}',
         );
         all.addAll(result['items']);
-        if (all.length >= (result['total'] as int)) break;
+        if (all.length >= (result['total'] as int)) {
+          break;
+        }
         page++;
       }
-      if (mounted)
+      if (mounted && roundId == id) {
         setState(
           () => applications = all
               .where(
@@ -1934,10 +2109,15 @@ class _CalendarBatchEditorState extends State<CalendarBatchEditor> {
               )
               .toList(),
         );
+      }
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (mounted) {
+        setState(() => error = errorText(e));
+      }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+      }
     }
   }
 
@@ -2002,11 +2182,12 @@ class _CalendarBatchEditorState extends State<CalendarBatchEditor> {
         TextButton.icon(
           onPressed: () async {
             final value = await calendarPickWall(context, start);
-            if (value != null)
+            if (value != null) {
               setState(() {
                 start = value;
                 preview = null;
               });
+            }
           },
           icon: const Icon(Icons.schedule),
           label: Text(
@@ -2168,7 +2349,7 @@ class _CalendarBatchEditorState extends State<CalendarBatchEditor> {
                         method: 'POST',
                       );
                       widget.onChanged();
-                      if (mounted) {
+                      if (mounted && context.mounted) {
                         toast(context, 'Interview batch scheduled');
                         setState(() => preview = null);
                       }
@@ -2225,15 +2406,20 @@ class _CalendarIcsImportState extends State<CalendarIcsImport> {
         method: 'POST',
         data: {'content': content, 'drive_id': drive},
       );
-      if (mounted)
+      if (mounted) {
         setState(() {
           rows = preview['items'];
           error = '';
         });
+      }
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (mounted) {
+        setState(() => error = errorText(e));
+      }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+      }
     }
   }
 
@@ -2284,7 +2470,7 @@ class _CalendarIcsImportState extends State<CalendarIcsImport> {
                         data: {'content': content, 'drive_id': drive},
                       );
                       widget.onChanged();
-                      if (mounted) {
+                      if (mounted && context.mounted) {
                         setState(() => rows = []);
                         toast(context, 'Calendar events imported');
                       }
@@ -2444,6 +2630,138 @@ class _CalendarPublicBookingState extends State<CalendarPublicBooking> {
           ),
         ),
       ),
+    ),
+  );
+}
+
+class CalendarConnectionsPanel extends StatefulWidget {
+  const CalendarConnectionsPanel({super.key});
+  @override
+  State<CalendarConnectionsPanel> createState() =>
+      _CalendarConnectionsPanelState();
+}
+
+class _CalendarConnectionsPanelState extends State<CalendarConnectionsPanel> {
+  Map<String, dynamic> connections = {};
+  final attempts = <String, String>{};
+  String error = '';
+  bool busy = false;
+  final root = '/v1/operations/calendar-connections';
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final result = await api.request(root);
+      if (mounted) {
+        setState(() => connections = Map<String, dynamic>.from(result));
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    }
+  }
+
+  Future<void> action(String provider, String operation) async {
+    setState(() => busy = true);
+    try {
+      if (operation == 'connect') {
+        final result = await api.request(
+          '$root/$provider/connect',
+          method: 'POST',
+        );
+        attempts[provider] = result['attempt'];
+        await openCrmLink(result['url']);
+      } else if (operation == 'complete') {
+        await api.request(
+          '$root/$provider/complete',
+          method: 'POST',
+          data: {'attempt': attempts[provider]},
+        );
+        attempts.remove(provider);
+      } else {
+        await api.request('$root/$provider', method: 'DELETE');
+      }
+      await load();
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Connect an institution account, then publish individual events from their details. Publication is manual and one way. Provider changes are not imported. ICS import/export is also available.',
+        ),
+        if (busy) const LinearProgressIndicator(),
+        if (error.isNotEmpty)
+          Text(error, style: const TextStyle(color: Colors.red)),
+        for (final provider in ['google', 'outlook'])
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  provider == 'google'
+                      ? 'Google Calendar'
+                      : 'Microsoft Outlook',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
+                  ),
+                ),
+                Text(
+                  connections[provider]?['connected'] == true
+                      ? 'Connected'
+                      : connections[provider]?['configured'] == true
+                      ? 'Ready to connect'
+                      : 'Server OAuth configuration required',
+                ),
+                if (api.can('admin.write'))
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton(
+                        onPressed:
+                            busy || connections[provider]?['configured'] != true
+                            ? null
+                            : () => action(provider, 'connect'),
+                        child: const Text('Connect account'),
+                      ),
+                      if (attempts[provider] != null)
+                        FilledButton(
+                          onPressed: busy
+                              ? null
+                              : () => action(provider, 'complete'),
+                          child: const Text('Finish connection'),
+                        ),
+                      if (connections[provider]?['connected'] == true)
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => action(provider, 'disconnect'),
+                          child: const Text(
+                            'Disconnect · keep published copies',
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        const Text(
+          'An administrator must configure each OAuth client and callback URI plus CALENDAR_ENCRYPTION_KEY on the server. Credentials are encrypted and never shown in the app.',
+          style: TextStyle(color: muted, fontSize: 12),
+        ),
+      ],
     ),
   );
 }

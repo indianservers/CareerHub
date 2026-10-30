@@ -8,8 +8,10 @@ from datetime import timedelta, timezone
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from starlette.responses import Response
 from sqlalchemy import select, func, or_
 from sqlalchemy.exc import IntegrityError
+from pydantic import ValidationError
 from ..core import db, settings, Session
 from ..models import Company, Student, User, now
 from ..operations.models import Drive
@@ -70,6 +72,18 @@ async def catalog(actor=Depends(reader), session=Depends(db)):
             'field_types': FIELD_TYPES, 'templates': template_catalog(),
             'auth_providers': [{'id': x, 'enabled': False} for x in ['google', 'microsoft', 'college_sso']],
             'assessment_contract': AssessmentContract.model_json_schema()}
+
+
+@router.get('/qr')
+async def registration_qr(path: str = Query(max_length=300), actor=Depends(reader)):
+    import re
+    if not re.fullmatch(r'/public/(?:pool|forms)/[A-Za-z0-9_-]{32,80}(?:\?campaign=[A-Za-z0-9_-]{32,80})?', path):
+        raise HTTPException(422, 'Use a published registration path')
+    import qrcode
+    origin = settings().cors_origins[0].rstrip('/')
+    output = io.BytesIO()
+    qrcode.make(origin + path).save(output, format='PNG')
+    return Response(output.getvalue(), media_type='image/png', headers={'Cache-Control': 'no-store'})
 
 
 @router.post('/colleges', status_code=201)
@@ -171,6 +185,7 @@ async def participate(identity: UUID, data: ParticipationInput, actor=Depends(pu
 
 @router.get('/external-candidates')
 async def external_candidates(q: str = Query('', max_length=200), college_id: UUID | None = None, degree: str = '', branch: str = '', graduation_year: int | None = None, verified: bool | None = None, review_status: str = '', filters: DirectoryFilters = Depends(), page: int = Query(1, ge=1), size: int = Query(25, ge=1, le=100), actor=Depends(require('students.read')), session=Depends(db)):
+    validate_directory_dates(filters)
     query = select(ExternalCandidate).where(scope(ExternalCandidate, actor))
     if q:
         query = query.join(College, College.id == ExternalCandidate.college_id).where(scope(College, actor), or_(ExternalCandidate.full_name.ilike('%' + q + '%'), ExternalCandidate.email.ilike('%' + q + '%'), ExternalCandidate.mobile.ilike('%' + q + '%'), College.name.ilike('%' + q + '%')))
@@ -190,7 +205,8 @@ async def external_candidates(q: str = Query('', max_length=200), college_id: UU
             query = query.where(ExternalCandidate.profile[key].as_string() == getattr(filters, key))
     for key, column in [('email', ExternalCandidate.email), ('mobile', ExternalCandidate.mobile), ('name', ExternalCandidate.full_name), ('reference', ExternalCandidate.id)]:
         if getattr(filters, key):
-            query = query.where(column == getattr(filters, key))
+            value = getattr(filters, key)
+            query = query.where(column == (str(value) if key == 'reference' else value))
     for parameter, key, minimum in [('min_tenth', 'tenth', True), ('min_twelfth', 'twelfth', True), ('min_cgpa', 'cgpa', True), ('max_active_backlogs', 'active_backlogs', False), ('max_historical_backlogs', 'historical_backlogs', False)]:
         value = getattr(filters, parameter)
         if value is not None:
@@ -287,7 +303,7 @@ async def internal_apply(identity: UUID, student_id: UUID, actor=Depends(current
     for target, key in [('tenth', 'class10_percentage'), ('twelfth', 'class12_percentage'), ('cgpa', 'degree_cgpa'), ('active_backlogs', 'active_backlogs'), ('historical_backlogs', 'historical_backlogs')]:
         translated[target] = float(facts[key]) if facts.get(key) is not None else None
     outcome = evaluate(pool.eligibility, translated)
-    row = PoolApplication(institution_id=actor.institution_id, drive_id=pool.id, student_id=person.id, stage=outcome['outcome'], eligibility=outcome)
+    row = PoolApplication(institution_id=actor.institution_id, drive_id=pool.id, student_id=person.id, stage='verification_pending', eligibility=outcome)
     session.add(row)
     try:
         await session.flush()
@@ -492,7 +508,11 @@ async def save_view(data: ViewInput, actor=Depends(reader), session=Depends(db))
         known = set(DirectoryFilters.model_fields) | {'q', 'college_id', 'degree', 'branch', 'graduation_year', 'verified', 'review_status'}
         if set(data.filters) - known:
             raise HTTPException(422, 'Unsupported directory filter')
-        DirectoryFilters.model_validate({k: v for k, v in data.filters.items() if k in DirectoryFilters.model_fields})
+        try:
+            parsed = DirectoryFilters.model_validate({k: v for k, v in data.filters.items() if k in DirectoryFilters.model_fields})
+        except ValidationError:
+            raise HTTPException(422, 'Invalid directory filter values')
+        validate_directory_dates(parsed)
     row = await session.scalar(select(SavedView).where(scope(SavedView, actor), SavedView.user_id == actor.id, SavedView.module == data.module, SavedView.name == data.name).with_for_update())
     if not row:
         row = SavedView(institution_id=actor.institution_id, user_id=actor.id, module=data.module, name=data.name)
@@ -500,6 +520,13 @@ async def save_view(data: ViewInput, actor=Depends(reader), session=Depends(db))
     row.filters = data.filters
     await commit(session)
     return public(row)
+
+
+def validate_directory_dates(filters):
+    if any(value is not None and value.tzinfo is None for value in [filters.registered_after, filters.registered_before]):
+        raise HTTPException(422, 'Registration date filters require a timezone offset')
+    if filters.registered_after and filters.registered_before and filters.registered_after > filters.registered_before:
+        raise HTTPException(422, 'Registration date range is reversed')
 
 
 @router.get('/campaigns')

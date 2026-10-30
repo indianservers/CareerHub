@@ -880,3 +880,5 @@ from .pool.router import router as pool_router
 app.include_router(pool_router)
 from .operations.calendar_workspace import router as calendar_workspace_router
 app.include_router(calendar_workspace_router)
+from .operations.calendar_connections import router as calendar_connections_router
+app.include_router(calendar_connections_router)

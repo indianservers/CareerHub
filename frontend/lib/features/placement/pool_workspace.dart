@@ -139,6 +139,395 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
     _ => 'Pool Campus Drives',
   };
 
+  bool get formMode =>
+      ['forms', 'templates', 'published', 'responses'].contains(widget.mode);
+  Future<void> openRecord(Map row) async {
+    if (widget.mode == 'external') {
+      await showProfile(row);
+      return;
+    }
+    if (widget.mode == 'campaigns') {
+      await poolShare(context, '${row['public_path']}');
+      return;
+    }
+    if (formMode) {
+      if (widget.mode == 'responses') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                PoolResponses(formId: '${row['id']}', title: '${row['title']}'),
+          ),
+        );
+        return;
+      }
+      final detail = await api.request('$poolRoot/forms/${row['id']}');
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PoolFormBuilder(
+            catalog: catalog,
+            existing: Map<String, dynamic>.from(detail),
+          ),
+        ),
+      );
+      await load();
+    }
+  }
+
+  Future<void> mobileRecordAction(String value, Map row) async {
+    if (value == 'stage') {
+      await advance(row);
+      return;
+    }
+    if (value == 'open' && widget.mode == 'external') {
+      await showProfile(row);
+      return;
+    }
+    await action(() async {
+      if (value == 'open') {
+        await openRecord(row);
+      } else if (value == 'stage') {
+        await advance(row);
+      } else if (value == 'share') {
+        await poolShare(
+          context,
+          formMode
+              ? '/public/forms/${row['public_token']}'
+              : '/public/pool/${row['registration_token']}',
+        );
+      } else if (value == 'edit') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => PoolDriveWizard(catalog: catalog, existing: row),
+          ),
+        );
+      } else if (value == 'colleges') {
+        await collegeApproval(row);
+      } else if (value == 'responses') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                PoolResponses(formId: '${row['id']}', title: '${row['title']}'),
+          ),
+        );
+      } else {
+        final result = await api.request(
+          '$poolRoot/${formMode ? 'forms' : 'drives'}/${row['id']}/$value',
+          method: 'POST',
+        );
+        if (mounted && result['public_path'] != null)
+          await poolShare(context, '${result['public_path']}');
+      }
+    });
+  }
+
+  Widget mobileRecord(Map row) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+      title: Text(
+        '${row['title'] ?? row['full_name'] ?? row['name'] ?? row['id']}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        formMode
+            ? '${(row['draft'] as List? ?? []).length} questions · ${row['published_version'] == null ? 'Draft' : 'Published v${row['published_version']}'}'
+            : '${row['source'] ?? row['code'] ?? ''} · ${fieldLabel('${row['stage'] ?? row['status'] ?? row['review_status'] ?? ''}')}\n${row['college_name'] ?? row['email'] ?? row['job_title'] ?? ''}',
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: () => widget.mode == 'external'
+          ? showProfile(row)
+          : action(() => openRecord(row)),
+      trailing: PopupMenuButton<String>(
+        tooltip: 'Record actions',
+        onSelected: (v) => mobileRecordAction(v, row),
+        itemBuilder: (_) => [
+          if (formMode) ...[
+            const PopupMenuItem(value: 'open', child: Text('Edit / view form')),
+            const PopupMenuItem(value: 'responses', child: Text('Responses')),
+            const PopupMenuItem(value: 'share', child: Text('Share / QR')),
+            if (api.can('companies.write'))
+              const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+            if (api.can('admin.write'))
+              const PopupMenuItem(
+                value: 'publish',
+                child: Text('Publish new version'),
+              ),
+          ] else if (widget.mode == 'drives') ...[
+            const PopupMenuItem(
+              value: 'share',
+              child: Text('Registration / QR'),
+            ),
+            if (api.can('companies.write'))
+              const PopupMenuItem(value: 'edit', child: Text('Edit drive')),
+            if (api.can('admin.write'))
+              const PopupMenuItem(
+                value: 'colleges',
+                child: Text('College participation'),
+              ),
+            if (api.can('admin.write') && row['status'] == 'draft')
+              const PopupMenuItem(value: 'publish', child: Text('Publish')),
+          ] else if (['applications', 'pipeline'].contains(widget.mode) &&
+              api.can('companies.write'))
+            const PopupMenuItem(value: 'stage', child: Text('Change stage'))
+          else
+            const PopupMenuItem(value: 'open', child: Text('View details')),
+        ],
+      ),
+    ),
+  );
+  Widget mobileWorkspace(List<Map> items) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
+            if (api.can('companies.write') &&
+                (formMode || widget.mode == 'drives'))
+              IconButton(
+                tooltip: formMode ? 'Create form' : 'Create pool drive',
+                onPressed: catalog.isEmpty
+                    ? null
+                    : () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => formMode
+                                ? PoolFormBuilder(catalog: catalog)
+                                : PoolDriveWizard(catalog: catalog),
+                          ),
+                        );
+                        load();
+                      },
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            PopupMenuButton<String>(
+              tooltip: 'Workspace actions',
+              onSelected: (v) async {
+                if (v == 'saved') {
+                  await savedView(false);
+                } else if (v == 'save') {
+                  await savedView(true);
+                } else {
+                  await action(() async {
+                    if (v == 'refresh') {
+                      await load();
+                    } else {
+                      await createRegistryItem(v == 'campaign');
+                    }
+                  });
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'refresh', child: Text('Refresh')),
+                if (widget.mode == 'external') ...const [
+                  PopupMenuItem(value: 'saved', child: Text('Saved filters')),
+                  PopupMenuItem(
+                    value: 'save',
+                    child: Text('Save current filters'),
+                  ),
+                ],
+                if (widget.mode == 'drives' && api.can('companies.write'))
+                  const PopupMenuItem(
+                    value: 'college',
+                    child: Text('Add college'),
+                  ),
+                if (widget.mode == 'campaigns' && api.can('companies.write'))
+                  const PopupMenuItem(
+                    value: 'campaign',
+                    child: Text('Create campaign'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      if (metrics != null && widget.mode == 'forms')
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: ResponsiveKpiGrid(
+            children: [
+              for (final key in [
+                'total_forms',
+                'published_forms',
+                'draft_forms',
+                'responses',
+              ])
+                CompactKpiCard(
+                  label: fieldLabel(key),
+                  value: '${metrics![key]}',
+                ),
+            ],
+          ),
+        ),
+      if (['drives', 'external-candidates'].contains(endpoint))
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search, size: 20),
+                    hintText: 'Search records',
+                  ),
+                  onChanged: (v) {
+                    debounce?.cancel();
+                    debounce = Timer(const Duration(milliseconds: 350), () {
+                      search = v;
+                      page = 1;
+                      load();
+                    });
+                  },
+                ),
+              ),
+              if (widget.mode == 'external')
+                IconButton(
+                  tooltip: 'Filters (${filters.length})',
+                  onPressed: advancedFilters,
+                  icon: Badge(
+                    isLabelVisible: filters.isNotEmpty,
+                    label: Text('${filters.length}'),
+                    child: const Icon(Icons.tune),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      if (filters.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final e in filters.entries)
+                InputChip(
+                  label: Text('${fieldLabel(e.key)}: ${e.value}'),
+                  onDeleted: () {
+                    filters.remove(e.key);
+                    page = 1;
+                    load();
+                  },
+                ),
+            ],
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${data?['total'] ?? 0} records',
+                style: const TextStyle(fontSize: 12, color: muted),
+              ),
+            ),
+            if (busy)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            IconButton(
+              tooltip: 'Refresh records',
+              onPressed: load,
+              icon: const Icon(Icons.refresh, size: 20),
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: error != null
+            ? Center(child: Text(error!))
+            : data == null
+            ? const ContentSkeleton()
+            : widget.mode == 'templates'
+            ? ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  for (final t in catalog['templates'] ?? [])
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        title: Text('${t['title']}'),
+                        leading: const Icon(Icons.description_outlined),
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => PoolFormBuilder(
+                                catalog: catalog,
+                                template: t,
+                              ),
+                            ),
+                          );
+                          load();
+                        },
+                      ),
+                    ),
+                ],
+              )
+            : items.isEmpty
+            ? const Empty(
+                'No records',
+                'Try another search or create your first record.',
+              )
+            : ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: items.length,
+                itemBuilder: (_, i) => mobileRecord(items[i]),
+              ),
+      ),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text('Page $page', style: const TextStyle(fontSize: 12)),
+              IconButton(
+                tooltip: 'Previous page',
+                onPressed: page > 1
+                    ? () {
+                        page--;
+                        load();
+                      }
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              IconButton(
+                tooltip: 'Next page',
+                onPressed: page * 25 < (data?['total'] ?? 0)
+                    ? () {
+                        page++;
+                        load();
+                      }
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
   Widget table(List<Map> rows) {
     final names = switch (widget.mode) {
       'external' => ['full_name', 'email', 'mobile', 'source', 'review_status'],
@@ -186,78 +575,76 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
 
   Future<void> advancedFilters() async {
     final pending = Map<String, dynamic>.from(filters);
-    final keys = [
-      'degree',
-      'branch',
-      'graduation_year',
-      'college_id',
-      'city',
-      'state',
-      'roll_number',
-      'email',
-      'mobile',
-      'name',
-      'reference',
-      'min_tenth',
-      'min_twelfth',
-      'min_cgpa',
-      'max_active_backlogs',
-      'max_historical_backlogs',
-      'registered_after',
-      'registered_before',
-      'drive_id',
-      'stage',
-      'eligibility',
-      'review_status',
-    ];
-    final apply = await showDialog<bool>(
+    const groups = {
+      'Academic': [
+        'degree',
+        'branch',
+        'graduation_year',
+        'min_tenth',
+        'min_twelfth',
+        'min_cgpa',
+        'max_active_backlogs',
+        'max_historical_backlogs',
+      ],
+      'College': ['college_id', 'city', 'state'],
+      'Placement': ['drive_id', 'stage', 'eligibility'],
+      'Registration': [
+        'registered_after',
+        'registered_before',
+        'review_status',
+      ],
+      'Other': ['roll_number', 'email', 'mobile', 'name', 'reference'],
+    };
+    final apply = await showResponsivePanel<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('External candidate filters'),
-        content: SizedBox(
-          width: 600,
-          height: 500,
-          child: ListView(
-            children: [
-              const Text(
-                'All active conditions must match. Dates use ISO 8601 with a timezone offset.',
-              ),
-              for (final key in keys)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: TextFormField(
-                    initialValue: '${pending[key] ?? ''}',
-                    decoration: InputDecoration(labelText: fieldLabel(key)),
-                    onChanged: (v) {
-                      if (v.trim().isEmpty) {
-                        pending.remove(key);
-                      } else {
-                        pending[key] = v.trim();
-                      }
-                    },
+      title: 'Candidate filters',
+      body: (panel) => ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          for (final group in groups.entries)
+            ExpansionTile(
+              initiallyExpanded: group.key == 'Academic',
+              maintainState: true,
+              title: Text(group.key),
+              children: [
+                for (final key in group.value)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: TextFormField(
+                      initialValue: '${pending[key] ?? ''}',
+                      keyboardType:
+                          key.startsWith('min_') ||
+                              key.startsWith('max_') ||
+                              key == 'graduation_year'
+                          ? TextInputType.number
+                          : TextInputType.text,
+                      decoration: InputDecoration(labelText: fieldLabel(key)),
+                      onChanged: (v) {
+                        if (v.trim().isEmpty) {
+                          pending.remove(key);
+                        } else {
+                          pending[key] = v.trim();
+                        }
+                      },
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              pending.clear();
-              Navigator.pop(context, true);
-            },
-            child: const Text('Clear filters'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Apply'),
-          ),
+              ],
+            ),
         ],
       ),
+      actions: (panel) => [
+        TextButton(
+          onPressed: () {
+            pending.clear();
+            Navigator.pop(panel, true);
+          },
+          child: const Text('Clear'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(panel, true),
+          child: const Text('Apply filters'),
+        ),
+      ],
     );
     if (apply == true) {
       filters
@@ -741,6 +1128,8 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
       'published',
       'responses',
     ].contains(widget.mode);
+    if (UiLayout.mobile(context) && !endpoint.endsWith('analytics'))
+      return ColoredBox(color: workspaceSurface, child: mobileWorkspace(items));
     return ColoredBox(
       color: workspaceSurface,
       child: Column(
@@ -1345,11 +1734,51 @@ Widget poolDetails(Map values) => ListView(
 
 Future<void> poolShare(BuildContext context, String path) async {
   final url = Uri.base.resolve(path).replace(fragment: '').toString();
+  final qr = api.request(
+    '$poolRoot/qr',
+    query: {'path': path},
+    responseType: ResponseType.bytes,
+  );
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Share registration'),
-      content: SelectableText(url),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FutureBuilder<dynamic>(
+              future: qr,
+              builder: (context, snapshot) {
+                if (snapshot.hasError)
+                  return const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'QR unavailable. You can still copy the registration link.',
+                    ),
+                  );
+                if (!snapshot.hasData)
+                  return const SizedBox(
+                    height: 180,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                return Image.memory(
+                  Uint8List.fromList(List<int>.from(snapshot.data)),
+                  width: 220,
+                  height: 220,
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            SelectableText(url),
+            const SizedBox(height: 8),
+            const Text(
+              'The QR code uses the configured public frontend origin.',
+            ),
+          ],
+        ),
+      ),
       actions: [
         TextButton.icon(
           onPressed: () {

@@ -18,7 +18,7 @@ class _PoolDriveWizardState extends State<PoolDriveWizard> {
   @override
   void initState() {
     super.initState();
-    workspaceDrafts[this]=(dirty:()=>dirty,busy:()=>busy);
+    workspaceDrafts[this] = (dirty: () => dirty, busy: () => busy);
     final row = widget.existing;
     if (row == null) return;
     company = '${row['company_id']}';
@@ -64,7 +64,11 @@ class _PoolDriveWizardState extends State<PoolDriveWizard> {
   }
 
   @override
-  void dispose(){workspaceDrafts.remove(this);super.dispose();}
+  void dispose() {
+    workspaceDrafts.remove(this);
+    super.dispose();
+  }
+
   final stageOrder = [
     'eligible',
     'shortlisted',

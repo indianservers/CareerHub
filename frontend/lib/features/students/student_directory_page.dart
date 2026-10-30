@@ -46,6 +46,8 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   int generation = 0, snapshotCount = 0;
   int controlRevision = 0;
   bool loading = true, actionBusy = false, filtersVisible = false;
+  bool editingFilters = false;
+  StateSetter? refreshFilterPanel;
   String category = 'All';
   final workspaceSelection = GridSelectionController();
   Set<String> get selected => workspaceSelection.ids;
@@ -371,6 +373,18 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   }
 
   void change(String key, dynamic value, {bool immediate = false}) {
+    if (editingFilters) {
+      setState(() {
+        if (!active(value)) {
+          state.remove(key);
+        } else {
+          state[key] = value;
+        }
+        if (value == null) controlRevision++;
+      });
+      refreshFilterPanel?.call(() {});
+      return;
+    }
     debounce?.cancel();
     generation++;
     requestToken?.cancel();
@@ -395,6 +409,21 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   }
 
   void reset() {
+    if (editingFilters) {
+      setState(
+        () => state = {
+          'page': 1,
+          'size': pageSize,
+          'sort': state['sort'] ?? 'name',
+          'view': state['view'] ?? 'list',
+          'columns': columns,
+          if (search.text.isNotEmpty) 'q': search.text,
+        },
+      );
+      controlRevision++;
+      refreshFilterPanel?.call(() {});
+      return;
+    }
     debounce?.cancel();
     setState(() {
       controlRevision++;
@@ -416,6 +445,43 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     setState(() => state['page'] = value);
     writeUrl();
     fetch();
+  }
+
+  Future<void> openMobileFilters() async {
+    final original = Map<String, dynamic>.from(jsonDecode(jsonEncode(state)));
+    debounce?.cancel();
+    editingFilters = true;
+    final applied = await showResponsivePanel<bool>(
+      context: context,
+      title: 'Student filters',
+      body: (panel) => StatefulBuilder(
+        builder: (panel, refresh) {
+          refreshFilterPanel = refresh;
+          return filters();
+        },
+      ),
+      actions: (panel) => [
+        TextButton(onPressed: reset, child: const Text('Clear')),
+        FilledButton(
+          onPressed: () => Navigator.pop(panel, true),
+          child: const Text('Apply filters'),
+        ),
+      ],
+    );
+    editingFilters = false;
+    refreshFilterPanel = null;
+    if (!mounted) return;
+    if (applied == true) {
+      clearSelection();
+      state['page'] = 1;
+      writeUrl();
+      await fetch();
+    } else {
+      setState(() {
+        state = original;
+        controlRevision++;
+      });
+    }
   }
 
   String text(dynamic value, {String missing = 'Not available'}) =>
@@ -1041,7 +1107,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     ),
   );
   Widget filterGroup(String title, List<Widget> controls) => ExpansionTile(
-    initiallyExpanded: true,
+    initiallyExpanded: !editingFilters || title == 'Department & batch',
     maintainState: true,
     tilePadding: EdgeInsets.zero,
     childrenPadding: const EdgeInsets.only(bottom: 15),
@@ -1111,7 +1177,10 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   ButtonSegment(value: v, label: Text(v)),
               ],
               selected: {category},
-              onSelectionChanged: (v) => setState(() => category = v.first),
+              onSelectionChanged: (v) {
+                setState(() => category = v.first);
+                refreshFilterPanel?.call(() {});
+              },
             ),
           ),
           if (api.can('companies.read'))
@@ -1294,7 +1363,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   ? 'Overall students with released, viewed, accepted or joined offers.'
                   : 'Overall institution total, before directory filters.',
               child: Container(
-                constraints: const BoxConstraints(minHeight: 88),
+                constraints: const BoxConstraints(minHeight: 72),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -1304,9 +1373,9 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                 child: Row(
                   children: [
                     CircleAvatar(
-                      radius: 22,
+                      radius: 16,
                       backgroundColor: e.$4.withValues(alpha: .08),
-                      child: Icon(e.$3, color: e.$4, size: 26),
+                      child: Icon(e.$3, color: e.$4, size: 18),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -1329,7 +1398,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                 ? '—'
                                 : workspaceCount(data['overall'][e.$2]),
                             style: const TextStyle(
-                              fontSize: 26,
+                              fontSize: 22,
                               fontWeight: FontWeight.w700,
                               color: directoryInk,
                             ),
@@ -2406,7 +2475,11 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           runSpacing: 10,
           children: [
             SizedBox(
-              width: width > 900 ? width - 285 : width,
+              width: width < 700
+                  ? math.max(120, width - 108)
+                  : width > 900
+                  ? width - 285
+                  : width,
               child: WorkspaceSearchField(
                 controller: search,
                 focusNode: directorySearchFocus,
@@ -2417,16 +2490,47 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                 onSubmitted: (_) => fetch(),
               ),
             ),
-            OutlinedButton.icon(
-              onPressed: savedSearches,
-              icon: const Icon(Icons.bookmark_border, size: 17),
-              label: const Text('Saved searches'),
-            ),
-            OutlinedButton.icon(
-              onPressed: saveSearch,
-              icon: const Icon(Icons.save_outlined, size: 17),
-              label: const Text('Save search'),
-            ),
+            if (width < 700)
+              IconButton(
+                tooltip: 'Filters (${activeKeys.length})',
+                onPressed: openMobileFilters,
+                icon: Badge(
+                  isLabelVisible: activeKeys.isNotEmpty,
+                  label: Text('${activeKeys.length}'),
+                  child: const Icon(Icons.tune),
+                ),
+              )
+            else
+              OutlinedButton.icon(
+                onPressed: savedSearches,
+                icon: const Icon(Icons.bookmark_border, size: 17),
+                label: const Text('Saved searches'),
+              ),
+            if (width < 700)
+              PopupMenuButton<String>(
+                tooltip: 'Saved filters',
+                onSelected: (value) {
+                  if (value == 'save') {
+                    saveSearch();
+                  } else {
+                    savedSearches();
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'saved', child: Text('Saved filters')),
+                  PopupMenuItem(
+                    value: 'save',
+                    child: Text('Save current filters'),
+                  ),
+                ],
+                icon: const Icon(Icons.bookmarks_outlined),
+              )
+            else
+              OutlinedButton.icon(
+                onPressed: saveSearch,
+                icon: const Icon(Icons.save_outlined, size: 17),
+                label: const Text('Save search'),
+              ),
           ],
         ),
         if (activeKeys.isNotEmpty)
@@ -2639,7 +2743,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             'cards',
             'analytics',
           ].contains(state['view'] ?? 'list')) ...[
-            insights(width),
+            if (width >= 700 || state['view'] == 'analytics') insights(width),
             if (state['view'] == 'analytics') directoryBreakdowns(width),
           ],
           const SizedBox(height: 14),
@@ -2811,6 +2915,13 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             return Scaffold(
               key: scaffold,
               drawer: desktop ? null : Drawer(child: sidebar()),
+              bottomNavigationBar:
+                  desktop || MediaQuery.viewInsetsOf(context).bottom > 0
+                  ? null
+                  : MobileWorkspaceNavigation(
+                      path: '/students',
+                      onMore: () => scaffold.currentState?.openDrawer(),
+                    ),
               endDrawer: Drawer(
                 width: box.maxWidth < 700
                     ? box.maxWidth
@@ -2849,7 +2960,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                                   ?.openDrawer(),
                                               icon: const Icon(Icons.menu),
                                             ),
-                                          const Flexible(
+                                          Flexible(
                                             child: Column(
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
@@ -2857,126 +2968,198 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                                 Text(
                                                   'Student Directory',
                                                   style: TextStyle(
-                                                    fontSize: 29,
+                                                    fontSize: 20,
                                                     fontWeight: FontWeight.w800,
                                                     color: directoryInk,
                                                   ),
                                                 ),
-                                                Text(
-                                                  'Discover, filter and shortlist placement-ready talent.',
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    color: muted,
+                                                if (workspace.maxWidth >= 700)
+                                                  Text(
+                                                    'Discover, filter and shortlist placement-ready talent.',
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      color: muted,
+                                                    ),
                                                   ),
-                                                ),
                                               ],
                                             ),
                                           ),
                                         ],
                                       ),
-                                      Wrap(
-                                        spacing: 10,
-                                        runSpacing: 8,
-                                        children: [
-                                          if (canUseIntelligence)
-                                            OutlinedButton.icon(
-                                              onPressed: () {
-                                                if (snapshotId != null) {
-                                                  ScaffoldMessenger.of(context)
-                                                      .showSnackBar(
-                                                        const SnackBar(
-                                                          content: Text(
-                                                            'Choose a cohort in Company Fit; the current all-results snapshot is not transferred.',
-                                                          ),
+                                      if (workspace.maxWidth < 700)
+                                        PopupMenuButton<String>(
+                                          tooltip: 'Student actions',
+                                          onSelected: (v) {
+                                            if (v == 'add') {
+                                              context.go('/students/add');
+                                            } else if (v == 'import') {
+                                              importStudents();
+                                            } else if (v == 'export') {
+                                              export(all: true);
+                                            } else {
+                                              intelligenceState['cohort-navigation:${api.user?['id']}'] =
+                                                  {
+                                                    'cohort':
+                                                        selected.isNotEmpty &&
+                                                            snapshotId == null
+                                                        ? {
+                                                            'student_ids':
+                                                                selected
+                                                                    .toList(),
+                                                          }
+                                                        : <String, dynamic>{},
+                                                  };
+                                              context.go(
+                                                '/companies/fit?cohort=selected',
+                                              );
+                                            }
+                                          },
+                                          itemBuilder: (_) => [
+                                            if (api.can(
+                                              'admin.write',
+                                            )) ...const [
+                                              PopupMenuItem(
+                                                value: 'add',
+                                                child: Text('Add student'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'import',
+                                                child: Text('Import'),
+                                              ),
+                                            ],
+                                            if (api.can('reports.read'))
+                                              const PopupMenuItem(
+                                                value: 'export',
+                                                child: Text('Export'),
+                                              ),
+                                            if (canUseIntelligence)
+                                              const PopupMenuItem(
+                                                value: 'fit',
+                                                child: Text(
+                                                  'Find suitable companies',
+                                                ),
+                                              ),
+                                          ],
+                                        )
+                                      else
+                                        Wrap(
+                                          spacing: 10,
+                                          runSpacing: 8,
+                                          children: [
+                                            if (canUseIntelligence)
+                                              OutlinedButton.icon(
+                                                onPressed: () {
+                                                  if (snapshotId != null) {
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text(
+                                                          'Choose a cohort in Company Fit; the current all-results snapshot is not transferred.',
                                                         ),
-                                                      );
-                                                }
-                                                intelligenceState['cohort-navigation:${api.user?['id']}'] =
-                                                    {
-                                                      'cohort':
-                                                          selected.isNotEmpty &&
-                                                              snapshotId == null
-                                                          ? {
-                                                              'student_ids':
-                                                                  selected
-                                                                      .toList(),
-                                                            }
-                                                          : <String, dynamic>{},
-                                                    };
-                                                context.go(
-                                                  '/companies/fit?cohort=selected',
-                                                );
-                                              },
-                                              icon: const Icon(
-                                                Icons.travel_explore,
-                                                size: 17,
+                                                      ),
+                                                    );
+                                                  }
+                                                  intelligenceState['cohort-navigation:${api.user?['id']}'] = {
+                                                    'cohort':
+                                                        selected.isNotEmpty &&
+                                                            snapshotId == null
+                                                        ? {
+                                                            'student_ids':
+                                                                selected
+                                                                    .toList(),
+                                                          }
+                                                        : <String, dynamic>{},
+                                                  };
+                                                  context.go(
+                                                    '/companies/fit?cohort=selected',
+                                                  );
+                                                },
+                                                icon: const Icon(
+                                                  Icons.travel_explore,
+                                                  size: 17,
+                                                ),
+                                                label: const Text(
+                                                  'Find Suitable Companies',
+                                                ),
                                               ),
-                                              label: const Text(
-                                                'Find Suitable Companies',
+                                            if (api.can('admin.write'))
+                                              OutlinedButton.icon(
+                                                onPressed: importStudents,
+                                                icon: const Icon(
+                                                  Icons.file_upload_outlined,
+                                                  size: 17,
+                                                ),
+                                                label: const Text('Import'),
                                               ),
-                                            ),
-                                          if (api.can('admin.write'))
-                                            OutlinedButton.icon(
-                                              onPressed: importStudents,
-                                              icon: const Icon(
-                                                Icons.file_upload_outlined,
-                                                size: 17,
+                                            if (api.can('reports.read'))
+                                              OutlinedButton.icon(
+                                                onPressed: actionBusy
+                                                    ? null
+                                                    : () => export(all: true),
+                                                icon: const Icon(
+                                                  Icons.file_download_outlined,
+                                                  size: 17,
+                                                ),
+                                                label: const Text('Export'),
                                               ),
-                                              label: const Text('Import'),
-                                            ),
-                                          if (api.can('reports.read'))
-                                            OutlinedButton.icon(
-                                              onPressed: actionBusy
-                                                  ? null
-                                                  : () => export(all: true),
-                                              icon: const Icon(
-                                                Icons.file_download_outlined,
-                                                size: 17,
+                                            if (api.can('admin.write'))
+                                              FilledButton.icon(
+                                                onPressed: () =>
+                                                    context.go('/students/add'),
+                                                icon: const Icon(
+                                                  Icons.add,
+                                                  size: 18,
+                                                ),
+                                                label: const Text(
+                                                  'Add Student',
+                                                ),
                                               ),
-                                              label: const Text('Export'),
-                                            ),
-                                          if (api.can('admin.write'))
-                                            FilledButton.icon(
-                                              onPressed: () =>
-                                                  context.go('/students/add'),
-                                              icon: const Icon(
-                                                Icons.add,
-                                                size: 18,
-                                              ),
-                                              label: const Text('Add Student'),
-                                            ),
-                                        ],
-                                      ),
+                                          ],
+                                        ),
                                     ],
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                const Text(
-                                  'Overall institution totals',
-                                  style: TextStyle(fontSize: 10, color: muted),
-                                ),
-                                const SizedBox(height: 8),
-                                summaryCards(workspace.maxWidth),
-                                const SizedBox(height: 16),
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: OutlinedButton.icon(
-                                    onPressed: () {
-                                      if (desktop) {
-                                        setState(
-                                          () =>
-                                              filtersVisible = !filtersVisible,
-                                        );
-                                      } else {
-                                        scaffold.currentState?.openEndDrawer();
-                                      }
-                                    },
-                                    icon: const Icon(Icons.tune, size: 18),
-                                    label: Text(
-                                      '${desktop && filtersVisible ? 'Hide filters' : 'Advanced filters'} (${activeKeys.length})',
+                                if (workspace.maxWidth >= 700)
+                                  const Text(
+                                    'Overall institution totals',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: muted,
                                     ),
                                   ),
-                                ),
+                                const SizedBox(height: 8),
+                                if (workspace.maxWidth < 700)
+                                  ExpansionTile(
+                                    title: const Text('Student summary'),
+                                    children: [
+                                      summaryCards(workspace.maxWidth),
+                                    ],
+                                  )
+                                else
+                                  summaryCards(workspace.maxWidth),
+                                const SizedBox(height: 8),
+                                if (workspace.maxWidth >= 700)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {
+                                        if (desktop) {
+                                          setState(
+                                            () => filtersVisible =
+                                                !filtersVisible,
+                                          );
+                                        } else {
+                                          openMobileFilters();
+                                        }
+                                      },
+                                      icon: const Icon(Icons.tune, size: 18),
+                                      label: Text(
+                                        '${desktop && filtersVisible ? 'Hide filters' : 'Advanced filters'} (${activeKeys.length})',
+                                      ),
+                                    ),
+                                  ),
                                 Expanded(
                                   child: Row(
                                     crossAxisAlignment:

@@ -25,6 +25,9 @@ APPLICATION_TRANSITIONS = {
 ASSESSMENT_TYPES = {'resume_screening','online_assessment','aptitude_test','coding_test'}
 
 async def calendar_conflicts(session,actor,student_id,start,end,resources,interviewer=None,exclude=None):
+    from ..operations.calendar_workspace import planning_conflicts
+    planning=await planning_conflicts(session,actor,start,end,resources,interviewer,exclude=exclude,student_ids=[student_id])
+    if planning:raise HTTPException(409,{'message':'Calendar planning conflict','conflicts':planning})
     events=(await session.scalars(select(CalendarEvent).where(CalendarEvent.institution_id==actor.institution_id,CalendarEvent.status!='cancelled',CalendarEvent.starts_at<end,CalendarEvent.ends_at>start))).all()
     if not events:return []
     linked=set((await session.scalars(select(Interview.calendar_event_id).where(Interview.calendar_event_id.in_([event.id for event in events]),Interview.institution_id==actor.institution_id))).all())

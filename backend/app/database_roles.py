@@ -27,7 +27,7 @@ STUDENT_WRITE={'student_skills','student_certifications','student_projects','stu
     'placement_notification_events','student_change_history'}
 WORKER_WRITE={'placement_message_events','placement_watchlists','placement_discovery_alerts','company_relationship_events','calendar_events','company_discovery_usage','report_schedules','report_runs','export_jobs','communication_deliveries','communication_batches','placement_notification_events','crm_follow_ups'}
 BLOCK_READ.add('ruhi_resume_analyses')
-BLOCK_READ.update({'calendar_details', 'calendar_blocks', 'calendar_preferences', 'calendar_bookings'})
+BLOCK_READ.update({'calendar_details', 'calendar_blocks', 'calendar_preferences', 'calendar_bookings', 'calendar_sync_records'})
 POOL_GATEWAY = {'pool_drive_settings', 'pool_colleges', 'drive_participating_colleges',
     'external_candidates', 'pool_drive_applications', 'recruitment_audit_events',
     'form_definitions', 'form_versions', 'form_responses', 'external_candidate_sessions',
@@ -113,7 +113,8 @@ async def provision(connection,passwords):
         await connection.execute(f'ALTER TABLE {qualified} OWNER TO campus_migration')
         await connection.execute(f'GRANT SELECT ON {qualified} TO campus_runtime')
         if name not in {'password_resets','refresh_sessions','user_mfa_factors','auth_request_budgets'}:await connection.execute(f'GRANT SELECT ON {qualified} TO campus_worker')
-        if name not in GLOBAL|{'audit_logs','export_audit_logs','document_access_logs','student_change_history'}:await connection.execute(f'GRANT INSERT,UPDATE,DELETE ON {qualified} TO campus_runtime')
+        if name not in GLOBAL|{'audit_logs','export_audit_logs','document_access_logs','student_change_history','recruitment_audit_events','form_versions'}:await connection.execute(f'GRANT INSERT,UPDATE,DELETE ON {qualified} TO campus_runtime')
+        if name in {'recruitment_audit_events','form_versions'}:await connection.execute(f'GRANT INSERT ON {qualified} TO campus_runtime')
         if name in {'export_audit_logs','document_access_logs','student_change_history'}:await connection.execute(f'GRANT INSERT ON {qualified} TO campus_runtime')
         if name=='audit_logs':await connection.execute(f'GRANT INSERT ON {qualified} TO campus_runtime,campus_auth,campus_student_write')
         if name in {'user_mfa_factors','auth_request_budgets'}:
@@ -124,6 +125,7 @@ async def provision(connection,passwords):
         if name in WORKER_WRITE:await connection.execute(f'GRANT INSERT,UPDATE,DELETE ON {qualified} TO campus_worker')
         if name in {'export_audit_logs','audit_logs'}:await connection.execute(f'GRANT INSERT ON {qualified} TO campus_worker')
         if name=='student_change_history':await connection.execute(f'GRANT INSERT ON {qualified} TO campus_student_write')
+        elif name in {'pool_drive_applications','recruitment_audit_events'}:await connection.execute(f'GRANT INSERT ON {qualified} TO campus_student_write')
         elif name in STUDENT_WRITE:await connection.execute(f'GRANT INSERT,UPDATE ON {qualified} TO campus_student_write')
         if name in {'student_skills','student_projects','student_internships','student_certifications','student_contacts','student_addresses'}:await connection.execute(f'GRANT DELETE ON {qualified} TO campus_student_write')
         if name in PUBLIC_DATA|{'students','student_offers','student_interviews'} and 'record_version'in table.c:
@@ -132,7 +134,9 @@ async def provision(connection,passwords):
             cols=','.join(identifier(col)for col in columns if col in table.c)
             await connection.execute(f'GRANT UPDATE({cols}) ON {qualified} TO campus_student_write')
         if name in AUTH_TABLES:await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
-        if name in POOL_GATEWAY:await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
+        if name in POOL_GATEWAY - {'form_versions','recruitment_audit_events'}:await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
+        if name == 'form_versions':await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
+        if name == 'recruitment_audit_events':await connection.execute(f'GRANT SELECT,INSERT ON {qualified} TO campus_auth')
         if name == 'external_candidate_sessions':await connection.execute(f'GRANT DELETE ON {qualified} TO campus_auth')
         if name == 'recruitment_drives':await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
         if name in {'refresh_sessions','password_resets','user_mfa_factors','auth_request_budgets'}:await connection.execute(f'GRANT INSERT,UPDATE,DELETE ON {qualified} TO campus_auth')

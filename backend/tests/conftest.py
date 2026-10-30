@@ -1,4 +1,6 @@
 import os
+import re
+from sqlalchemy.engine import make_url
 from uuid import uuid5, NAMESPACE_DNS
 
 def ident(name):
@@ -17,7 +19,7 @@ from backend.app.security import ROLES, hasher
 async def client():
     login_attempts.clear()
     test_url = os.environ.get('TEST_DATABASE_URL', 'sqlite+aiosqlite:///:memory:')
-    if not test_url.startswith('sqlite') and not test_url.endswith('/placement_test'):
+    if not test_url.startswith('sqlite') and not re.fullmatch(r'placement_test(?:_[a-z0-9_]+)?', make_url(test_url).database or ''):
         raise RuntimeError('Refusing destructive test setup outside placement_test')
     engine = create_async_engine(test_url)
     async with engine.begin() as connection:

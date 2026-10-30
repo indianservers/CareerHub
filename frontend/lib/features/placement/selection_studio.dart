@@ -168,7 +168,7 @@ class _EligibilityStudioState extends State<EligibilityStudio> {
             Text(
               '${results['eligible_percentage']}%',
               style: const TextStyle(
-                fontSize: 32,
+                fontSize: 20,
                 fontWeight: FontWeight.w700,
                 color: blue,
               ),

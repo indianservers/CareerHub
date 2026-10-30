@@ -25,17 +25,77 @@ bool calendarOverlaps(
 DateTime calendarDate(DateTime date) =>
     DateTime.utc(date.year, date.month, date.day);
 
+String calendarBookingUrl(Uri base, String path) => Uri(
+  scheme: base.scheme,
+  host: base.host,
+  port: base.hasPort ? base.port : null,
+  path: base.path,
+  fragment: path,
+).toString();
+
 // Wall-clock values are UTC-constructed solely for layout arithmetic. Instants
 // crossing the API boundary are converted explicitly using the selected zone.
-DateTime calendarWall(DateTime instant, String zone) =>
-    instant.toUtc().add(Duration(minutes: zone == 'Asia/Kolkata' ? 330 : 0));
-DateTime calendarInstant(DateTime wall, String zone) => DateTime.utc(
-  wall.year,
-  wall.month,
-  wall.day,
-  wall.hour,
-  wall.minute,
-).subtract(Duration(minutes: zone == 'Asia/Kolkata' ? 330 : 0));
+bool _calendarZonesReady = false;
+Map<String, String>? _calendarZoneOptions;
+Map<String, String> calendarTimezones() {
+  if (_calendarZoneOptions != null) return _calendarZoneOptions!;
+  if (!_calendarZonesReady) {
+    tzdata.initializeTimeZones();
+    _calendarZonesReady = true;
+  }
+  return _calendarZoneOptions = {
+    'Asia/Kolkata': 'India · Asia/Kolkata',
+    'UTC': 'UTC',
+    for (final name in tz.timeZoneDatabase.locations.keys)
+      name: name.replaceAll('_', ' '),
+  };
+}
+
+DateTime calendarWall(DateTime instant, String zone) {
+  calendarTimezones();
+  final value = tz.TZDateTime.from(
+    instant.toUtc(),
+    zone == 'UTC' ? tz.UTC : tz.getLocation(zone),
+  );
+  return DateTime.utc(
+    value.year,
+    value.month,
+    value.day,
+    value.hour,
+    value.minute,
+    value.second,
+    value.millisecond,
+    value.microsecond,
+  );
+}
+
+DateTime calendarInstant(DateTime wall, String zone) {
+  calendarTimezones();
+  return tz.TZDateTime(
+    zone == 'UTC' ? tz.UTC : tz.getLocation(zone),
+    wall.year,
+    wall.month,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+    wall.millisecond,
+    wall.microsecond,
+  ).toUtc();
+}
+
+bool calendarValidWall(DateTime wall, String zone) =>
+    calendarWall(calendarInstant(wall, zone), zone) ==
+    DateTime.utc(
+      wall.year,
+      wall.month,
+      wall.day,
+      wall.hour,
+      wall.minute,
+      wall.second,
+      wall.millisecond,
+      wall.microsecond,
+    );
 
 String calendarClock(DateTime value) =>
     '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
@@ -74,7 +134,11 @@ List<({Map<String, dynamic> event, int column, int columns})> calendarColumns(
   List<Map<String, dynamic>> source,
 ) {
   final sorted = [...source]
-    ..sort((a, b) => '${a['starts_at']}'.compareTo('${b['starts_at']}'));
+    ..sort(
+      (a, b) =>
+          DateTime.parse(a['starts_at'])
+              .compareTo(DateTime.parse(b['starts_at'])),
+    );
   final result = <({Map<String, dynamic> event, int column, int columns})>[];
   var cluster = <({Map<String, dynamic> event, int column})>[];
   var ends = <DateTime>[];
@@ -99,8 +163,9 @@ List<({Map<String, dynamic> event, int column, int columns})> calendarColumns(
       ends[column] = end;
     }
     cluster.add((event: event, column: column));
-    if (clusterEnd == null || end.isAfter(clusterEnd) || cluster.length == 1)
+    if (clusterEnd == null || end.isAfter(clusterEnd) || cluster.length == 1) {
       clusterEnd = end;
+    }
   }
   flush();
   return result;

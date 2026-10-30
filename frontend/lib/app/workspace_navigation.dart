@@ -4,8 +4,9 @@ final workspaceNavigation = WorkspaceNavigation();
 
 bool canOpenWorkspace(String path) {
   if (path == '/forms/builder') return api.can('companies.write');
-  if (path == '/forms/analytics')
+  if (path == '/forms/analytics') {
     return api.can('reports.read') && api.can('companies.read');
+  }
   if (path == '/forms/responses') return api.can('students.read');
   if (path == '/external-students' ||
       path == '/pool-applications' ||

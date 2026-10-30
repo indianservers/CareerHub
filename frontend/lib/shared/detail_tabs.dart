@@ -82,14 +82,14 @@ class _DetailTabbedPageState extends State<DetailTabbedPage> {
         }
       });
     }
-    final inset = MediaQuery.sizeOf(context).width < 700 ? 16.0 : 24.0;
+    final inset = MediaQuery.sizeOf(context).width < 700 ? 12.0 : 20.0;
     return DetailRequestScope(
       requests: requests,
       child: CustomScrollView(
         controller: scroll,
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(inset, 16, inset, 12),
+            padding: EdgeInsets.fromLTRB(inset, 8, inset, 8),
             sliver: SliverList.list(children: widget.header),
           ),
           SliverPersistentHeader(

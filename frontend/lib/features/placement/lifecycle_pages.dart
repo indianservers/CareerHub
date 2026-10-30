@@ -1384,130 +1384,138 @@ class RecruitmentMetrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Remote(
     path: '$lifecycleRoot/dashboard',
-    builder: (data, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          api.can('admin.write')
-              ? 'Recruitment performance'
-              : 'Your placement operations',
-          style: Theme.of(context).textTheme.titleLarge,
+    builder: (data, _) {
+      final metrics = Map<String, dynamic>.from(data['metrics'] ?? {});
+      const links = {
+        'registered_companies': '/companies',
+        'eligible_students': '/criteria',
+        'total_students': '/students',
+        'active_drives': '/drives',
+        'upcoming_interviews': '/interviews',
+        'offers_released': '/offers',
+        'offers_accepted': '/offers?status=accepted',
+        'students_placed': '/reports?report=placed',
+        'students_not_placed': '/reports?report=not_placed',
+      };
+      final keys = [
+        for (final k in [
+          'total_students',
+          'active_drives',
+          'students_placed',
+          'offers_released',
+        ])
+          if (metrics.containsKey(k)) k,
+        ...metrics.keys.where(
+          (k) => ![
+            'total_students',
+            'active_drives',
+            'students_placed',
+            'offers_released',
+          ].contains(k),
         ),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final entry in (data['metrics'] as Map? ?? {}).entries)
-              SizedBox(
-                width: 190,
-                child: Card(
-                  child: InkWell(
-                    onTap: () => context.go(
-                      {
-                            'registered_companies': '/companies',
-                            'eligible_students': '/criteria',
-                            'total_students': '/students',
-                            'active_drives': '/drives',
-                            'upcoming_interviews': '/interviews',
-                            'offers_released': '/offers',
-                            'offers_accepted': '/offers?status=accepted',
-                            'students_placed': '/reports?report=placed',
-                            'students_not_placed': '/reports?report=not_placed',
-                          }[entry.key] ??
-                          '/applications',
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${entry.value}',
-                            style: const TextStyle(
-                              fontSize: 25,
-                              fontWeight: FontWeight.bold,
-                              color: blue,
-                            ),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            fieldLabel(entry.key),
-                            style: const TextStyle(color: muted, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 20,
-          runSpacing: 16,
-          children: [
-            for (final row in data['packages'] ?? []) ...[
-              Info(
-                'Average package · ${row['currency']}',
-                money(row['average_package']),
-              ),
-              Info(
-                'Highest package · ${row['currency']}',
-                money(row['highest_package']),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 16),
-        Panel(
-          'Daily operations',
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
+      ];
+      final mobile = UiLayout.mobile(context);
+      Widget card(String key) => CompactKpiCard(
+        label: fieldLabel(key),
+        value: '${metrics[key]}',
+        onTap: () => context.go(links[key] ?? '/applications'),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ResponsiveKpiGrid(
             children: [
-              for (final entry in {
-                '/companies': 'Add company / HR',
-                '/drives/new': 'Schedule drive',
-                '/criteria': 'Check eligibility',
-                '/shortlists': 'Export shortlist',
-                '/applications': 'Review applications',
-                '/rounds': 'Configure rounds',
-                '/interviews': 'Schedule / evaluate',
-                '/attendance': 'Mark attendance',
-                '/offers': 'Prepare offers',
-                '/reports': 'Operational reports',
-              }.entries)
-                OutlinedButton(
-                  onPressed: () => context.go(entry.key),
-                  child: Text(entry.value),
-                ),
+              for (final key in keys.take(mobile ? 4 : keys.length)) card(key),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 16,
-          runSpacing: 12,
-          children: [
-            for (final entry in (data['pending_actions'] as Map? ?? {}).entries)
-              Chip(label: Text('${fieldLabel(entry.key)}: ${entry.value}')),
-          ],
-        ),
-        if ((data['recent_activity'] as List? ?? []).isNotEmpty)
-          ExpansionTile(
-            title: const Text('Recent recruitment activity'),
+          if (mobile && keys.length > 4)
+            ExpansionTile(
+              title: const Text('More recruitment metrics'),
+              childrenPadding: const EdgeInsets.only(bottom: 12),
+              children: [
+                ResponsiveKpiGrid(
+                  children: [for (final key in keys.skip(4)) card(key)],
+                ),
+              ],
+            ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              for (final row in data['recent_activity'])
+              for (final entry in {
+                '/students': 'Find student',
+                '/criteria': 'Eligibility',
+                '/drives/new': 'Create drive',
+                '/applications': 'Applications',
+              }.entries)
+                if (canOpenWorkspace(entry.key))
+                  OutlinedButton(
+                    onPressed: () => context.go(entry.key),
+                    child: Text(entry.value),
+                  ),
+            ],
+          ),
+          ExpansionTile(
+            title: const Text('Operations & recruitment details'),
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry in {
+                    '/companies': 'Company / HR',
+                    '/shortlists': 'Shortlists',
+                    '/rounds': 'Rounds',
+                    '/interviews': 'Interviews',
+                    '/attendance': 'Attendance',
+                    '/offers': 'Offers',
+                    '/reports': 'Reports',
+                  }.entries)
+                    if (canOpenWorkspace(entry.key))
+                      TextButton(
+                        onPressed: () => context.go(entry.key),
+                        child: Text(entry.value),
+                      ),
+                ],
+              ),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  for (final row in data['packages'] ?? []) ...[
+                    Info(
+                      'Average · ${row['currency']}',
+                      money(row['average_package']),
+                    ),
+                    Info(
+                      'Highest · ${row['currency']}',
+                      money(row['highest_package']),
+                    ),
+                  ],
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry
+                      in (data['pending_actions'] as Map? ?? {}).entries)
+                    Chip(
+                      label: Text('${fieldLabel(entry.key)}: ${entry.value}'),
+                    ),
+                ],
+              ),
+              for (final row in data['recent_activity'] ?? [])
                 ListTile(
                   title: Text(fieldLabel(row['action'])),
                   subtitle: Text(localTime(row['created_at'])),
                 ),
             ],
           ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 }
 

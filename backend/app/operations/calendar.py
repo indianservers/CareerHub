@@ -22,7 +22,7 @@ async def resource(data:dict,request:Request,actor=Depends(require('companies.wr
 
 
 @router.get('/calendar')
-async def events(date_from:datetime|None=None,date_to:datetime|None=None,company_id:str|None=None,department_id:str|None=None,student_id:str|None=None,status:str='',event_type:str='',hr_contact_id:str|None=None,page:int=Query(1,ge=1),size:int=Query(1000,ge=1,le=1000),actor=Depends(require('companies.read')),session=Depends(db)):
+async def events(date_from:datetime|None=None,date_to:datetime|None=None,company_id:str|None=None,department_id:str|None=None,student_id:str|None=None,status:str='',event_type:str='',hr_contact_id:str|None=None,q:str=Query('',max_length=200),page:int=Query(1,ge=1),size:int=Query(1000,ge=1,le=1000),actor=Depends(require('companies.read')),session=Depends(db)):
     if date_from and not date_from.tzinfo or date_to and not date_to.tzinfo:raise HTTPException(422,'Calendar filters require timezone offsets')
     query=select(CalendarEvent).outerjoin(Drive,Drive.id==CalendarEvent.drive_id).where(CalendarEvent.institution_id==actor.institution_id)
     if date_from:query=query.where(CalendarEvent.ends_at>date_from)
@@ -30,11 +30,19 @@ async def events(date_from:datetime|None=None,date_to:datetime|None=None,company
     if company_id:query=query.where(func.coalesce(CalendarEvent.company_id,Drive.company_id)==svc.student_svc.valid_id(company_id))
     if status:query=query.where(CalendarEvent.status==status)
     if event_type:query=query.where(CalendarEvent.event_type==event_type)
+    if q:query=query.where(CalendarEvent.title.ilike('%'+q+'%'))
     if hr_contact_id:query=query.where(CalendarEvent.hr_contact_id==svc.student_svc.valid_id(hr_contact_id))
     if student_id:query=query.where(select(Interview.id).where(Interview.calendar_event_id==CalendarEvent.id,Interview.student_id==svc.student_svc.valid_id(student_id),Interview.institution_id==actor.institution_id).exists())
     rows=(await session.scalars(query.order_by(CalendarEvent.starts_at))).all()
     if department_id:rows=[row for row in rows if department_id in row.department_ids]
     items=[svc.raw(row)for row in rows]
+    drive_ids={row.drive_id for row in rows if row.drive_id}
+    drives={row.id:row for row in(await session.scalars(select(Drive).where(Drive.institution_id==actor.institution_id,Drive.id.in_(drive_ids)))).all()}
+    for item in items:
+        drive=drives.get(item.get('drive_id'))
+        if drive:
+            item['company_id']=item.get('company_id') or drive.company_id
+            item['hr_contact_id']=item.get('hr_contact_id') or drive.hr_contact_id
     # Milestones derive from authoritative records and are edited through their source workflow.
     for event_kind,column in [('application_deadline',Drive.application_end),('offer_deadline',Offer.acceptance_deadline),('joining_date',Offer.joining_date)]:
         if event_type and event_type!=event_kind:continue
@@ -54,6 +62,7 @@ async def events(date_from:datetime|None=None,date_to:datetime|None=None,company
             if hr_contact_id:source=source.where(Drive.hr_contact_id==hr_contact_id)
             if student_id:source=source.where(Offer.student_id==student_id)
             if department_id:source=source.where(Student.department_id==department_id)
+        if q:source=source.where(Drive.title.ilike('%'+q+'%'))
         if date_from:source=source.where(func.date(column)>=date_from.date())
         if date_to:source=source.where(func.date(column)<=date_to.date())
         if status:source=source.where((Drive.status if event_kind=='application_deadline'else Offer.status)==status)

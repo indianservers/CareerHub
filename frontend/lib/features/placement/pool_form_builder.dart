@@ -46,7 +46,7 @@ class _PoolFormBuilderState extends State<PoolFormBuilder> {
   @override
   void initState() {
     super.initState();
-    workspaceDrafts[this]=(dirty:()=>dirty,busy:()=>busy);
+    workspaceDrafts[this] = (dirty: () => dirty, busy: () => busy);
     title = TextEditingController(
       text:
           '${widget.existing?['title'] ?? widget.template?['title'] ?? 'Untitled form'}',
@@ -328,8 +328,15 @@ class _PoolFormBuilderState extends State<PoolFormBuilder> {
             dirty = true;
           },
         ),
-      TextFormField(initialValue:'${f['placeholder']??''}',decoration:const InputDecoration(labelText:'Placeholder'),onChanged:(v){f['placeholder']=v;dirty=true;}),
-      SwitchListTile(
+        TextFormField(
+          initialValue: '${f['placeholder'] ?? ''}',
+          decoration: const InputDecoration(labelText: 'Placeholder'),
+          onChanged: (v) {
+            f['placeholder'] = v;
+            dirty = true;
+          },
+        ),
+        SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Required'),
           value: f['required'] == true,
@@ -480,6 +487,195 @@ class _PoolFormBuilderState extends State<PoolFormBuilder> {
             );
           },
         );
+
+  Widget mobileSettings() => ListView(
+    padding: const EdgeInsets.all(12),
+    children: [
+      TextFormField(
+        initialValue:
+            '${settings['confirmation'] ?? 'Thank you. Your response has been received.'}',
+        decoration: const InputDecoration(labelText: 'Confirmation message'),
+        onChanged: (v) {
+          settings['confirmation'] = v;
+          dirty = true;
+        },
+      ),
+      const SizedBox(height: 12),
+      TextFormField(
+        initialValue:
+            '${settings['consent'] ?? 'I consent to processing my information for this recruitment process.'}',
+        maxLines: 3,
+        decoration: const InputDecoration(
+          labelText: 'Consent and privacy notice',
+        ),
+        onChanged: (v) {
+          settings['consent'] = v;
+          dirty = true;
+        },
+      ),
+      const SizedBox(height: 12),
+      for (final field in [
+        ('response_limit', 'Response limit', 10000),
+        ('retention_days', 'Retention policy (days)', 365),
+      ])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextFormField(
+            initialValue: '${settings[field.$1] ?? field.$3}',
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: field.$2),
+            onChanged: (v) {
+              settings[field.$1] = int.tryParse(v) ?? field.$3;
+              dirty = true;
+            },
+          ),
+        ),
+      DropdownButtonFormField<String>(
+        initialValue: '${settings['duplicate_policy'] ?? 'exact'}',
+        decoration: const InputDecoration(labelText: 'Duplicate responses'),
+        items: const [
+          DropdownMenuItem(
+            value: 'exact',
+            child: Text('Block identical responses'),
+          ),
+          DropdownMenuItem(value: 'email', child: Text('One per email')),
+          DropdownMenuItem(
+            value: 'allow',
+            child: Text('Allow repeated responses'),
+          ),
+        ],
+        onChanged: (v) {
+          settings['duplicate_policy'] = v;
+          dirty = true;
+        },
+      ),
+    ],
+  );
+
+  Widget mobileEditor() => DefaultTabController(
+    length: 5,
+    child: Builder(
+      builder: (context) => Column(
+        children: [
+          const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(text: 'Questions'),
+              Tab(text: 'Design'),
+              Tab(text: 'Rules'),
+              Tab(text: 'Preview'),
+              Tab(text: 'Settings'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${fields.length} questions',
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => showResponsivePanel<void>(
+                              context: context,
+                              title: 'Add question',
+                              body: (_) => palette(),
+                              actions: (_) => [],
+                            ),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add question'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(child: canvas()),
+                  ],
+                ),
+                ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    TextField(
+                      controller: title,
+                      decoration: const InputDecoration(
+                        labelText: 'Form title',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text('Theme'),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final theme in ['indigo', 'teal', 'violet'])
+                          ChoiceChip(
+                            label: Text(fieldLabel(theme)),
+                            selected: (settings['theme'] ?? 'indigo') == theme,
+                            onSelected: (_) => setState(() {
+                              settings['theme'] = theme;
+                              dirty = true;
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Select a question in Questions, then open Rules to edit its label, validation and visibility.',
+                    ),
+                  ],
+                ),
+                properties(),
+                PoolFormRenderer(
+                  fields: fields,
+                  settings: settings,
+                  onSubmit: null,
+                ),
+                mobileSettings(),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          DefaultTabController.of(context).animateTo(3),
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: const Text('Preview'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: busy ? null : save,
+                      icon: const Icon(Icons.save_outlined),
+                      label: const Text('Save draft'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !dirty && !busy,
@@ -496,89 +692,115 @@ class _PoolFormBuilderState extends State<PoolFormBuilder> {
       appBar: AppBar(
         title: const Text('Form Builder'),
         actions: [
-          IconButton(
-            tooltip: 'Form settings',
-            onPressed: busy ? null : formSettings,
-            icon: const Icon(Icons.tune),
-          ),
-          IconButton(
-            tooltip: 'Undo',
-            onPressed: history.isEmpty ? null : () => undo(false),
-            icon: const Icon(Icons.undo),
-          ),
-          IconButton(
-            tooltip: 'Redo',
-            onPressed: future.isEmpty ? null : () => undo(true),
-            icon: const Icon(Icons.redo),
-          ),
-          IconButton(
-            tooltip: preview ? 'Edit' : 'Preview',
-            onPressed: () => setState(() => preview = !preview),
-            icon: Icon(
-              preview ? Icons.edit_outlined : Icons.visibility_outlined,
+          if (UiLayout.mobile(context))
+            PopupMenuButton<String>(
+              tooltip: 'Editor actions',
+              onSelected: (v) => undo(v == 'redo'),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'undo',
+                  enabled: history.isNotEmpty,
+                  child: const Text('Undo'),
+                ),
+                PopupMenuItem(
+                  value: 'redo',
+                  enabled: future.isNotEmpty,
+                  child: const Text('Redo'),
+                ),
+              ],
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: FilledButton.icon(
-              onPressed: busy ? null : save,
-              icon: const Icon(Icons.save_outlined),
-              label: const Text('Save draft'),
+          if (!UiLayout.mobile(context)) ...[
+            IconButton(
+              tooltip: 'Form settings',
+              onPressed: busy ? null : formSettings,
+              icon: const Icon(Icons.tune),
             ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (busy) const LinearProgressIndicator(),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: TextField(
-              controller: title,
-              decoration: const InputDecoration(
-                labelText: 'Form title',
-                prefixIcon: Icon(Icons.dynamic_form_outlined),
+            IconButton(
+              tooltip: 'Undo',
+              onPressed: history.isEmpty ? null : () => undo(false),
+              icon: const Icon(Icons.undo),
+            ),
+            IconButton(
+              tooltip: 'Redo',
+              onPressed: future.isEmpty ? null : () => undo(true),
+              icon: const Icon(Icons.redo),
+            ),
+            IconButton(
+              tooltip: preview ? 'Edit' : 'Preview',
+              onPressed: () => setState(() => preview = !preview),
+              icon: Icon(
+                preview ? Icons.edit_outlined : Icons.visibility_outlined,
               ),
             ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => constraints.maxWidth >= 1050
-                  ? Row(
-                      children: [
-                        SizedBox(width: 230, child: palette()),
-                        Expanded(
-                          child: ColoredBox(
-                            color: workspaceSurface,
-                            child: canvas(),
-                          ),
-                        ),
-                        SizedBox(width: 300, child: properties()),
-                      ],
-                    )
-                  : DefaultTabController(
-                      length: 3,
-                      child: Column(
-                        children: [
-                          const TabBar(
-                            tabs: [
-                              Tab(text: 'Components'),
-                              Tab(text: 'Canvas'),
-                              Tab(text: 'Properties'),
-                            ],
-                          ),
-                          Expanded(
-                            child: TabBarView(
-                              children: [palette(), canvas(), properties()],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: FilledButton.icon(
+                onPressed: busy ? null : save,
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Save draft'),
+              ),
             ),
-          ),
+          ],
         ],
       ),
+      body: UiLayout.mobile(context)
+          ? mobileEditor()
+          : Column(
+              children: [
+                if (busy) const LinearProgressIndicator(),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: TextField(
+                    controller: title,
+                    decoration: const InputDecoration(
+                      labelText: 'Form title',
+                      prefixIcon: Icon(Icons.dynamic_form_outlined),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) =>
+                        constraints.maxWidth >= 1050
+                        ? Row(
+                            children: [
+                              SizedBox(width: 230, child: palette()),
+                              Expanded(
+                                child: ColoredBox(
+                                  color: workspaceSurface,
+                                  child: canvas(),
+                                ),
+                              ),
+                              SizedBox(width: 300, child: properties()),
+                            ],
+                          )
+                        : DefaultTabController(
+                            length: 3,
+                            child: Column(
+                              children: [
+                                const TabBar(
+                                  tabs: [
+                                    Tab(text: 'Components'),
+                                    Tab(text: 'Canvas'),
+                                    Tab(text: 'Properties'),
+                                  ],
+                                ),
+                                Expanded(
+                                  child: TabBarView(
+                                    children: [
+                                      palette(),
+                                      canvas(),
+                                      properties(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
     ),
   );
 }
@@ -675,6 +897,7 @@ class _PoolResponsesState extends State<PoolResponses> {
           children: [
             Text('$total responses · Page $page'),
             IconButton(
+              tooltip: 'Previous response page',
               onPressed: page > 1
                   ? () {
                       page--;
@@ -684,6 +907,7 @@ class _PoolResponsesState extends State<PoolResponses> {
               icon: const Icon(Icons.chevron_left),
             ),
             IconButton(
+              tooltip: 'Next response page',
               onPressed: page * 25 < total
                   ? () {
                       page++;

@@ -41,143 +41,30 @@ class Dashboard extends StatelessWidget {
       ];
       return PageContent(
         children: [
-          const RecruitmentMetrics(),
-          const SizedBox(height: 24),
           Heading(
-            'Placement office overview',
-            'Your campus. Your students. Their next chapter.',
-            action: OutlinedButton.icon(
+            'Overview',
+            '',
+            action: IconButton(
+              tooltip: 'Refresh overview',
               onPressed: reload,
-              icon: const Icon(Icons.refresh, size: 17),
-              label: const Text('Refresh'),
+              icon: const Icon(Icons.refresh),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.all(26),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF183B87), Color(0xFF315ED2)],
+          const RecruitmentMetrics(),
+          const SizedBox(height: 16),
+          ExpansionTile(
+            title: const Text('Institution summary'),
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            children: [
+              ResponsiveKpiGrid(
+                children: [
+                  for (final m in metrics)
+                    CompactKpiCard(label: m.$1, value: '${m.$2}', icon: m.$3),
+                ],
               ),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'CONNECT TALENT WITH OPPORTUNITY',
-                        style: TextStyle(
-                          color: Color(0xFFB8CDFD),
-                          fontSize: 10,
-                          letterSpacing: 1.8,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Every student’s future starts here.',
-                        style: TextStyle(
-                          fontSize: 25,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Build verified profiles and lasting recruiter relationships.',
-                        style: TextStyle(
-                          color: Color(0xFFD1DEFB),
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: blue,
-                        ),
-                        onPressed: () => context.go('/students'),
-                        icon: const Icon(Icons.arrow_forward, size: 17),
-                        label: const Text('Explore students'),
-                      ),
-                    ],
-                  ),
-                ),
-                if (MediaQuery.sizeOf(context).width > 850)
-                  const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Icon(
-                      Icons.school_outlined,
-                      size: 100,
-                      color: Color(0xFF8FACF2),
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(height: 24),
-          LayoutBuilder(
-            builder: (_, box) {
-              final columns = box.maxWidth > 850
-                  ? 4
-                  : box.maxWidth > 450
-                  ? 2
-                  : 1;
-              return Wrap(
-                spacing: 16,
-                runSpacing: 16,
-                children: metrics
-                    .map(
-                      (m) => SizedBox(
-                        width: (box.maxWidth - (columns - 1) * 16) / columns,
-                        child: Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: m.$4,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(m.$3, color: m.$5, size: 23),
-                                ),
-                                const SizedBox(width: 15),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${m.$2}',
-                                        style: const TextStyle(
-                                          fontSize: 28,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(
-                                        m.$1,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: muted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              );
-            },
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           Panel(
             'Placement operations',
             trailing: TextButton(

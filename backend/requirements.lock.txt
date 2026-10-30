@@ -105,6 +105,8 @@ python-multipart==0.0.32
     # via -r backend/requirements.txt
 pyyaml==6.0.3
     # via uvicorn
+qrcode==8.2
+    # via -r backend/requirements.txt
 reportlab==4.5.1
     # via -r backend/requirements.txt
 sqlalchemy==2.1.6

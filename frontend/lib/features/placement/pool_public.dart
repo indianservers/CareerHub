@@ -253,6 +253,7 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
   String? error, candidateToken, reference;
   String? college;
   bool busy = false, consent = false, sent = false;
+  int registrationStep = 0;
   final form = GlobalKey<FormState>();
   @override
   void initState() {
@@ -292,15 +293,112 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
   Widget input(String key, String label, {bool required = true}) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: TextFormField(
+      key: ValueKey(key),
+      initialValue: inputs[key] ?? '',
+      keyboardType: key == 'email'
+          ? TextInputType.emailAddress
+          : key == 'mobile'
+          ? TextInputType.phone
+          : [
+              'graduation_year',
+              'tenth',
+              'twelfth',
+              'cgpa',
+              'active_backlogs',
+              'historical_backlogs',
+            ].contains(key)
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.text,
       decoration: InputDecoration(labelText: label),
       validator: (v) =>
           required && (v == null || v.trim().isEmpty) ? 'Required' : null,
       onChanged: (v) => inputs[key] = v,
     ),
   );
+
+  Future<void> requestVerification() async => act(() async {
+    if (form.currentState?.validate() != true || !consent) {
+      toast(context, 'Complete the required fields and consent');
+      return;
+    }
+    final academic = <String, dynamic>{
+      for (final key in ['degree', 'branch']) key: inputs[key] ?? '',
+      for (final key in [
+        'graduation_year',
+        'active_backlogs',
+        'historical_backlogs',
+      ])
+        if ((inputs[key] ?? '').isNotEmpty) key: int.parse(inputs[key]!),
+      for (final key in ['tenth', 'twelfth', 'cgpa'])
+        if ((inputs[key] ?? '').isNotEmpty) key: num.parse(inputs[key]!),
+      for (final key in ['skills', 'certifications'])
+        key: (inputs[key] ?? '')
+            .split(',')
+            .map((v) => v.trim())
+            .where((v) => v.isNotEmpty)
+            .toList(),
+    };
+    await client.post(
+      '$poolRoot/public/drives/${widget.token}/register',
+      data: {
+        'full_name': inputs['full_name'],
+        'email': inputs['email'],
+        'mobile': inputs['mobile'] ?? '',
+        'college_id': college,
+        'profile': academic,
+        'consent': true,
+      },
+    );
+    if (mounted) setState(() => sent = true);
+  });
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: workspaceSurface,
+    bottomNavigationBar:
+        !widget.isForm &&
+            data != null &&
+            candidateToken == null &&
+            reference == null
+        ? SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  if (registrationStep > 0)
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => registrationStep--),
+                      child: const Text('Back'),
+                    ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: busy
+                          ? null
+                          : () {
+                              if (registrationStep < 3) {
+                                if (form.currentState?.validate() == true)
+                                  setState(() => registrationStep++);
+                              } else {
+                                requestVerification();
+                              }
+                            },
+                      child: Text(
+                        registrationStep < 3
+                            ? 'Continue'
+                            : sent
+                            ? 'Resend verification'
+                            : 'Verify email',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : null,
     appBar: AppBar(title: const Text('Career Hub / Registration')),
     body: Center(
       child: ConstrainedBox(
@@ -384,117 +482,103 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
                   const SizedBox(height: 20),
                   if (busy) const LinearProgressIndicator(),
                   if (candidateToken == null) ...[
+                    LinearProgressIndicator(value: (registrationStep + 1) / 4),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${registrationStep + 1}/4 · ${['Basic details', 'Academic details', 'Skills', 'Review & submit'][registrationStep]}',
+                    ),
+                    const SizedBox(height: 12),
                     Form(
                       key: form,
                       child: Column(
                         children: [
-                          input('full_name', 'Full name'),
-                          input('email', 'Email address'),
-                          input('mobile', 'Mobile', required: false),
-                          DropdownButtonFormField<String>(
-                            initialValue: college,
-                            decoration: const InputDecoration(
-                              labelText: 'College',
+                          if (registrationStep == 0) ...[
+                            input('full_name', 'Full name'),
+                            input('email', 'Email address'),
+                            input('mobile', 'Mobile', required: false),
+                            DropdownButtonFormField<String>(
+                              initialValue: college,
+                              decoration: const InputDecoration(
+                                labelText: 'College',
+                              ),
+                              items: [
+                                for (final c in data!['colleges'])
+                                  DropdownMenuItem(
+                                    value: '${c['id']}',
+                                    child: Text('${c['name']}'),
+                                  ),
+                              ],
+                              validator: (v) =>
+                                  v == null ? 'Select a college' : null,
+                              onChanged: (v) => college = v,
                             ),
-                            items: [
-                              for (final c in data!['colleges'])
-                                DropdownMenuItem(
-                                  value: '${c['id']}',
-                                  child: Text('${c['name']}'),
-                                ),
-                            ],
-                            validator: (v) =>
-                                v == null ? 'Select a college' : null,
-                            onChanged: (v) => college = v,
-                          ),
-                          const SizedBox(height: 16),
-                          input('degree', 'Degree'),
-                          input('branch', 'Branch'),
-                          input('graduation_year', 'Graduation year'),
-                          input('tenth', '10th percentage', required: false),
-                          input('twelfth', '12th percentage', required: false),
-                          input('cgpa', 'Overall CGPA (0–10)', required: false),
-                          input(
-                            'active_backlogs',
-                            'Active backlogs',
-                            required: false,
-                          ),
-                          input(
-                            'historical_backlogs',
-                            'Historical backlogs',
-                            required: false,
-                          ),
-                          input(
-                            'skills',
-                            'Skills (comma separated)',
-                            required: false,
-                          ),
-                          input(
-                            'certifications',
-                            'Certifications (comma separated)',
-                            required: false,
-                          ),
+                            const SizedBox(height: 16),
+                          ],
+                          if (registrationStep == 1) ...[
+                            input('degree', 'Degree'),
+                            input('branch', 'Branch'),
+                            input('graduation_year', 'Graduation year'),
+                            input('tenth', '10th percentage', required: false),
+                            input(
+                              'twelfth',
+                              '12th percentage',
+                              required: false,
+                            ),
+                            input(
+                              'cgpa',
+                              'Overall CGPA (0–10)',
+                              required: false,
+                            ),
+                            input(
+                              'active_backlogs',
+                              'Active backlogs',
+                              required: false,
+                            ),
+                            input(
+                              'historical_backlogs',
+                              'Historical backlogs',
+                              required: false,
+                            ),
+                          ],
+                          if (registrationStep == 2) ...[
+                            input(
+                              'skills',
+                              'Skills (comma separated)',
+                              required: false,
+                            ),
+                            input(
+                              'certifications',
+                              'Certifications (comma separated)',
+                              required: false,
+                            ),
+                          ],
+                          if (registrationStep == 3)
+                            ExpansionTile(
+                              initiallyExpanded: false,
+                              title: Text(
+                                inputs['full_name'] ?? 'Review profile',
+                              ),
+                              subtitle: Text(inputs['email'] ?? ''),
+                              children: [
+                                for (final e in inputs.entries)
+                                  ListTile(
+                                    title: Text(fieldLabel(e.key)),
+                                    subtitle: Text(e.value),
+                                  ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'I consent to processing my information for this recruitment process.',
+                    if (registrationStep == 3)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'I consent to processing my information for this recruitment process.',
+                        ),
+                        value: consent,
+                        onChanged: (v) => setState(() => consent = v == true),
                       ),
-                      value: consent,
-                      onChanged: (v) => setState(() => consent = v == true),
-                    ),
-                    FilledButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => act(() async {
-                              if (form.currentState?.validate() != true ||
-                                  !consent) {
-                                toast(
-                                  context,
-                                  'Complete the required fields and consent',
-                                );
-                                return;
-                              }
-                              final academic = <String, dynamic>{
-                                for (final k in ['degree', 'branch'])
-                                  k: inputs[k] ?? '',
-                                for (final k in [
-                                  'graduation_year',
-                                  'active_backlogs',
-                                  'historical_backlogs',
-                                ])
-                                  if ((inputs[k] ?? '').isNotEmpty)
-                                    k: int.parse(inputs[k]!),
-                                for (final k in ['tenth', 'twelfth', 'cgpa'])
-                                  if ((inputs[k] ?? '').isNotEmpty)
-                                    k: num.parse(inputs[k]!),
-                                for (final k in ['skills', 'certifications'])
-                                  k: (inputs[k] ?? '')
-                                      .split(',')
-                                      .map((v) => v.trim())
-                                      .where((v) => v.isNotEmpty)
-                                      .toList(),
-                              };
-                              await client.post(
-                                '$poolRoot/public/drives/${widget.token}/register',
-                                data: {
-                                  'full_name': inputs['full_name'],
-                                  'email': inputs['email'],
-                                  'mobile': inputs['mobile'] ?? '',
-                                  'college_id': college,
-                                  'profile': academic,
-                                  'consent': true,
-                                },
-                              );
-                              if (mounted) setState(() => sent = true);
-                            }),
-                      icon: const Icon(Icons.mail_outline),
-                      label: Text(
-                        sent ? 'Resend verification' : 'Verify email',
-                      ),
-                    ),
                     const SizedBox(height: 20),
                     if (sent)
                       const Text(

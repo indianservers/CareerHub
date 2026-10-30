@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     google_drive_redirect_uri: str = ''
     google_drive_encryption_key: SecretStr | None = None
     google_drive_credentials_path: str = '.runtime/drive-private'
+    calendar_google_client_id: str = ''
+    calendar_google_client_secret: SecretStr | None = None
+    calendar_google_redirect_uri: str = ''
+    calendar_outlook_client_id: str = ''
+    calendar_outlook_client_secret: SecretStr | None = None
+    calendar_outlook_redirect_uri: str = ''
+    calendar_encryption_key: SecretStr | None = None
+    calendar_credentials_path: str = '.runtime/calendar-private'
     reset_outbox: str = '.runtime/reset-outbox'
     environment: Literal['development', 'test', 'production'] = 'development'
     jwt_issuer: str = 'campushub'

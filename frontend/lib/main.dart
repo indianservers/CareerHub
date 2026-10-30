@@ -6,6 +6,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:timezone/timezone.dart' as tz;
+import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:trina_grid/trina_grid.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,6 +25,7 @@ part 'features/placement/pool_drive_wizard.dart';
 part 'features/placement/pool_public.dart';
 part 'app/workspace_navigation.dart';
 part 'shared/design_tokens.dart';
+part 'shared/mobile_productivity.dart';
 part 'shared/workspace_chrome.dart';
 part 'shared/grid/grid_performance.dart';
 part 'shared/grid/grid_shortcuts.dart';
@@ -139,43 +142,69 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
           builder: (_, state, child) =>
               AppShell(path: state.uri.path, child: child),
           routes: [
-            GoRoute(onExit: confirmWorkspaceExit, path: '/pool-drives',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/pool-drives',
               builder: (_, _) => const PoolWorkspace(),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/external-students',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/external-students',
               builder: (_, _) => const PoolWorkspace(mode: 'external'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/pool-applications',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/pool-applications',
               builder: (_, _) => const PoolWorkspace(mode: 'applications'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/pool-pipeline',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/pool-pipeline',
               builder: (_, _) => const PoolWorkspace(mode: 'pipeline'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/pool-analytics',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/pool-analytics',
               builder: (_, _) => const PoolWorkspace(mode: 'analytics'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/forms',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/forms',
               builder: (_, _) => const PoolWorkspace(mode: 'forms'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/published',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/forms/published',
               builder: (_, _) => const PoolWorkspace(mode: 'published'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/templates',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/forms/templates',
               builder: (_, _) => const PoolWorkspace(mode: 'templates'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/responses',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/forms/responses',
               builder: (_, _) => const PoolWorkspace(mode: 'responses'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/analytics',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/forms/analytics',
               builder: (_, _) => const PoolWorkspace(mode: 'form-analytics'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/campaigns',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/forms/campaigns',
               builder: (_, _) => const PoolWorkspace(mode: 'campaigns'),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/forms/builder',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/forms/builder',
               builder: (_, _) => const PoolBuilderEntry(),
             ),
-            GoRoute(onExit: confirmWorkspaceExit, path: '/career-preparation/:module',
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/career-preparation/:module',
               builder: (_, s) =>
                   CareerPreparationPage(module: s.pathParameters['module']!),
             ),
@@ -670,6 +699,13 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
     title: 'Career Hub · PlacementOfficer',
     debugShowCheckedModeBanner: false,
     routerConfig: router,
+    builder: (context, child) => Theme(
+      data: productivityTheme(
+        Theme.of(context),
+        MediaQuery.sizeOf(context).width,
+      ),
+      child: child!,
+    ),
     theme: ThemeData(
       useMaterial3: true,
       extensions: const [PlacementDesignTokens()],

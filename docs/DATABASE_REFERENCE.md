@@ -1,6 +1,6 @@
 # Database reference
 
-Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local PostgreSQL schema.
+Generated from SQLAlchemy metadata. Migrations 0001–0030_pool_boundaries define the local PostgreSQL schema.
 
 ## academic_batches
 
@@ -35,9 +35,47 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
 
+## auth_request_budgets
+
+- `key`: VARCHAR(64); primary key; required
+- `window`: DATETIME; required
+- `hits`: INTEGER; required
+
+## calendar_blocks
+
+- `title`: VARCHAR(200); required
+- `data`: JSON; required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## calendar_bookings
+
+- `actor_id`: CHAR(32); required; references users.id
+- `token_hash`: VARCHAR(64); required
+- `data`: JSON; required
+- `status`: VARCHAR(30); required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## calendar_details
+
+- `event_id`: CHAR(32); required; references calendar_events.id
+- `data`: JSON; required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## calendar_events
 
-- `drive_id`: CHAR(32); required; references recruitment_drives.id
+- `drive_id`: CHAR(32); references recruitment_drives.id
 - `title`: VARCHAR(200); required
 - `event_type`: VARCHAR(50); required
 - `starts_at`: DATETIME; required
@@ -47,6 +85,25 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `department_ids`: JSON; required
 - `resource_ids`: JSON; required
 - `status`: VARCHAR(30); required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+- `opportunity_id`: CHAR(32); references placement_opportunities.id
+- `company_id`: CHAR(32); references companies.id
+- `timezone`: VARCHAR(80)
+- `participants`: JSON
+- `location`: VARCHAR(500)
+- `notes`: TEXT
+- `outcome`: TEXT
+- `invitation_state`: VARCHAR(40)
+- `request_key`: VARCHAR(100)
+
+## calendar_preferences
+
+- `user_id`: CHAR(32); required; references users.id
+- `data`: JSON; required
 - `record_version`: INTEGER; required
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
@@ -72,6 +129,16 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `name`: VARCHAR(160); required
 - `kind`: VARCHAR(40); required
 - `capacity`: INTEGER
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## calendar_sync_records
+
+- `event_id`: CHAR(32); required; references calendar_events.id
+- `provider`: VARCHAR(20); required
+- `data`: JSON; required
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -127,11 +194,12 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 
 - `batch_id`: CHAR(32); references communication_batches.id
 - `event_id`: CHAR(32); references placement_notification_events.id
-- `student_id`: CHAR(32); required; references students.id
+- `student_id`: CHAR(32); references students.id
 - `user_id`: CHAR(32); references users.id
 - `channel`: VARCHAR(20); required
 - `subject`: VARCHAR(200); required
 - `body`: TEXT; required
+- `provider_payload`: JSON
 - `category`: VARCHAR(80); required
 - `priority`: VARCHAR(20); required
 - `status`: VARCHAR(30); required
@@ -144,6 +212,9 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
+- `outreach_draft_id`: CHAR(32); references placement_outreach_drafts.id
+- `contact_id`: CHAR(32); references company_hr_contacts.id
+- `alert_id`: CHAR(32); references placement_discovery_alerts.id
 
 ## communication_templates
 
@@ -160,6 +231,7 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
+- `purpose`: VARCHAR(40)
 
 ## companies
 
@@ -188,6 +260,31 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `notes`: TEXT
 - `tags`: VARCHAR(1000)
 - `hiring_status`: VARCHAR(30)
+- `do_not_contact`: BOOLEAN
+
+## company_discovery_searches
+
+- `user_id`: CHAR(32); required; references users.id
+- `name`: VARCHAR(120); required
+- `query`: JSON; required
+- `deleted`: BOOLEAN; required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## company_discovery_usage
+
+- `user_id`: CHAR(32); required; references users.id
+- `provider`: VARCHAR(30); required
+- `operation`: VARCHAR(30); required
+- `status`: VARCHAR(30); required
+- `units`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
 
 ## company_export_templates
 
@@ -226,6 +323,7 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `tags`: VARCHAR(1000)
 - `notes`: TEXT
 - `assigned_owner_id`: CHAR(32); references users.id
+- `do_not_contact`: BOOLEAN
 
 ## company_job_openings
 
@@ -269,6 +367,63 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
 
+## company_prospect_activities
+
+- `prospect_id`: CHAR(32); required; references company_prospects.id
+- `actor_id`: CHAR(32); required; references users.id
+- `kind`: VARCHAR(40); required
+- `detail`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## company_prospect_imports
+
+- `user_id`: CHAR(32); required; references users.id
+- `digest`: VARCHAR(64); required
+- `rows`: JSON; required
+- `committed`: BOOLEAN; required
+- `result`: JSON
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## company_prospect_sources
+
+- `prospect_id`: CHAR(32); required; references company_prospects.id
+- `provider`: VARCHAR(30); required
+- `external_id`: VARCHAR(200); required
+- `source_url`: VARCHAR(1000)
+- `fetched_at`: DATETIME; required
+- `facts`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## company_prospects
+
+- `identity`: VARCHAR(350); required
+- `domain`: VARCHAR(253)
+- `name`: VARCHAR(200); required
+- `profile`: JSON; required
+- `overrides`: JSON; required
+- `owner_id`: CHAR(32); required; references users.id
+- `saved_by`: CHAR(32); required; references users.id
+- `status`: VARCHAR(30); required
+- `tags`: JSON; required
+- `notes`: TEXT; required
+- `company_id`: CHAR(32); references companies.id
+- `converted_by`: CHAR(32); references users.id
+- `converted_at`: DATETIME
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## company_relationship_events
 
 - `company_id`: CHAR(32); required; references companies.id
@@ -283,6 +438,7 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `details`: JSON
 - `occurred_at`: DATETIME
 - `request_key`: VARCHAR(80)
+- `opportunity_id`: CHAR(32); references placement_opportunities.id
 
 ## company_relationship_history
 
@@ -293,11 +449,37 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
 
+## company_research_briefs
+
+- `identity`: VARCHAR(100); required
+- `fingerprint`: VARCHAR(64); required
+- `facts`: JSON; required
+- `suggestions`: JSON; required
+- `actor_id`: CHAR(32); required; references users.id
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## company_saved_filters
 
 - `user_id`: CHAR(32); required; references users.id
 - `name`: VARCHAR(160); required
 - `filters`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## contact_verifications
+
+- `prospect_id`: CHAR(32); required; references recruiter_prospects.id
+- `method`: VARCHAR(40); required
+- `subject_hash`: VARCHAR(64); required
+- `result`: VARCHAR(40); required
+- `provider_result`: VARCHAR(80); required
+- `checked_at`: DATETIME
+- `source`: VARCHAR(1000)
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -319,7 +501,7 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `drive_id`: CHAR(32); references recruitment_drives.id
 - `title`: VARCHAR(200); required
 - `due_at`: DATETIME; required
-- `assigned_to`: CHAR(32); required; references users.id
+- `assigned_to`: CHAR(32); references users.id
 - `created_by`: CHAR(32); required; references users.id
 - `priority`: VARCHAR(20); required
 - `channel`: VARCHAR(20); required
@@ -336,6 +518,7 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
+- `opportunity_id`: CHAR(32); references placement_opportunities.id
 
 ## departments
 
@@ -432,6 +615,18 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `updated_at`: DATETIME; required
 - `job_opening_id`: CHAR(32); references company_job_openings.id
 
+## drive_participating_colleges
+
+- `drive_id`: CHAR(32); required; references pool_drive_settings.id
+- `college_id`: CHAR(32); required; references pool_colleges.id
+- `status`: VARCHAR(30); required
+- `coordinator`: VARCHAR(254); required
+- `capacity`: INTEGER
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## eligibility_conditions
 
 - `rule_version_id`: CHAR(32); required; references drive_eligibility_rules.id
@@ -498,11 +693,88 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `updated_at`: DATETIME; required
 - `progress_count`: INTEGER
 
+## external_candidate_sessions
+
+- `candidate_id`: CHAR(32); required; references external_candidates.id
+- `digest`: VARCHAR(64); required
+- `expires`: DATETIME; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## external_candidates
+
+- `full_name`: VARCHAR(200); required
+- `email`: VARCHAR(254); required
+- `mobile`: VARCHAR(30); required
+- `college_id`: CHAR(32); required; references pool_colleges.id
+- `profile`: JSON; required
+- `verified_at`: DATETIME
+- `review_status`: VARCHAR(30); required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## filter_presets
 
 - `user_id`: CHAR(32); required; references users.id
 - `name`: VARCHAR(100); required
 - `filters`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## form_campaigns
+
+- `form_id`: CHAR(32); required; references form_definitions.id
+- `name`: VARCHAR(200); required
+- `token`: VARCHAR(80); required
+- `active`: BOOLEAN; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## form_definitions
+
+- `title`: VARCHAR(200); required
+- `description`: TEXT; required
+- `draft`: JSON; required
+- `settings`: JSON; required
+- `record_version`: INTEGER; required
+- `public_token`: VARCHAR(80); required
+- `published_version`: INTEGER
+- `created_by`: CHAR(32); required; references users.id
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## form_responses
+
+- `version_id`: CHAR(32); required; references form_versions.id
+- `form_id`: CHAR(32); required; references form_definitions.id
+- `fingerprint`: VARCHAR(64)
+- `campaign_id`: CHAR(32); references form_campaigns.id
+- `candidate_id`: CHAR(32); references external_candidates.id
+- `application_id`: CHAR(32); references pool_drive_applications.id
+- `values`: JSON; required
+- `status`: VARCHAR(30); required
+- `elapsed_seconds`: INTEGER
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## form_versions
+
+- `form_id`: CHAR(32); required; references form_definitions.id
+- `version`: INTEGER; required
+- `fields`: JSON; required
+- `settings`: JSON; required
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -515,6 +787,53 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `attempt_policy`: VARCHAR(20); required
 - `percentage_multiplier`: NUMERIC(8, 4)
 - `percentage_offset`: NUMERIC(8, 4)
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## hiring_requirement_sources
+
+- `actor_id`: CHAR(32); required; references users.id
+- `name`: VARCHAR(200); required
+- `text`: TEXT; required
+- `locations`: JSON; required
+- `digest`: VARCHAR(64); required
+- `proposal`: JSON
+- `extraction_version`: VARCHAR(60)
+- `demo`: BOOLEAN; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## hiring_requirement_versions
+
+- `requirement_id`: CHAR(32); required; references hiring_requirements.id
+- `number`: INTEGER; required
+- `rule_id`: CHAR(32); required; references drive_eligibility_rules.id
+- `data`: JSON; required
+- `corrections`: JSON; required
+- `source_id`: CHAR(32); references hiring_requirement_sources.id
+- `created_by`: CHAR(32); required; references users.id
+- `approved_by`: CHAR(32); references users.id
+- `approved_at`: DATETIME
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## hiring_requirements
+
+- `company_id`: CHAR(32); references companies.id
+- `company_prospect_id`: CHAR(32); references company_prospects.id
+- `job_opening_id`: CHAR(32); references company_job_openings.id
+- `rule_set_id`: CHAR(32); required; references eligibility_rule_sets.id
+- `title`: VARCHAR(200); required
+- `owner_id`: CHAR(32); required; references users.id
+- `status`: VARCHAR(20); required
+- `record_version`: INTEGER; required
+- `demo`: BOOLEAN; required
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -657,6 +976,10 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 
 ## password_resets
 
+- `encrypted_token`: VARCHAR(500)
+- `delivery_status`: VARCHAR(32); required
+- `delivery_attempts`: INTEGER; required
+- `provider_id`: VARCHAR(200)
 - `user_id`: CHAR(32); required; references users.id
 - `digest`: VARCHAR(64); required
 - `expires`: DATETIME; required
@@ -668,6 +991,17 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 ## permissions
 
 - `name`: VARCHAR(80); required
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_ai_usage
+
+- `actor_id`: CHAR(32); required; references users.id
+- `task`: VARCHAR(60); required
+- `status`: VARCHAR(30); required
+- `template`: VARCHAR(40); required
+- `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
@@ -688,6 +1022,20 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
 
+## placement_candidate_submissions
+
+- `opportunity_id`: CHAR(32); required; references placement_opportunities.id
+- `shortlist_id`: CHAR(32); required; references recruitment_shortlists.id
+- `created_by`: CHAR(32); required; references users.id
+- `snapshot`: JSON; required
+- `export_job_id`: CHAR(32); references export_jobs.id
+- `status`: VARCHAR(30); required
+- `revoked_at`: DATETIME
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## placement_communication_drafts
 
 - `drive_id`: CHAR(32); required; references recruitment_drives.id
@@ -698,6 +1046,19 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `status`: VARCHAR(20); required
 - `created_by`: CHAR(32); required; references users.id
 - `approved_by`: CHAR(32); references users.id
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_discovery_alerts
+
+- `user_id`: CHAR(32); required; references users.id
+- `watchlist_id`: CHAR(32); references placement_watchlists.id
+- `identity`: VARCHAR(64); required
+- `title`: VARCHAR(200); required
+- `evidence`: JSON; required
+- `read_at`: DATETIME
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -742,12 +1103,116 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
 
+## placement_match_runs
+
+- `requirement_version_id`: CHAR(32); required; references hiring_requirement_versions.id
+- `actor_id`: CHAR(32); required; references users.id
+- `job_id`: CHAR(32); references export_jobs.id
+- `fingerprint`: VARCHAR(64); required
+- `input_revision`: VARCHAR(64); required
+- `cohort`: JSON; required
+- `configuration`: JSON; required
+- `status`: VARCHAR(20); required
+- `counts`: JSON; required
+- `error`: VARCHAR(300)
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_matching_activities
+
+- `actor_id`: CHAR(32); required; references users.id
+- `requirement_id`: CHAR(32); references hiring_requirements.id
+- `kind`: VARCHAR(60); required
+- `detail`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_matching_configurations
+
+- `version`: INTEGER; required
+- `data`: JSON; required
+- `approved_by`: CHAR(32); required; references users.id
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_message_events
+
+- `delivery_id`: CHAR(32); required; references communication_deliveries.id
+- `identity`: VARCHAR(200); required
+- `kind`: VARCHAR(40); required
+- `evidence`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
 ## placement_notification_events
 
 - `event_type`: VARCHAR(60); required
 - `entity_id`: VARCHAR(36); required
 - `payload`: JSON; required
 - `status`: VARCHAR(30); required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_opportunities
+
+- `company_id`: CHAR(32); required; references companies.id
+- `title`: VARCHAR(200); required
+- `contact_ids`: JSON; required
+- `requirement_id`: CHAR(32); references hiring_requirements.id
+- `shortlist_id`: CHAR(32); references recruitment_shortlists.id
+- `owner_id`: CHAR(32); required; references users.id
+- `stage`: VARCHAR(30); required
+- `next_action`: VARCHAR(500); required
+- `due_at`: DATETIME
+- `closure_reason`: TEXT
+- `notes`: TEXT; required
+- `attribution`: JSON; required
+- `drive_id`: CHAR(32); references recruitment_drives.id
+- `created_by`: CHAR(32); required; references users.id
+- `record_version`: INTEGER; required
+- `demo`: BOOLEAN; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_outreach_approvals
+
+- `draft_id`: CHAR(32); required; references placement_outreach_drafts.id
+- `draft_version`: INTEGER; required
+- `actor_id`: CHAR(32); required; references users.id
+- `fingerprint`: VARCHAR(64); required
+- `snapshot`: JSON; required
+- `reason`: VARCHAR(2000); required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_outreach_drafts
+
+- `opportunity_id`: CHAR(32); required; references placement_opportunities.id
+- `actor_id`: CHAR(32); required; references users.id
+- `purpose`: VARCHAR(40); required
+- `contact_ids`: JSON; required
+- `subject`: VARCHAR(200); required
+- `body`: TEXT; required
+- `template_id`: CHAR(32); references communication_templates.id
+- `submission_id`: CHAR(32); references placement_candidate_submissions.id
+- `meeting_id`: CHAR(32); references calendar_events.id
+- `status`: VARCHAR(30); required
+- `review_notes`: TEXT; required
+- `record_version`: INTEGER; required
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -773,6 +1238,184 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `name`: VARCHAR(160); required
 - `rules`: JSON; required
 - `created_by`: CHAR(32); required; references users.id
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_student_matches
+
+- `run_id`: CHAR(32); required; references placement_match_runs.id
+- `student_id`: CHAR(32); required; references students.id
+- `evaluation_id`: CHAR(32); required; references student_eligibility_evaluations.id
+- `outcome`: VARCHAR(20); required
+- `snapshot`: JSON; required
+- `input_hash`: VARCHAR(64); required
+- `explanation`: JSON; required
+- `alignment`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## placement_watchlists
+
+- `user_id`: CHAR(32); required; references users.id
+- `kind`: VARCHAR(30); required
+- `target_id`: VARCHAR(36); required
+- `label`: VARCHAR(200); required
+- `frequency_hours`: INTEGER; required
+- `paused`: BOOLEAN; required
+- `in_app`: BOOLEAN; required
+- `digest`: BOOLEAN; required
+- `baseline`: JSON; required
+- `checked_at`: DATETIME
+- `next_check_at`: DATETIME; required
+- `failures`: INTEGER; required
+- `error`: VARCHAR(500)
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## pool_colleges
+
+- `name`: VARCHAR(200); required
+- `code`: VARCHAR(60); required
+- `university`: VARCHAR(200); required
+- `state`: VARCHAR(100); required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## pool_drive_applications
+
+- `drive_id`: CHAR(32); required; references pool_drive_settings.id
+- `external_id`: CHAR(32); references external_candidates.id
+- `student_id`: CHAR(32); references students.id
+- `stage`: VARCHAR(30); required
+- `eligibility`: JSON; required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## pool_drive_settings
+
+- `drive_id`: CHAR(32); required; references recruitment_drives.id
+- `code`: VARCHAR(60); required
+- `description`: TEXT; required
+- `job_title`: VARCHAR(200); required
+- `eligibility`: JSON; required
+- `stages`: JSON; required
+- `open_colleges`: BOOLEAN; required
+- `registration_token`: VARCHAR(80); required
+- `form_version_id`: CHAR(32); references form_versions.id
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## pool_saved_views
+
+- `user_id`: CHAR(32); required; references users.id
+- `module`: VARCHAR(30); required
+- `name`: VARCHAR(100); required
+- `filters`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## recruiter_activities
+
+- `prospect_id`: CHAR(32); required; references recruiter_prospects.id
+- `actor_id`: CHAR(32); required; references users.id
+- `kind`: VARCHAR(40); required
+- `detail`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## recruiter_imports
+
+- `user_id`: CHAR(32); required; references users.id
+- `digest`: VARCHAR(64); required
+- `rows`: JSON; required
+- `result`: JSON
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## recruiter_prospects
+
+- `identity`: VARCHAR(350); required
+- `profile`: JSON; required
+- `overrides`: JSON; required
+- `origin`: VARCHAR(30); required
+- `owner_id`: CHAR(32); required; references users.id
+- `status`: VARCHAR(30); required
+- `tags`: JSON; required
+- `notes`: TEXT; required
+- `company_id`: CHAR(32); references companies.id
+- `company_prospect_id`: CHAR(32); references company_prospects.id
+- `contact_id`: CHAR(32); references company_hr_contacts.id
+- `employment`: VARCHAR(30); required
+- `relationship`: VARCHAR(30); required
+- `do_not_contact`: BOOLEAN; required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## recruiter_searches
+
+- `user_id`: CHAR(32); required; references users.id
+- `name`: VARCHAR(120); required
+- `query`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## recruiter_sources
+
+- `prospect_id`: CHAR(32); required; references recruiter_prospects.id
+- `provider`: VARCHAR(30); required
+- `external_id`: VARCHAR(200); required
+- `facts`: JSON; required
+- `fetched_at`: DATETIME; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## recruiter_usage
+
+- `user_id`: CHAR(32); required; references users.id
+- `prospect_id`: CHAR(32); references recruiter_prospects.id
+- `operation`: VARCHAR(30); required
+- `fingerprint`: VARCHAR(64); required
+- `status`: VARCHAR(30); required
+- `units`: INTEGER; required
+- `retry_after`: INTEGER
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## recruitment_audit_events
+
+- `application_id`: CHAR(32); references pool_drive_applications.id
+- `actor_id`: CHAR(32); references users.id
+- `event`: VARCHAR(60); required
+- `detail`: JSON; required
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -858,11 +1501,12 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `updated_at`: DATETIME; required
 - `override_reason`: VARCHAR(1000)
 - `override_by`: CHAR(32); references users.id
+- `review_data`: JSON
 
 ## recruitment_shortlists
 
 - `name`: VARCHAR(160); required
-- `job_role_id`: CHAR(32); required; references drive_job_roles.id
+- `job_role_id`: CHAR(32); references drive_job_roles.id
 - `rule_version_id`: CHAR(32); required; references drive_eligibility_rules.id
 - `finalized`: BOOLEAN; required
 - `created_by`: CHAR(32); required; references users.id
@@ -873,14 +1517,60 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `record_version`: INTEGER
 - `approved_at`: DATETIME
 - `approved_by`: CHAR(32); references users.id
+- `requirement_version_id`: CHAR(32); references hiring_requirement_versions.id
+- `match_run_id`: CHAR(32); references placement_match_runs.id
 
 ## refresh_sessions
 
+- `mfa_verified`: BOOLEAN; required
 - `user_id`: CHAR(32); required; references users.id
 - `digest`: VARCHAR(64); required
 - `family`: VARCHAR(36); required
 - `expires`: DATETIME; required
 - `revoked`: BOOLEAN; required
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## registration_verifications
+
+- `candidate_id`: CHAR(32); required; references external_candidates.id
+- `digest`: VARCHAR(64); required
+- `expires`: DATETIME; required
+- `used`: BOOLEAN; required
+- `encrypted_token`: TEXT
+- `delivery_status`: VARCHAR(30); required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## report_runs
+
+- `schedule_id`: CHAR(32); required; references report_schedules.id
+- `user_id`: CHAR(32); required; references users.id
+- `status`: VARCHAR(40); required
+- `error`: VARCHAR(100)
+- `file_key`: VARCHAR(200)
+- `format`: VARCHAR(10); required
+- `report`: JSON; required
+- `expires`: DATETIME; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## report_schedules
+
+- `user_id`: CHAR(32); required; references users.id
+- `name`: VARCHAR(100); required
+- `report`: JSON; required
+- `interval_minutes`: INTEGER; required
+- `next_run`: DATETIME; required
+- `enabled`: BOOLEAN; required
+- `email_owner`: BOOLEAN; required
+- `record_version`: INTEGER; required
+- `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
@@ -893,6 +1583,22 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 ## roles
 
 - `name`: VARCHAR(50); required
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## ruhi_resume_analyses
+
+- `document_id`: CHAR(32); required; references student_documents.id
+- `student_id`: CHAR(32); required; references students.id
+- `actor_id`: CHAR(32); required; references users.id
+- `checksum`: VARCHAR(64); required
+- `document_version`: INTEGER; required
+- `model`: VARCHAR(200); required
+- `prompt_version`: VARCHAR(40); required
+- `job_description_hash`: VARCHAR(64); required
+- `report`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
 - `updated_at`: DATETIME; required
@@ -1282,6 +1988,21 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `rows`: JSON; required
 - `errors`: JSON; required
 - `summary`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
+
+## student_intake_attachments
+
+- `draft_id`: CHAR(32); required; references student_intake_drafts.id
+- `kind`: VARCHAR(12); required
+- `filename`: VARCHAR(200); required
+- `document_type`: VARCHAR(60)
+- `target_key`: VARCHAR(100)
+- `storage_key`: VARCHAR(200); required
+- `checksum`: VARCHAR(64); required
+- `size_bytes`: INTEGER; required
 - `institution_id`: CHAR(32); required; references institutions.id
 - `id`: CHAR(32); primary key; required
 - `created_at`: DATETIME; required
@@ -1723,6 +2444,19 @@ Generated from SQLAlchemy metadata. Migrations 0001–0016 define the local Post
 - `transport_required`: BOOLEAN
 - `transport_route`: VARCHAR(160)
 - `boarding_point`: VARCHAR(160)
+
+## user_mfa_factors
+
+- `user_id`: CHAR(32); required; references users.id
+- `secret`: VARCHAR(500); required
+- `challenge_id`: VARCHAR(32)
+- `enabled`: BOOLEAN; required
+- `last_step`: INTEGER; required
+- `recovery_hashes`: JSON; required
+- `institution_id`: CHAR(32); required; references institutions.id
+- `id`: CHAR(32); primary key; required
+- `created_at`: DATETIME; required
+- `updated_at`: DATETIME; required
 
 ## user_role_assignments
 

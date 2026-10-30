@@ -213,7 +213,7 @@ class DirectoryFilters(Strict):
     email: str = Field(default='', max_length=254)
     mobile: str = Field(default='', max_length=30)
     name: str = Field(default='', max_length=200)
-    reference: str = Field(default='', max_length=36)
+    reference: UUID | None = None
     min_tenth: float | None = Field(default=None, ge=0, le=100)
     min_twelfth: float | None = Field(default=None, ge=0, le=100)
     min_cgpa: float | None = Field(default=None, ge=0, le=10)

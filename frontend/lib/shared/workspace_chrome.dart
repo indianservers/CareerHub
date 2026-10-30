@@ -227,11 +227,11 @@ class WorkspaceSearchField extends StatelessWidget {
           fillColor: Colors.white,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 18,
-            vertical: 19,
+            vertical: 12,
           ),
           prefixIcon: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Icon(Icons.manage_search_rounded, size: 25, color: blue),
+            child: Icon(Icons.manage_search_rounded, size: 20, color: blue),
           ),
           suffixIcon: loading
               ? const Padding(

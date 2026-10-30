@@ -2553,7 +2553,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                               Text(
                                 'Add Student',
                                 style: TextStyle(
-                                  fontSize: 34,
+                                  fontSize: 20,
                                   fontWeight: FontWeight.w800,
                                   color: Color(0xFF080F24),
                                 ),

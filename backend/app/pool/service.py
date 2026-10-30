@@ -88,5 +88,5 @@ def transition(current, target, stages, eligibility):
 
 
 def safe_cell(value):
-    text = str(value or '')
+    text = '' if value is None else str(value)
     return "'" + text if text.lstrip().startswith(('=', '+', '-', '@', '\t', '\r', '\n')) else text

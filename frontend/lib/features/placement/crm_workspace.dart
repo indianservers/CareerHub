@@ -988,7 +988,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                           summary == null ? '—' : '${summary[item.$2]}',
                           style: const TextStyle(
                             fontFamily: 'Segoe UI',
-                            fontSize: 28,
+                            fontSize: 24,
                             height: 1.0,
                             fontWeight: FontWeight.w800,
                             color: crmInk,
@@ -2805,6 +2805,13 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
           return Scaffold(
             key: scaffold,
             drawer: desktop ? null : Drawer(child: sidebar()),
+            bottomNavigationBar:
+                desktop || MediaQuery.viewInsetsOf(context).bottom > 0
+                ? null
+                : MobileWorkspaceNavigation(
+                    path: '/$kind',
+                    onMore: () => scaffold.currentState?.openDrawer(),
+                  ),
             endDrawer: Drawer(
               width: math.min(520, box.maxWidth),
               child: SafeArea(
@@ -2849,7 +2856,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                                             title,
                                             style: const TextStyle(
                                               fontFamily: 'Segoe UI',
-                                              fontSize: 29,
+                                              fontSize: 20,
                                               height: 1.1,
                                               fontWeight: FontWeight.w800,
                                               color: crmInk,

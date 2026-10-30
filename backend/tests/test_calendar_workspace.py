@@ -147,3 +147,78 @@ async def test_calendar_batch_preview_does_not_schedule_and_confirm_is_idempoten
     replay=await post(client,WORK+'/batch/'+preview['id']+'/confirm',{})
     assert committed['result']['successes']==1 and replay['id']==committed['id']
     assert (await client.get(LIFE+'/interviews')).json()['total']==1
+
+
+async def test_calendar_blackouts_cannot_be_bypassed_by_existing_interview_scheduler(client):
+    _,drive,role,application=await candidate(client)
+    round=await post(client,LIFE+'/rounds',{'job_role_id':role['id'],'name':'Technical interview','sequence':1,'assessment_type':'technical_interview','duration_minutes':30})
+    await post(client,WORK+'/blocks',{'title':'University examination','kind':'exam','starts_at':START.isoformat(),
+        'ends_at':(START+timedelta(hours=2)).isoformat()})
+    response=await client.post(LIFE+'/interviews/schedule',json={'round_id':round['id'],'application_ids':[application['id']],
+        'starts_at':START.isoformat(),'venue':'Interview room','interviewer_name':'Panel A'})
+    assert response.status_code==409,response.text
+    assert (await client.get(LIFE+'/interviews')).json()['total']==0
+
+
+@pytest.mark.parametrize('provider', ['google','outlook'])
+async def test_calendar_provider_publish_private_versioned_and_scoped(client, tmp_path, monkeypatch, provider):
+    import httpx
+    from cryptography.fernet import Fernet
+    from pydantic import SecretStr
+    from backend.app.core import settings
+    from backend.app.operations import calendar_connections as connections
+    config=settings()
+    monkeypatch.setattr(config,'calendar_credentials_path',str(tmp_path))
+    monkeypatch.setattr(config,'calendar_encryption_key',SecretStr(Fernet.generate_key().decode()))
+    monkeypatch.setattr(config,'calendar_'+provider+'_client_id','test-client')
+    monkeypatch.setattr(config,'calendar_'+provider+'_client_secret',SecretStr('test-secret'))
+    monkeypatch.setattr(config,'calendar_'+provider+'_redirect_uri','http://localhost/callback')
+    calls=[]
+    async def remote(method,url,**kwargs):
+        calls.append((method,url,kwargs))
+        return httpx.Response(200,json={'access_token':'private-test-access','id':'provider-event'})
+    monkeypatch.setattr(connections,'remote',remote)
+    drive,_=await setup(client)
+    event_row=await post(client,ROOT+'/calendar',event(drive))
+    connections.write(provider+'-'+ident('campus-a'),{'refresh_token':'private-test-refresh'})
+    assert b'private-test-refresh' not in next(tmp_path.iterdir()).read_bytes()
+    path='/api/v1/operations/calendar-connections'
+    response=await post(client,path+'/'+provider+'/events/'+event_row['id']+'/publish',{'expected_version':1})
+    assert response['mode']=='one_way' and response['attendee_invitations_sent'] is False
+    await post(client,path+'/'+provider+'/events/'+event_row['id']+'/publish',{'expected_version':1})
+    assert calls[-1][0]=='PATCH'
+    body=calls[-1][2]['json']
+    assert 'attendees' not in body and 'student' not in str(body).lower()
+    status=(await client.get(path+'/events/'+event_row['id'])).json()
+    assert status['items'][0]['outdated'] is False
+    assert (await client.post(path+'/'+provider+'/events/'+event_row['id']+'/publish',json={'expected_version':99})).status_code==409
+    await sign_in(client,'otherofficer')
+    assert (await client.get(path+'/events/'+event_row['id'])).status_code==404
+
+
+async def test_calendar_oauth_state_actor_binding_and_no_token_exposure(client,tmp_path,monkeypatch):
+    import httpx
+    from cryptography.fernet import Fernet
+    from pydantic import SecretStr
+    from backend.app.core import settings
+    from backend.app.operations import calendar_connections as connections
+    config=settings()
+    monkeypatch.setattr(config,'calendar_credentials_path',str(tmp_path))
+    monkeypatch.setattr(config,'calendar_encryption_key',SecretStr(Fernet.generate_key().decode()))
+    monkeypatch.setattr(config,'calendar_google_client_id','test-client')
+    monkeypatch.setattr(config,'calendar_google_client_secret',SecretStr('test-secret'))
+    monkeypatch.setattr(config,'calendar_google_redirect_uri','http://localhost/callback')
+    async def remote(*args,**kwargs):return httpx.Response(200,json={'access_token':'access-secret','refresh_token':'refresh-secret'})
+    monkeypatch.setattr(connections,'remote',remote)
+    await sign_in(client)
+    path='/api/v1/operations/calendar-connections/google'
+    attempt=await post(client,path+'/connect',{})
+    assert 'code_challenge=' in attempt['url']
+    assert (await client.get(path+'/callback',params={'state':attempt['attempt'],'code':'provider-code'})).status_code==200
+    await sign_in(client,'otherofficer')
+    assert (await client.post(path+'/complete',json={'attempt':attempt['attempt']})).status_code==400
+    await sign_in(client)
+    completed=await post(client,path+'/complete',{'attempt':attempt['attempt']})
+    assert completed=={'connected':True}
+    status=(await client.get('/api/v1/operations/calendar-connections')).text
+    assert 'refresh-secret' not in status and 'access-secret' not in status

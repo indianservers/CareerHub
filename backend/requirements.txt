@@ -20,3 +20,4 @@ tzdata>=2026.6
 phonenumbers>=9,<10
 
 cryptography>=50,<51
+qrcode>=8,<9

@@ -103,6 +103,19 @@ class _AppShellState extends State<AppShell> {
               .join(' / ');
   }
 
+  String get mobileTitle {
+    if (path == '/') return 'Home';
+    if (path.startsWith('/students/')) return 'Student profile';
+    if (path.startsWith('/drives/')) return 'Drive';
+    if (path.startsWith('/forms')) return 'Forms';
+    if (path.startsWith('/pool-')) return 'Pool recruitment';
+    if (path.startsWith('/external-students')) return 'External students';
+    final match = destinations.where((d) => d.$3 == path);
+    return match.isEmpty
+        ? breadcrumb.split(' / ').last
+        : match.first.$1.split(' — ').first;
+  }
+
   @override
   void dispose() {
     workspaceNavigation.removeListener(refreshNavigation);
@@ -736,7 +749,7 @@ class _AppShellState extends State<AppShell> {
               openWorkspaceCommands(context, destinations),
         },
         child: Scaffold(
-          floatingActionButton: api.user?['ruhi_access'] == true
+          floatingActionButton: desktop && api.user?['ruhi_access'] == true
               ? FloatingActionButton.small(
                   heroTag: 'ruhi-bot',
                   tooltip: 'Chat with Ruhi Robo',
@@ -757,10 +770,10 @@ class _AppShellState extends State<AppShell> {
                   child: Column(
                     children: [
                       Container(
-                        height: 64,
+                        height: desktop ? 60 : 52,
                         color: Colors.white,
                         padding: EdgeInsets.symmetric(
-                          horizontal: desktop ? 36 : 16,
+                          horizontal: desktop ? 24 : 8,
                         ),
                         child: Row(
                           children: [
@@ -787,33 +800,35 @@ class _AppShellState extends State<AppShell> {
                                       Scaffold.of(context).openDrawer(),
                                 ),
                               ),
-                            const Icon(
-                              Icons.account_balance_outlined,
-                              size: 18,
-                              color: muted,
-                            ),
-                            const SizedBox(width: 10),
+                            if (desktop)
+                              const Icon(
+                                Icons.account_balance_outlined,
+                                size: 18,
+                                color: muted,
+                              ),
+                            if (desktop) const SizedBox(width: 10),
                             Expanded(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    breadcrumb,
+                                    desktop ? breadcrumb : mobileTitle,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 14,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  const Text(
-                                    'Training & Placement Cell',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: muted,
+                                  if (desktop)
+                                    const Text(
+                                      'Training & Placement Cell',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: muted,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -848,47 +863,72 @@ class _AppShellState extends State<AppShell> {
                                       : muted,
                                 ),
                               ),
-                            PopupMenuButton<String>(
-                              tooltip: 'Pinned actions & favorites',
-                              onSelected: (value) {
-                                if (value == 'pin') {
-                                  workspaceNavigation.pinned.contains(path)
-                                      ? workspaceNavigation.pinned.remove(path)
-                                      : workspaceNavigation.pinned.add(path);
-                                  workspaceNavigation.save();
-                                } else {
-                                  context.go(value);
-                                }
-                              },
-                              itemBuilder: (_) => [
-                                const PopupMenuItem(
-                                  value: 'pin',
-                                  child: Text('Pin / unpin current page'),
-                                ),
-                                for (final item in destinations.where(
-                                  (d) =>
-                                      workspaceNavigation.pinned.contains(
-                                        d.$3,
-                                      ) ||
-                                      workspaceNavigation.favorites.contains(
-                                        d.$3,
-                                      ),
-                                ))
-                                  PopupMenuItem(
-                                    value: item.$3,
-                                    child: Text(item.$1),
+                            if (desktop)
+                              PopupMenuButton<String>(
+                                tooltip: 'Pinned actions & favorites',
+                                onSelected: (value) {
+                                  if (value == 'pin') {
+                                    workspaceNavigation.pinned.contains(path)
+                                        ? workspaceNavigation.pinned.remove(
+                                            path,
+                                          )
+                                        : workspaceNavigation.pinned.add(path);
+                                    workspaceNavigation.save();
+                                  } else {
+                                    context.go(value);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                    value: 'pin',
+                                    child: Text('Pin / unpin current page'),
                                   ),
-                              ],
-                              icon: const Icon(
-                                Icons.push_pin_outlined,
-                                size: 19,
+                                  for (final item in destinations.where(
+                                    (d) =>
+                                        workspaceNavigation.pinned.contains(
+                                          d.$3,
+                                        ) ||
+                                        workspaceNavigation.favorites.contains(
+                                          d.$3,
+                                        ),
+                                  ))
+                                    PopupMenuItem(
+                                      value: item.$3,
+                                      child: Text(item.$1),
+                                    ),
+                                ],
+                                icon: const Icon(
+                                  Icons.push_pin_outlined,
+                                  size: 19,
+                                ),
                               ),
-                            ),
-                            const Icon(
-                              Icons.shield_outlined,
-                              color: Color(0xFF249B77),
-                              size: 16,
-                            ),
+                            if (!desktop)
+                              IconButton(
+                                tooltip: 'Notifications',
+                                onPressed: () => context.go('/notifications'),
+                                icon: const Icon(
+                                  Icons.notifications_outlined,
+                                  size: 21,
+                                ),
+                              ),
+                            if (!desktop && api.user?['ruhi_access'] == true)
+                              IconButton(
+                                tooltip: 'Chat with Ruhi',
+                                onPressed: () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) => const RuhiChatDialog(),
+                                ),
+                                icon: const Icon(
+                                  Icons.support_agent_outlined,
+                                  size: 21,
+                                ),
+                              ),
+                            if (desktop)
+                              const Icon(
+                                Icons.shield_outlined,
+                                color: Color(0xFF249B77),
+                                size: 16,
+                              ),
                             const SizedBox(width: 6),
                             if (desktop)
                               const Text(
@@ -905,44 +945,14 @@ class _AppShellState extends State<AppShell> {
               ],
             ),
           ),
-          bottomNavigationBar: desktop
+          bottomNavigationBar:
+              desktop || MediaQuery.viewInsetsOf(context).bottom > 0
               ? null
-              : NavigationBar(
-                  selectedIndex: path.startsWith('/students')
-                      ? 1
-                      : path.startsWith('/companies') ||
-                            path.startsWith('/opportunities')
-                      ? 2
-                      : 0,
-                  onDestinationSelected: (index) => context.go(
-                    index == 0
-                        ? '/'
-                        : index == 1
-                        ? api.can('students.read')
-                              ? '/students'
-                              : '/students/${api.user?['student_id']}'
-                        : api.can('companies.read')
-                        ? '/companies'
-                        : '/opportunities',
+              : Builder(
+                  builder: (panel) => MobileWorkspaceNavigation(
+                    path: path,
+                    onMore: () => Scaffold.of(panel).openDrawer(),
                   ),
-                  destinations: [
-                    const NavigationDestination(
-                      icon: Icon(Icons.grid_view_outlined),
-                      label: 'Home',
-                    ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.person_outline),
-                      label: api.can('students.read')
-                          ? 'Students'
-                          : 'My profile',
-                    ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.business_outlined),
-                      label: api.can('companies.read')
-                          ? 'Companies'
-                          : 'Opportunities',
-                    ),
-                  ],
                 ),
         ),
       );

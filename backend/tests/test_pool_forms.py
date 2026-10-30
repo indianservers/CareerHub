@@ -34,6 +34,8 @@ async def setup_drive(client, code='POOL-A'):
 @pytest.mark.asyncio
 async def test_external_isolation_reuse_and_duplicate(client, gateway):
     first = await setup_drive(client)
+    qr = await client.get(ROOT + '/qr', params={'path': '/public/pool/' + first['registration_token']})
+    assert qr.status_code == 200 and qr.content.startswith(b'\x89PNG'), qr.text[:100] if qr.status_code != 200 else ''
     second = await setup_drive(client, 'POOL-B')
     college = await client.post(ROOT + '/colleges', json={'name': 'Visiting College', 'code': 'VISIT'})
     assert college.status_code == 201, college.text
@@ -114,6 +116,7 @@ def test_eligibility_and_transition_rules():
     with pytest.raises(HTTPException):
         transition('eligible', 'offered', ['eligible', 'shortlisted', 'offered'], {'outcome': 'eligible'})
     assert safe_cell('  =SUM(1)') == "'  =SUM(1)"
+    assert safe_cell(0) == '0'
     with pytest.raises(HTTPException):
         validate_values([{'id': 'age', 'type': 'number', 'label': 'Age', 'required': True}], {'age': True})
 
@@ -131,6 +134,8 @@ async def test_scoped_college_approval_saved_views_and_filters(client, gateway):
     assert len(views.json()) == 1
     filtered = await client.get(ROOT + '/external-candidates', params={'min_cgpa': 8, 'stage': 'eligible', 'verified': True})
     assert filtered.status_code == 200, filtered.text
+    assert (await client.get(ROOT + '/external-candidates', params={'registered_after': '2026-01-01T00:00:00'})).status_code == 422
+    assert (await client.get(ROOT + '/external-candidates', params={'reference': 'invalid-reference'})).status_code == 422
     await sign_in(client, 'assistant')
     assert (await client.put(path, json={'college_id': college['id'], 'status': 'approved'})).status_code == 403
     assert (await client.get(ROOT + '/views?module=external')).json() == []

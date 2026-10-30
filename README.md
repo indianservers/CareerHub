@@ -134,3 +134,7 @@ Phase 3 adds approved hiring requirements, deterministic student eligibility, ev
 Phase 4 outreach, approvals, internal meetings, candidate exports, watches and analytics: [Connected Outreach runbook](docs/CONNECTED_OUTREACH.md).
 
 All file import workflows provide matching CSV/Excel templates: [Import templates](docs/IMPORT_TEMPLATES.md).
+
+## Recruitment calendar workspace
+
+Hourly day/week and resource views, private saved views, academic blackouts, dependency/buffer validation, reviewed batch interviews, recruiter booking links, readiness and live attendance, recurring activities, ICS transfer and optional Google/Outlook publication are documented in [Calendar workspace](docs/CALENDAR_WORKSPACE.md). Run `scripts/test_calendar_postgres.py` for isolated calendar/lifecycle PostgreSQL regressions.

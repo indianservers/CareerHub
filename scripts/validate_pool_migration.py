@@ -54,6 +54,17 @@ async def run():
             await session.commit()
             identity = application.id
             try:
+                import uuid
+                await session.execute(text("""INSERT INTO pool_drive_applications
+                    (id,institution_id,drive_id,external_id,stage,eligibility,record_version,created_at,updated_at)
+                    SELECT :new_id,institution_id,drive_id,external_id,'joined',eligibility,1,now(),now()
+                    FROM pool_drive_applications WHERE id=:id"""), {'new_id': str(uuid.uuid4()), 'id': identity})
+                await session.commit()
+                raise RuntimeError('Database permitted a forged initial stage')
+            except IntegrityError as error:
+                assert error.orig.sqlstate == '23514'
+                await session.rollback()
+            try:
                 await session.execute(text("UPDATE pool_drive_applications SET stage='joined' WHERE id=:id"), {'id': identity})
                 await session.commit()
                 raise RuntimeError('Database permitted a stage skip')

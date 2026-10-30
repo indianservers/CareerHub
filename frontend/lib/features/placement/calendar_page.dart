@@ -46,7 +46,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       calendarWall(value is DateTime ? value : DateTime.parse('$value'), zone);
   DateTime instant(DateTime value) => calendarInstant(value, zone);
   String stamp(DateTime value) =>
-      '${calendarDateLabel(value)} ${calendarClock(value)} ${zone == 'Asia/Kolkata' ? 'IST' : 'UTC'}';
+      '${calendarDateLabel(value)} ${calendarClock(value)} ${zone == 'Asia/Kolkata' ? 'IST' : zone}';
   bool get canWrite => api.can('companies.write');
   DateTime get from => view == 'month'
       ? DateTime.utc(anchor.year, anchor.month, 1).subtract(
@@ -70,17 +70,22 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
   );
   List<Map<String, dynamic>> get visible =>
       [...events, ...blocks].where((event) {
-          final text =
-              '${event['title']} ${event['event_type']} ${event['status']}'
-                  .toLowerCase();
-          if (query.isNotEmpty && !text.contains(query.toLowerCase()))
-            return false;
-          if (filters['mine'] == 'true' &&
-              event['coordinator_id'] != api.user?['id'])
-            return false;
-          return true;
-        }).toList()
-        ..sort((a, b) => '${a['starts_at']}'.compareTo('${b['starts_at']}'));
+        final text =
+            '${event['title']} ${event['event_type']} ${event['status']}'
+                .toLowerCase();
+        if (query.isNotEmpty && !text.contains(query.toLowerCase())) {
+          return false;
+        }
+        if (filters['mine'] == 'true' &&
+            event['coordinator_id'] != api.user?['id']) {
+          return false;
+        }
+        return true;
+      }).toList()..sort(
+        (a, b) =>
+            DateTime.parse(a['starts_at'])
+                .compareTo(DateTime.parse(b['starts_at'])),
+      );
   List<Map<String, dynamic>> get blocks => [
     for (final row in workspace['blocks'] as List? ?? [])
       if (calendarOverlaps(
@@ -146,17 +151,18 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       }
       await load();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           error = errorText(e);
           loading = false;
         });
+      }
     }
   }
 
   void restore(Map<String, dynamic> data) {
     view = data['view'] ?? 'week';
-    zone = ['Asia/Kolkata', 'UTC'].contains(data['timezone'])
+    zone = calendarTimezones().containsKey(data['timezone'])
         ? data['timezone']
         : 'Asia/Kolkata';
     anchor = calendarDate(
@@ -182,25 +188,28 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
   };
   void remember() {
     saveTimer?.cancel();
-    saveTimer = Timer(const Duration(milliseconds: 500), () {
-      final data = Map<String, dynamic>.from(preference);
-      preferenceWrites = preferenceWrites.then((_) async {
-        if (!mounted) return;
-        try {
-          final row = await api.request(
-            '$root/preferences',
-            method: 'PUT',
-            data: {...data, 'expected_version': preferenceVersion},
+    saveTimer = Timer(const Duration(milliseconds: 500), savePreference);
+  }
+
+  void savePreference() {
+    final data = Map<String, dynamic>.from(preference);
+    preferenceWrites = preferenceWrites.then((_) async {
+      if (!mounted) return;
+      try {
+        final row = await api.request(
+          '$root/preferences',
+          method: 'PUT',
+          data: {...data, 'expected_version': preferenceVersion},
+        );
+        preferenceVersion = row['record_version'];
+      } catch (e) {
+        if (mounted) {
+          toast(
+            context,
+            'Calendar preferences were not saved: ${errorText(e)}',
           );
-          preferenceVersion = row['record_version'];
-        } catch (e) {
-          if (mounted)
-            toast(
-              context,
-              'Calendar preferences were not saved: ${errorText(e)}',
-            );
         }
-      });
+      }
     });
   }
 
@@ -215,39 +224,37 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       var page = 1;
       while (true) {
         final data = await api.request(
-          '$operationsRoot/calendar?${Uri(queryParameters: {
-            'date_from': instant(from).toIso8601String(),
-            'date_to': instant(until).toIso8601String(),
-            'page': '$page',
-            'size': '1000',
-            for (final e in filters.entries)
-              if (e.value.isNotEmpty && !['mine'].contains(e.key)) switch (e.key) {
-                  'company' => 'company_id',
-                  'department' => 'department_id',
-                  'hr' => 'hr_contact_id',
-                  'student' => 'student_id',
-                  _ => e.key,
-                }: e.value,
-          }).query}',
+          '$operationsRoot/calendar?${Uri(queryParameters: {'date_from': instant(from).toIso8601String(), 'date_to': instant(until).toIso8601String(), 'page': '$page', 'size': '1000', for (final e in filters.entries)
+            if (e.value.isNotEmpty && e.key != 'mine') switch (e.key) {
+                'company' => 'company_id',
+                'department' => 'department_id',
+                'hr' => 'hr_contact_id',
+                'student' => 'student_id',
+                _ => e.key,
+              }: e.value}).query}',
         );
         if (!mounted || requestGeneration != generation) return;
         all.addAll(
           (data['items'] as List).map((e) => Map<String, dynamic>.from(e)),
         );
-        if (data['truncated'] != true) break;
+        if (data['truncated'] != true) {
+          break;
+        }
         page++;
       }
-      if (mounted && requestGeneration == generation)
+      if (mounted && requestGeneration == generation) {
         setState(() {
           events = all;
           loading = false;
         });
+      }
     } catch (e) {
-      if (mounted && requestGeneration == generation)
+      if (mounted && requestGeneration == generation) {
         setState(() {
           error = errorText(e);
           loading = false;
         });
+      }
     }
   }
 
@@ -301,11 +308,18 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       actions: {
         _CalendarIntent: CallbackAction<_CalendarIntent>(
           onInvoke: (intent) {
-            if (intent.action == 'previous') navigate(-1);
-            if (intent.action == 'next') navigate(1);
-            if (intent.action == 'today')
+            if (intent.action == 'previous') {
+              navigate(-1);
+            }
+            if (intent.action == 'next') {
+              navigate(1);
+            }
+            if (intent.action == 'today') {
               change(() => anchor = calendarDate(wall(DateTime.now())));
-            if (intent.action == 'new' && canWrite) addEvent();
+            }
+            if (intent.action == 'new' && canWrite) {
+              addEvent();
+            }
             return null;
           },
         ),
@@ -323,7 +337,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                       icon: const Icon(Icons.add),
                       label: const Text('Create activity'),
                     )
-                  : const Text('View only'),
+                  : const Text('View-only calendar'),
             ),
             Wrap(
               spacing: 8,
@@ -349,7 +363,9 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                   onPressed: chooseDate,
                   child: Text(
                     view == 'month'
-                        ? '${calendarDateLabel(DateTime.utc(anchor.year, anchor.month, 1)).substring(2)}'
+                        ? calendarDateLabel(
+                            DateTime.utc(anchor.year, anchor.month, 1),
+                          ).substring(2)
                         : calendarDateLabel(anchor),
                   ),
                 ),
@@ -438,9 +454,32 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
               ),
             const SizedBox(height: 12),
             Text(
-              '${calendarDateLabel(from)} – ${calendarDateLabel(until.subtract(const Duration(days: 1)))} · ${zone == 'Asia/Kolkata' ? 'IST · UTC+05:30' : 'UTC'} · ${visible.length} activities',
+              '${calendarDateLabel(from)} – ${calendarDateLabel(until.subtract(const Duration(days: 1)))} · ${zone == 'Asia/Kolkata' ? 'IST · UTC+05:30' : zone} · ${visible.length} activities',
               style: const TextStyle(color: muted),
             ),
+            for (final event
+                in events
+                    .where((event) {
+                      final starts = DateTime.parse(event['starts_at']);
+                      final minutes = starts
+                          .difference(DateTime.now())
+                          .inMinutes;
+                      return event['status'] != 'cancelled' &&
+                          starts.isAfter(DateTime.now()) &&
+                          (event['planning']?['reminder_minutes'] as List? ??
+                                  [])
+                              .any((m) => minutes <= (m as int));
+                    })
+                    .take(5))
+              ListTile(
+                leading: const Icon(
+                  Icons.notifications_active_outlined,
+                  color: blue,
+                ),
+                title: Text('Starting soon: ${event['title']}'),
+                subtitle: Text(stamp(wall(event['starts_at']))),
+                onTap: () => eventDetails(event),
+              ),
             if (loading) const LinearProgressIndicator(),
             if (error != null)
               MaterialBanner(
@@ -496,7 +535,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Alt+Left/Right: navigate · Alt+T: today · Alt+N: create. Drag events to preview a move. External calendars are not connected.',
+              'Alt+Left/Right: navigate · Alt+T: today · Alt+N: create. Drag events to preview a move. Publish external calendar copies explicitly from event details.',
               style: TextStyle(color: muted, fontSize: 11),
             ),
           ],
@@ -738,12 +777,13 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
   Widget timeline() {
     final lanes = <({String title, DateTime day, String? resource})>[];
     if (view == 'resources') {
-      for (final resource in catalog['resources'] as List? ?? [])
+      for (final resource in catalog['resources'] as List? ?? []) {
         lanes.add((
           title: resource['name'] as String,
           day: anchor,
           resource: resource['id'] as String,
         ));
+      }
       lanes.add((title: 'Unassigned', day: anchor, resource: ''));
     } else {
       for (var i = 0; i < (view == 'week' ? 7 : 1); i++) {
@@ -891,28 +931,33 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                   left: 0,
                   right: 0,
                   height: 30,
-                  child: InkWell(
-                    onTap: canWrite
-                        ? () => addEvent(
-                            start: day.add(Duration(minutes: half * 30)),
-                            resource: resource,
-                          )
-                        : null,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color:
-                            !workDays.contains(day.weekday) ||
-                                half / 2 < workStart ||
-                                half / 2 >= workEnd
-                            ? const Color(0xFFF3F5F8)
-                            : Colors.white,
-                        border: Border(
-                          top: BorderSide(
-                            color: half.isEven
-                                ? workspaceLine
-                                : const Color(0xFFF0F2F5),
+                  child: Semantics(
+                    label:
+                        'Create activity ${stamp(day.add(Duration(minutes: half * 30)))}',
+                    button: canWrite,
+                    child: InkWell(
+                      onTap: canWrite
+                          ? () => addEvent(
+                              start: day.add(Duration(minutes: half * 30)),
+                              resource: resource,
+                            )
+                          : null,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color:
+                              !workDays.contains(day.weekday) ||
+                                  half / 2 < workStart ||
+                                  half / 2 >= workEnd
+                              ? const Color(0xFFF3F5F8)
+                              : Colors.white,
+                          border: Border(
+                            top: BorderSide(
+                              color: half.isEven
+                                  ? workspaceLine
+                                  : const Color(0xFFF0F2F5),
+                            ),
+                            left: const BorderSide(color: workspaceLine),
                           ),
-                          left: const BorderSide(color: workspaceLine),
                         ),
                       ),
                     ),
@@ -978,7 +1023,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                                     onVerticalDragEnd: (_) {
                                       final minutes =
                                           (resizeDelta / 15).round() * 15;
-                                      if (minutes != 0)
+                                      if (minutes != 0) {
                                         moveEvent(
                                           event,
                                           start,
@@ -987,6 +1032,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                                             Duration(minutes: minutes),
                                           ),
                                         );
+                                      }
                                     },
                                     child: const MouseRegion(
                                       cursor: SystemMouseCursors.resizeUpDown,
@@ -1023,7 +1069,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
 
   Future<void> reschedulePicker(Map<String, dynamic> event) async {
     final picked = await pickRecruitmentTime(context, wall(event['starts_at']));
-    if (picked != null)
+    if (picked != null) {
       await moveEvent(
         event,
         DateTime.utc(
@@ -1035,6 +1081,7 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
         ),
         exactTime: true,
       );
+    }
   }
 
   Future<void> moveEvent(
@@ -1181,18 +1228,35 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
       );
       return;
     }
-    final changed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 720),
-      builder: (_) => CalendarEventPanel(
-        event: event,
-        catalog: catalog,
-        zone: zone,
-        onReschedule: () => reschedulePicker(event),
+    Widget panel() => CalendarEventPanel(
+      event: event,
+      catalog: catalog,
+      zone: zone,
+      onReschedule: () => reschedulePicker(event),
+      onChangeEnd: (end) => moveEvent(
+        event,
+        wall(event['starts_at']),
+        exactTime: true,
+        resizedEnd: end,
       ),
     );
+    final changed = MediaQuery.sizeOf(context).width >= 900
+        ? await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => Align(
+              alignment: Alignment.centerRight,
+              child: SizedBox(width: 650, child: Material(child: panel())),
+            ),
+          )
+        : await showModalBottomSheet<bool>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            isDismissible: false,
+            enableDrag: false,
+            builder: (_) => panel(),
+          );
     if (changed == true && mounted) await load();
   }
 
@@ -1276,8 +1340,9 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
                 TextButton(
                   onPressed: () async {
                     final id = await selectCalendarStudent(context);
-                    if (id != null && mounted)
+                    if (id != null && mounted) {
                       change(() => filters['student'] = id);
+                    }
                   },
                   child: const Text('Choose student'),
                 ),
@@ -1315,6 +1380,12 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
   }
 
   Future<void> openTool(String tool) async {
+    if (tool == 'settings') {
+      saveTimer?.cancel();
+      savePreference();
+      await preferenceWrites;
+      if (!mounted) return;
+    }
     if (tool == 'resource') {
       final saved = await showEditor(
         context,
@@ -1352,7 +1423,10 @@ class _RecruitmentCalendarState extends State<RecruitmentCalendar> {
         anchor: anchor,
         zone: zone,
         catalog: catalog,
-        workspace: workspace,
+        workspace: {
+          ...workspace,
+          'preference': {'record_version': preferenceVersion},
+        },
         preference: preference,
       ),
     );

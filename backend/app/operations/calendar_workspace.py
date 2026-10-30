@@ -67,6 +67,7 @@ class DetailInput(Strict):
     rsvp: dict[str, Literal['pending', 'accepted', 'declined', 'tentative']] = Field(default_factory=dict, max_length=100)
     live_state: Literal['scheduled', 'waiting', 'interviewing', 'completed', 'delayed', 'absent'] = 'scheduled'
     series_id: str = Field(default='', max_length=80)
+    creation_fingerprint: str = Field(default='', max_length=64)
 
     @model_validator(mode='after')
     def validate_detail(self):
@@ -139,8 +140,18 @@ def utc(value):
 
 
 async def planning_conflicts(session, actor, start, end, resources, coordinator=None,
-                             departments=None, exclude=None, predecessor_ids=None):
+                             departments=None, exclude=None, predecessor_ids=None, student_ids=None):
     """Additional constraints shared by create, suggestion and reschedule paths."""
+    from ..student360.placement_models import Interview
+    from ..models import Student
+    target_students=set(student_ids or [])
+    if exclude:
+        target_students.update((await session.scalars(select(Interview.student_id).where(
+            Interview.institution_id==actor.institution_id,Interview.calendar_event_id==exclude))).all())
+    departments=set(departments or [])
+    if target_students:
+        departments.update(id for id in (await session.scalars(select(Student.department_id).where(
+            Student.institution_id==actor.institution_id,Student.id.in_(target_students)))).all() if id)
     blocks = (await session.scalars(select(CalendarBlock).where(
         CalendarBlock.institution_id == actor.institution_id))).all()
     conflicts = []
@@ -153,6 +164,14 @@ async def planning_conflicts(session, actor, start, end, resources, coordinator=
             conflicts.append({'id': block.id, 'title': block.title, 'reason': data['kind']})
     details = (await session.scalars(select(CalendarDetail).where(
         CalendarDetail.institution_id == actor.institution_id))).all()
+    from ..student360.placement_models import Interview
+    interview_rows = (await session.execute(select(Interview.calendar_event_id, Interview.student_id).where(
+        Interview.institution_id == actor.institution_id, Interview.status.not_in(['cancelled','rescheduled']),
+        Interview.calendar_event_id.in_([d.event_id for d in details] + ([exclude] if exclude else []))))).all()
+    event_students = {}
+    for event_id, student_id in interview_rows:
+        event_students.setdefault(event_id,set()).add(student_id)
+    target_students |= event_students.get(exclude,set())
     event_ids = [d.event_id for d in details]
     events = {e.id: e for e in (await session.scalars(select(CalendarEvent).where(
         CalendarEvent.institution_id == actor.institution_id, CalendarEvent.id.in_(event_ids),
@@ -162,7 +181,7 @@ async def planning_conflicts(session, actor, start, end, resources, coordinator=
         if not event or event.id == exclude:
             continue
         minutes = detail.data.get('buffer_minutes', 0)
-        if minutes and (set(resources) & set(event.resource_ids or []) or (coordinator and coordinator == event.coordinator_id)):
+        if minutes and (set(resources) & set(event.resource_ids or []) or (coordinator and coordinator == event.coordinator_id) or target_students & event_students.get(event.id,set())):
             if utc(event.starts_at) - timedelta(minutes=minutes) < utc(end) and utc(event.ends_at) + timedelta(minutes=minutes) > utc(start):
                 conflicts.append({'id': event.id, 'title': event.title, 'reason': 'Preparation / travel buffer'})
     own = next((d for d in details if d.event_id == exclude), None)
@@ -190,7 +209,7 @@ async def state(actor=Depends(require('companies.read')), session=Depends(db)):
     return {'preference': svc.raw(preference) if preference else None,
             'views': [svc.raw(v) for v in views if v.filters.get('context') == 'calendar'],
             'blocks': [svc.raw(b) for b in blocks],
-            'integrations': {'google': 'not_connected', 'outlook': 'not_connected',
+            'integrations': {'status_endpoint':'/api/v1/operations/calendar-connections',
                              'ics': 'available', 'external_delivery': False}}
 
 
@@ -216,7 +235,10 @@ async def preferences(data: PreferenceInput, request: Request, actor=Depends(req
 async def save_view(data: dict, actor=Depends(require('companies.read')), session=Depends(db)):
     if set(data) != {'name', 'state'} or not isinstance(data['name'], str) or not 1 <= len(data['name'].strip()) <= 100:
         raise HTTPException(422, 'Provide a view name and calendar state')
-    validated = PreferenceInput.model_validate(data['state'])
+    try:
+        validated = PreferenceInput.model_validate(data['state'])
+    except ValueError:
+        raise HTTPException(422, 'Invalid calendar view state')
     row = FilterPreset(institution_id=actor.institution_id, user_id=actor.id, name=data['name'].strip(),
                        filters={'context': 'calendar', 'state': validated.model_dump(exclude={'expected_version'})})
     session.add(row)
@@ -260,7 +282,12 @@ async def detail(id: UUID, actor=Depends(require('companies.read')), session=Dep
     from ..student360.placement_models import Interview
     interview = await session.scalar(select(Interview).where(Interview.calendar_event_id == event.id,
                                                             Interview.institution_id == actor.institution_id))
-    return {'event': svc.raw(event), 'detail': svc.raw(row) if row else None,
+    event_data=svc.raw(event)
+    if event.drive_id:
+        drive=await svc.get(session,Drive,event.drive_id,actor)
+        event_data['company_id']=event_data.get('company_id') or drive.company_id
+        event_data['hr_contact_id']=event_data.get('hr_contact_id') or drive.hr_contact_id
+    return {'event': event_data, 'detail': svc.raw(row) if row else None,
             'interview': svc.raw(interview) if interview else None,
             'affected_students': await svc.affected(session, actor, event.drive_id) if event.drive_id else []}
 
@@ -286,7 +313,8 @@ async def save_detail(id: UUID, data: DetailInput, request: Request, actor=Depen
     else:
         row = CalendarDetail(institution_id=actor.institution_id, event_id=event.id)
         session.add(row)
-    row.data = data.model_dump(mode='json', exclude={'expected_version'})
+    original_fingerprint = row.data.get('creation_fingerprint','') if row.data else ''
+    row.data = {**data.model_dump(mode='json', exclude={'expected_version'}), 'creation_fingerprint':original_fingerprint}
     await session.flush()
     svc.audit(session, request, actor, 'detail.update', row)
     await session.commit()
@@ -320,6 +348,7 @@ async def slots(data: SlotInput, actor=Depends(require('companies.read')), sessi
     resources = [str(v) for v in data.resource_ids]
     await svc.validate_event(session, actor, {'resource_ids': resources, 'coordinator_id': str(data.coordinator_id) if data.coordinator_id else None}, drive)
     zone = ZoneInfo(data.timezone)
+    students = [r['id'] for r in await svc.affected(session,actor,drive.id)]
     cursor = data.starts_at
     result = []
     # Bounded search, deterministic chronological ranking; no invented availability.
@@ -332,7 +361,7 @@ async def slots(data: SlotInput, actor=Depends(require('companies.read')), sessi
             collisions = await svc.conflicts(session, actor, start_buffer, end_buffer, resources,
                 str(data.coordinator_id) if data.coordinator_id else None, drive_id=drive.id)
             planning = await planning_conflicts(session, actor, start_buffer, end_buffer, resources,
-                str(data.coordinator_id) if data.coordinator_id else None)
+                str(data.coordinator_id) if data.coordinator_id else None, student_ids=students)
             if not collisions and not planning:
                 result.append({'starts_at': cursor, 'ends_at': end,
                     'reason': 'No recorded candidate, resource, coordinator or blackout conflict; within working hours'})
@@ -350,10 +379,14 @@ class SeriesInput(Strict):
 
 @router.post('/series', status_code=201)
 async def create_series(data: SeriesInput, request: Request, actor=Depends(require('companies.write')), session=Depends(db)):
+    import hashlib, json
+    fingerprint=hashlib.sha256(json.dumps(data.model_dump(mode='json'),sort_keys=True).encode()).hexdigest()
     await svc.lock_calendar(session, actor)
     existing = (await session.scalars(select(CalendarDetail).where(CalendarDetail.institution_id == actor.institution_id,
         CalendarDetail.data['series_id'].as_string() == data.idempotency_key))).all()
     if existing:
+        if any(d.data.get('creation_fingerprint')!=fingerprint for d in existing):
+            raise HTTPException(409,'This request key was already used for different activity settings')
         return {'items': [svc.raw(await svc.get(session, CalendarEvent, d.event_id, actor)) for d in existing], 'replayed': True}
     values = svc.values(data.event.model_dump())
     drive = await svc.get(session, Drive, values['drive_id'], actor)
@@ -372,7 +405,7 @@ async def create_series(data: SeriesInput, request: Request, actor=Depends(requi
         session.add(row)
         await session.flush()
         session.add(CalendarDetail(institution_id=actor.institution_id, event_id=row.id,
-            data=DetailInput(expected_version=0, buffer_minutes=data.buffer_minutes, series_id=data.idempotency_key).model_dump(mode='json', exclude={'expected_version'})))
+            data=DetailInput(expected_version=0, buffer_minutes=data.buffer_minutes, series_id=data.idempotency_key,creation_fingerprint=fingerprint).model_dump(mode='json', exclude={'expected_version'})))
         svc.audit(session, request, actor, 'series.create', row)
         result.append(svc.raw(row))
     await session.commit()
@@ -386,7 +419,7 @@ class BatchInput(Strict):
     ends_at: datetime
     buffer_minutes: int = Field(default=5, ge=0, le=60)
     panels: list[dict[str, str]] = Field(min_length=1, max_length=12)
-    timezone: Literal['Asia/Kolkata', 'UTC'] = 'Asia/Kolkata'
+    timezone: str = Field(default='Asia/Kolkata', max_length=80)
     work_start: int = Field(default=9, ge=0, le=23)
     work_end: int = Field(default=18, ge=1, le=24)
     work_days: list[int] = Field(default_factory=lambda: [1,2,3,4,5], max_length=7)
@@ -399,6 +432,7 @@ class BatchInput(Strict):
             raise ValueError('Choose an ordered scheduling window of up to 14 days')
         if self.work_end <= self.work_start or any(d not in range(1,8) for d in self.work_days):
             raise ValueError('Invalid working hours')
+        PreferenceInput(timezone=self.timezone,work_start=self.work_start,work_end=self.work_end,work_days=self.work_days)
         for panel in self.panels:
             if set(panel) - {'interviewer_id', 'resource_id', 'venue', 'meeting_url', 'interviewer_name'}:
                 raise ValueError('Unknown panel field')
@@ -418,6 +452,7 @@ async def execute_batch(data, session, actor, request, fixed=None):
     cursors = [data.starts_at for _ in data.panels]
     output, plan = [], []
     for index, application_id in enumerate(data.application_ids):
+        application = await svc.get(session, Application, str(application_id), actor)
         found = False
         # Distribute candidates in stable input order; slots are earliest-first
         # across panels, with authoritative lifecycle validation per candidate.
@@ -441,7 +476,7 @@ async def execute_batch(data, session, actor, request, fixed=None):
                     'starts_at': cursor.isoformat(), 'resource_ids': [panel['resource_id']] if panel.get('resource_id') else [],
                     **{k:v for k,v in panel.items() if k != 'resource_id' and v}}
                 planning = await planning_conflicts(session, actor, cursor-timedelta(minutes=data.buffer_minutes),
-                    end+timedelta(minutes=data.buffer_minutes), payload['resource_ids'], panel.get('interviewer_id'))
+                    end+timedelta(minutes=data.buffer_minutes), payload['resource_ids'], panel.get('interviewer_id'), student_ids=[application.student_id])
                 if planning:
                     if fixed: raise HTTPException(409, 'Planning constraints changed; preview again')
                     cursor += timedelta(minutes=15)
@@ -683,6 +718,9 @@ async def respond_booking(token: str, data: BookingResponse, request: Request, s
     actor = await session.get(User, row.actor_id)
     if not actor or not actor.active or actor.institution_id != row.institution_id:
         raise HTTPException(410, 'Booking organizer is unavailable')
+    from ..security import permissions
+    if 'companies.write' not in await permissions(session,actor):
+        raise HTTPException(410,'Booking organizer can no longer schedule activities')
     await svc.lock_calendar(session, actor)
     await session.refresh(row)
     if row.status in {'accepted','declined'}:

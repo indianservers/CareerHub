@@ -349,10 +349,8 @@ class PageContent extends StatelessWidget {
   final List<Widget> children;
   const PageContent({super.key, required this.children});
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 700 ? 16 : 24),
-    children: children,
-  );
+  Widget build(BuildContext context) =>
+      ListView(padding: UiLayout.pagePadding(context), children: children);
 }
 
 class ContentSkeleton extends StatelessWidget {
@@ -426,22 +424,39 @@ class Heading extends StatelessWidget {
   const Heading(this.title, this.subtitle, {super.key, this.action});
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 18),
-    child: Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      runSpacing: 16,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: 7),
-            Text(subtitle, style: const TextStyle(color: muted, fontSize: 13)),
-          ],
-        ),
-        ?action,
-      ],
+    padding: const EdgeInsets.only(bottom: 12),
+    child: LayoutBuilder(
+      builder: (context, box) => Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: box.maxWidth < 600 ? box.maxWidth : box.maxWidth * .65,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          ?action,
+        ],
+      ),
     ),
   );
 }
@@ -454,7 +469,7 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(22),
+      padding: EdgeInsets.all(UiLayout.mobile(context) ? 12 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -472,7 +487,7 @@ class Panel extends StatelessWidget {
               ?trailing,
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           child,
         ],
       ),
