@@ -285,6 +285,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
   }
 
   Future<void> act({bool next = false, bool submit = false}) async {
+    String? destination;
     setState(() => busy = true);
     try {
       if (studentId == null) {
@@ -302,7 +303,8 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
         }
       }
       if (submit && studentId != null) {
-        if (mounted) context.go('/students/$studentId');
+        dirty = false;
+        destination = '/students/$studentId';
       } else if (next && mounted) {
         setState(() => tab = math.min(tab + 1, 14));
       }
@@ -312,6 +314,14 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
       }
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+    if (mounted) {
+      final router = GoRouter.maybeOf(context);
+      if (destination != null) {
+        router?.go(destination!);
+      } else if (version > 0 && !dirty && widget.draftId != draftId) {
+        router?.replace('/students/add?draft=$draftId');
+      }
     }
   }
 
