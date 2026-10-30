@@ -93,6 +93,10 @@ class Refresh(Record, Base):
 
 class PasswordReset(Record, Base):
     __tablename__ = 'password_resets'
+    encrypted_token: Mapped[str | None] = mapped_column(String(500))
+    delivery_status: Mapped[str] = mapped_column(String(32),default='local',server_default='local',index=True)
+    delivery_attempts: Mapped[int] = mapped_column(default=0,server_default='0')
+    provider_id: Mapped[str | None] = mapped_column(String(200))
     user_id: Mapped[str] = mapped_column(ForeignKey('users.id'), index=True)
     digest: Mapped[str] = mapped_column(String(64), unique=True)
     expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -212,3 +216,11 @@ from .lifecycle import models as lifecycle_models
 
 from .grids import models as grid_models
 from .communications import models as communication_models
+
+from .discovery import models as discovery_models
+
+from .recruiters import models as recruiter_models
+
+from .matching import models as matching_models
+
+from .outreach import models as outreach_models

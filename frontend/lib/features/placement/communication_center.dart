@@ -46,6 +46,13 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
           ),
         ),
         const SizedBox(height: 16),
+        TextButton.icon(
+          onPressed: () => context.go('/placement/outreach'),
+          icon: const Icon(Icons.mark_email_read_outlined),
+          label: const Text(
+            'Company outreach and reviewed candidate submissions',
+          ),
+        ),
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -350,6 +357,9 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
   Future<void> configure() async {
     final data = await api.request('$communicationRoot/configuration');
     if (!mounted) return;
+    final existingEmail = (data['items'] as List)
+        .where((r) => r['channel'] == 'email')
+        .firstOrNull;
     await showEditor(
       context,
       'Provider configuration',
@@ -369,6 +379,29 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
           'Channel',
           required: true,
           options: {'email': 'Email', 'whatsapp': 'WhatsApp Business'},
+          selectionValues: {
+            for (final channel in ['email', 'whatsapp'])
+              channel: {
+                'mode':
+                    ((data['items'] as List)
+                                .where((r) => r['channel'] == channel)
+                                .firstOrNull?['mode'] ??
+                            'local')
+                        .toString(),
+                'sender':
+                    ((data['items'] as List)
+                                .where((r) => r['channel'] == channel)
+                                .firstOrNull?['sender'] ??
+                            '')
+                        .toString(),
+                'enabled':
+                    ((data['items'] as List)
+                                .where((r) => r['channel'] == channel)
+                                .firstOrNull?['enabled'] ??
+                            true)
+                        .toString(),
+              },
+          },
         ),
         FieldSpec('sender', 'Sender label (no credentials)'),
         FieldSpec(
@@ -377,7 +410,12 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
           options: {'true': 'Enabled', 'false': 'Disabled'},
         ),
       ],
-      {'channel': 'email', 'enabled': 'true', 'mode': 'local'},
+      {
+        'channel': 'email',
+        'enabled': '${existingEmail?['enabled'] ?? true}',
+        'mode': existingEmail?['mode'] ?? 'local',
+        'sender': existingEmail?['sender'] ?? '',
+      },
       (values) async {
         final existing = (data['items'] as List).where(
           (r) => r['channel'] == values['channel'],
@@ -664,6 +702,27 @@ class AccountSecurityPage extends StatelessWidget {
                   },
                   child: const Text('Set up authenticator'),
                 ),
+              if (status['enabled'] == true) ...[
+                Text(
+                  '${status['recovery_codes_remaining'] ?? 0} recovery codes remaining',
+                ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () =>
+                          manageMfa(context, 'recovery-codes', reload),
+                      child: const Text('Renew recovery codes'),
+                    ),
+                    if (status['can_disable'] == true)
+                      OutlinedButton(
+                        onPressed: () => manageMfa(context, 'disable', reload),
+                        child: const Text('Turn off authenticator'),
+                      ),
+                  ],
+                ),
+              ],
               if (status['configured'] != true)
                 const Text(
                   'An administrator must configure the MFA encryption key.',
@@ -674,4 +733,48 @@ class AccountSecurityPage extends StatelessWidget {
       ),
     ],
   );
+}
+
+Future<void> manageMfa(
+  BuildContext context,
+  String action,
+  VoidCallback reload,
+) async {
+  dynamic result;
+  final saved = await showEditor(
+    context,
+    action == 'disable'
+        ? 'Turn off authenticator and sign out'
+        : 'Replace recovery codes',
+    const [
+      FieldSpec(
+        'password',
+        'Current password',
+        required: true,
+        type: 'password',
+      ),
+      FieldSpec(
+        'code',
+        'Fresh authenticator code or unused recovery code',
+        required: true,
+      ),
+    ],
+    {},
+    (values) async {
+      result = await api.request(
+        '/auth/mfa/$action',
+        method: 'POST',
+        data: values,
+      );
+    },
+  );
+  if (!saved || !context.mounted) return;
+  if (result['recovery_codes'] != null) {
+    await showMfaRecoveryCodes(context, result['recovery_codes']);
+    reload();
+  }
+  if (result['sign_in_required'] == true) {
+    await api.logout().catchError((_) {});
+    if (context.mounted) GoRouter.maybeOf(context)?.go('/login');
+  }
 }

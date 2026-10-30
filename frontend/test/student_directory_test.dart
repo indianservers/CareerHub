@@ -10,6 +10,7 @@ import 'package:placement_officer/main.dart' as app;
 import 'package:placement_officer/core/api/client.dart';
 
 class DirectoryAdapter implements HttpClientAdapter {
+  bool withProfileDetails = false;
   final requests = <Map<String, dynamic>>[];
   @override
   void close({bool force = false}) {}
@@ -89,6 +90,19 @@ class DirectoryAdapter implements HttpClientAdapter {
               'skills': ['Python', 'SQL', 'Java'],
               'placement_status': 'eligible',
               'shortlisted': false,
+              if (withProfileDetails && i == 0) ...{
+                'linkedin_url': 'https://www.linkedin.com/in/synthetic-student',
+                'project_count': 2,
+                'projects': [
+                  {
+                    'title': 'Placement analytics project',
+                    'description': 'Built a placement dashboard',
+                    'technologies': 'Flutter and Python',
+                    'contribution': 'Implemented reporting',
+                    'repository_url': 'https://github.com/example/project',
+                  },
+                ],
+              },
             },
         ],
         'insights': {
@@ -198,7 +212,7 @@ void main() {
       expect(adapter.requests.last['q'], 'Python');
       expect(adapter.requests.last['page'], 1);
       expect(tester.takeException(), isNull);
-      if (width < 1100) {
+      {
         final filterButton = find.widgetWithText(
           OutlinedButton,
           'Advanced filters (0)',
@@ -274,6 +288,69 @@ void main() {
       expect(adapter.requests.last['q'], isNull);
       expect(adapter.requests.last['skills'], isNull);
       expect(adapter.requests.last['view'], 'list');
+    },
+  );
+  testWidgets('student list exposes LinkedIn and Project Details columns', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(1440, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    app.api = SessionController();
+    app.api.dio.interceptors.clear();
+    final adapter = DirectoryAdapter()..withProfileDetails = true;
+    app.api.dio.httpClientAdapter = adapter;
+    app.api.user = {
+      'permissions': ['students.read'],
+      'name': 'Officer',
+    };
+    await t.pumpWidget(
+      MaterialApp(
+        home: app.StudentDirectoryPage(urlState: jsonEncode({'view': 'list'})),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('LinkedIn Profile'), findsOneWidget);
+    expect(find.text('Project Details'), findsOneWidget);
+
+    expect(t.takeException(), isNull);
+  });
+  testWidgets(
+    'mobile project details open with existing professional project data',
+    (t) async {
+      t.view.physicalSize = const Size(390, 1000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      app.api = SessionController();
+      app.api.dio.interceptors.clear();
+      final adapter = DirectoryAdapter()..withProfileDetails = true;
+      app.api.dio.httpClientAdapter = adapter;
+      app.api.user = {
+        'permissions': ['students.read'],
+        'name': 'Officer',
+      };
+      await t.pumpWidget(
+        MaterialApp(
+          home: app.StudentDirectoryPage(
+            urlState: jsonEncode({'view': 'cards'}),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final details = find.text('2 projects · View details');
+      await t.ensureVisible(details);
+      await t.tap(details);
+      await t.pumpAndSettle();
+      expect(find.text('Project Details'), findsOneWidget);
+      expect(
+        find.textContaining('Built a placement dashboard'),
+        findsOneWidget,
+      );
+      expect(find.text('Repository'), findsOneWidget);
+      expect(find.text('Open all projects'), findsOneWidget);
+      expect(t.takeException(), isNull);
     },
   );
 }

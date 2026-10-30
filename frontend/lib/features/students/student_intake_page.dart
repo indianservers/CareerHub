@@ -173,10 +173,11 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
           '/v1/student-intake/drafts/$draftId/attachments/$photoAttachmentId',
           responseType: ResponseType.bytes,
         );
-        if (mounted)
+        if (mounted) {
           setState(
             () => photoBytes = Uint8List.fromList(List<int>.from(bytes)),
           );
+        }
       }
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
@@ -318,7 +319,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
     if (mounted) {
       final router = GoRouter.maybeOf(context);
       if (destination != null) {
-        router?.go(destination!);
+        router?.go(destination);
       } else if (version > 0 && !dirty && widget.draftId != draftId) {
         router?.replace('/students/add?draft=$draftId');
       }
@@ -336,11 +337,12 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
         );
         version = result['record_version'];
       }
-      if (mounted)
+      if (mounted) {
         setState(() {
           documents.remove(document);
           dirty = true;
         });
+      }
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
     } finally {

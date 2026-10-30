@@ -1,15 +1,13 @@
 """Owner-scoped durable intake files, published with the student transaction."""
-import hashlib,io,uuid
+import hashlib,io
 from pathlib import Path
 from uuid import UUID
 from fastapi import APIRouter,Depends,HTTPException,File,Form,UploadFile,Query,Request
-from fastapi.responses import FileResponse
 from starlette.datastructures import Headers
 from pydantic import BaseModel,Field
 from sqlalchemy import select,func
 from ..core import db
 from ..security import require
-from ..private_files import private_path
 from ..models import Document
 from .intake import own_draft,officer
 from .intake_models import StudentIntakeAttachment as Attachment
@@ -18,9 +16,13 @@ from . import documents,service as svc
 router=APIRouter(prefix='/api/v1/student-intake',tags=['Resumable intake attachments'])
 TARGETS={'semester_marksheet':('semesters','marksheet_document_id'),'certification_evidence':('certifications','evidence_document_id'),'internship_certificate':('internships','completion_document_id')}
 
-def cleanup(path):
-    try:path.unlink(missing_ok=True)
-    except OSError:__import__('logging').getLogger('placement').warning('Intake temporary file cleanup deferred')
+async def cleanup(path):
+    try:
+        if isinstance(path, tuple):
+            from ..drive_storage import remove
+            await remove(*path)
+        else:path.unlink(missing_ok=True)
+    except (OSError, HTTPException):__import__('logging').getLogger('placement').warning('Intake temporary file cleanup deferred')
 
 def metadata(row):
     return {'id':row.id,'kind':row.kind,'name':row.filename,'type':row.document_type,'target':row.target_key,'size_bytes':row.size_bytes}
@@ -45,11 +47,12 @@ async def upload(id:UUID,request:Request,expected_version:int=Form(...),kind:str
     try:
         if kind=='photo':
             content=normalize_photo(await file.read(2_000_001),file.content_type)
-            key='intake/'+str(uuid.uuid4())+'.jpg';path=private_path(key);path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(content)
+            from ..drive_storage import put
+            key=await put(content,actor.institution_id,'attachment.jpg','image/jpeg')
             size=len(content);checksum=hashlib.sha256(content).hexdigest()
         else:
             if document_type_code not in documents.DOCUMENT_TYPES:raise HTTPException(422,'Unknown document type')
-            key,size,checksum,_=await documents.store(file)
+            key,size,checksum,_=await documents.store(file, actor.institution_id)
         row=Attachment(institution_id=actor.institution_id,draft_id=draft.id,kind=kind,filename=Path(file.filename or 'attachment').name[:200],document_type=document_type_code if kind=='document' else None,target_key=target_key or None,storage_key=key,checksum=checksum,size_bytes=size)
         session.add(row)
         previous=[r for r in rows if kind=='photo' and r.kind=='photo']
@@ -57,11 +60,11 @@ async def upload(id:UUID,request:Request,expected_version:int=Form(...),kind:str
         draft.record_version+=1
         await session.flush();result={'attachment':metadata(row),'record_version':draft.record_version}
         await session.commit()
-        for old in previous:cleanup(private_path(old.storage_key))
+        for old in previous:await cleanup((old.storage_key,actor.institution_id))
         return result
-    except Exception:
+    except BaseException:
         await session.rollback()
-        if key:private_path(key).unlink(missing_ok=True)
+        if key:await cleanup((key,actor.institution_id))
         raise
 
 class LinkInput(BaseModel):
@@ -82,7 +85,7 @@ async def remove(id:UUID,attachment_id:UUID,expected_version:int=Query(...,ge=1)
     draft=await editable(session,actor,id,expected_version)
     row=next((r for r in await items(session,draft) if r.id==str(attachment_id)),None)
     if not row:raise HTTPException(404,'Attachment unavailable')
-    path=private_path(row.storage_key);await session.delete(row);draft.record_version+=1;await session.commit();path.unlink(missing_ok=True)
+    path=(row.storage_key,actor.institution_id);await session.delete(row);draft.record_version+=1;await session.commit();await cleanup(path)
     return {'record_version':draft.record_version}
 
 @router.get('/drafts/{id}/attachments/{attachment_id}')
@@ -91,25 +94,26 @@ async def download(id:UUID,attachment_id:UUID,actor=Depends(require('students.wr
     if draft.student_id:raise HTTPException(404,'Draft attachment unavailable')
     row=next((r for r in await items(session,draft) if r.id==str(attachment_id)),None)
     if not row:raise HTTPException(404,'Attachment unavailable')
-    path=private_path(row.storage_key)
-    if not path.is_file():raise HTTPException(404,'Attachment unavailable')
-    return FileResponse(path,media_type='image/jpeg' if row.kind=='photo' else 'application/pdf',filename=row.filename,headers={'Cache-Control':'no-store'})
+    from ..drive_storage import file_response
+    return await file_response(row.storage_key,actor.institution_id,row.filename,
+        'image/jpeg' if row.kind=='photo' else 'application/pdf')
 
 async def publish(session,actor,draft,student,local_ids,request,created_paths):
     staged=await items(session,draft)
     for row in staged:
-        path=private_path(row.storage_key)
-        if not path.is_file():raise HTTPException(422,'A draft attachment is unavailable; replace it before submitting')
-        content=path.read_bytes()
+        from ..drive_storage import read
+        content=await read(row.storage_key,actor.institution_id)
         if hashlib.sha256(content).hexdigest()!=row.checksum:raise HTTPException(422,'A draft attachment changed; replace it before submitting')
         if row.kind=='photo':
-            content=normalize_photo(content,'image/jpeg');key=str(uuid.uuid4())+'.jpg';target=private_path(key,'photos');target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(content);created_paths.append(target)
+            content=normalize_photo(content,'image/jpeg')
+            from ..drive_storage import put
+            key=await put(content,actor.institution_id,'photo.jpg','image/jpeg','photos');created_paths.append((key,actor.institution_id,'photos'))
             student.profile_photo_reference=key
             svc.history(session,request,actor,student.id,'master',student,'photo',after={'photo':key})
         else:
             file=UploadFile(io.BytesIO(content),filename=row.filename,headers=Headers({'content-type':'application/pdf'}))
             result=await documents.upload(session,actor,student,file,row.document_type,request,commit=False)
-            document=await session.get(Document,result['id']);created_paths.append(private_path(document.storage_key))
+            document=await session.get(Document,result['id']);created_paths.append((document.storage_key, actor.institution_id))
             if row.target_key:
                 section,field=TARGETS[row.document_type]
                 target_id=local_ids.get(row.target_key)
@@ -117,4 +121,4 @@ async def publish(session,actor,draft,student,local_ids,request,created_paths):
                 if not record or record.student_id!=student.id:raise HTTPException(422,'Attachment record link is missing or belongs to another section')
                 await svc.section_patch(session,actor,student,section,record,{field:document.id},record.record_version,request)
         await session.delete(row)
-    return [private_path(r.storage_key) for r in staged]
+    return [(r.storage_key,actor.institution_id) for r in staged]

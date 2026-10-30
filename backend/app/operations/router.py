@@ -374,6 +374,8 @@ async def drive_detail(id:UUID,actor=Depends(require('companies.read')),session=
         rule=await session.scalar(select(EligibilityRule).where(EligibilityRule.job_role_id==role.id).order_by(EligibilityRule.version.desc()).limit(1))
         item['rule']=svc.raw(rule)if rule else None;result['roles'].append(item)
     result['status_history']=[svc.raw(event)for event in(await session.scalars(select(DriveStatusEvent).where(DriveStatusEvent.drive_id==row.id).order_by(DriveStatusEvent.created_at))).all()]
+    handoff=await session.scalar(select(DriveEvent).where(DriveEvent.institution_id==actor.institution_id,DriveEvent.drive_id==row.id,DriveEvent.event_type=='outreach.handoff').order_by(DriveEvent.created_at).limit(1))
+    result['outreach_context']=handoff.detail if handoff else None
     result['allowed_transitions']=sorted(TRANSITIONS.get(row.status,set()));return result
 
 @router.get('/rule-sets')
@@ -505,6 +507,9 @@ async def create_shortlist(data:ShortlistInput,request:Request,actor=Depends(req
 
 async def shortlist_detail(id:UUID,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(require('companies.write')),session=Depends(db)):
     row=await svc.get(session,Shortlist,str(id),actor)
+    if row.match_run_id:
+        from ..matching.service import access
+        await access(session,actor)
     query=select(ShortlistMember,Evaluation).join(Evaluation,Evaluation.id==ShortlistMember.evaluation_id).where(ShortlistMember.shortlist_id==row.id,ShortlistMember.institution_id==actor.institution_id,Evaluation.institution_id==actor.institution_id)
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
     members=(await session.execute(query.order_by(ShortlistMember.created_at,ShortlistMember.id).offset((page-1)*size).limit(size))).all()
@@ -514,6 +519,7 @@ async def shortlist_detail(id:UUID,page:int=Query(1,ge=1),size:int=Query(20,ge=1
 
 async def remove_member(id:UUID,student_id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
     row=await svc.get(session,Shortlist,str(id),actor,True)
+    if row.match_run_id:raise HTTPException(409,'Use the requirement matching workspace to preserve snapshot/version and selection history')
     if row.finalized:raise HTTPException(409,'Finalized shortlist is immutable; create a new shortlist version')
     member=await session.scalar(select(ShortlistMember).where(ShortlistMember.shortlist_id==row.id,ShortlistMember.student_id==str(student_id)))
     if not member:raise HTTPException(404,'Member not found')

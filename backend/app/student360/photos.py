@@ -1,14 +1,10 @@
 import io
-import uuid
-from pathlib import Path
 from uuid import UUID
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
-from ..core import db, settings
+from ..core import db
 from ..security import current, require
 from . import service as svc
-from ..private_files import private_path
 
 router = APIRouter(prefix='/api/v1/students', tags=['Student identity photos'])
 
@@ -34,10 +30,9 @@ async def photo(id: UUID, actor=Depends(current), session=Depends(db)):
     owner = await svc.student(session, str(id), actor)
     if not owner.profile_photo_reference:
         raise HTTPException(404, 'No profile photo')
-    path = private_path(owner.profile_photo_reference,'photos')
-    if not path.is_file():
-        raise HTTPException(404, 'Photo unavailable')
-    return FileResponse(path, media_type='image/jpeg')
+    from ..drive_storage import file_response
+    return await file_response(owner.profile_photo_reference, actor.institution_id, media_type='image/jpeg', subdirectory='photos')
+
 
 
 @router.post('/{id}/photo')
@@ -46,15 +41,14 @@ async def upload_photo(id: UUID, request: Request, expected_version: int = Form(
     data = await file.read(2_000_001)
     normalized = normalize_photo(data, file.content_type)
     await svc.optimistic(session, owner, expected_version)
-    folder = Path(settings().storage_path) / 'photos'; folder.mkdir(parents=True, exist_ok=True)
-    key = str(uuid.uuid4())+'.jpg'
-    (folder/key).write_bytes(normalized)
+    from ..drive_storage import put, remove
+    key = await put(normalized, actor.institution_id, 'photo.jpg', 'image/jpeg', 'photos')
     previous = owner.profile_photo_reference
     owner.profile_photo_reference = key
     svc.history(session, request, actor, owner.id, 'master', owner, 'photo', before={'photo': previous}, after={'photo': key})
     try:
         await session.commit()
     except Exception:
-        (folder/key).unlink(missing_ok=True)
+        await remove(key, actor.institution_id, 'photos')
         raise
     return {'ok': True, 'record_version': owner.record_version}

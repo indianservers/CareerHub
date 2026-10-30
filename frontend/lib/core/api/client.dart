@@ -183,7 +183,13 @@ class SessionController extends ChangeNotifier {
         data: data,
         queryParameters: query,
         cancelToken: cancelToken,
-        options: Options(method: method, responseType: responseType),
+        options: Options(
+          method: method,
+          responseType: responseType,
+          receiveTimeout: path.endsWith('/billable/execute')
+              ? const Duration(seconds: 90)
+              : null,
+        ),
       )).data;
     } on DioException catch (error) {
       if (error.response?.statusCode == 401) {
@@ -200,7 +206,13 @@ class SessionController extends ChangeNotifier {
           data: data is FormData ? data.clone() : data,
           queryParameters: query,
           cancelToken: cancelToken,
-          options: Options(method: method, responseType: responseType),
+          options: Options(
+            method: method,
+            responseType: responseType,
+            receiveTimeout: path.endsWith('/billable/execute')
+                ? const Duration(seconds: 90)
+                : null,
+          ),
         )).data;
       }
       rethrow;

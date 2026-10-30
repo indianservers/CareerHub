@@ -1,3 +1,4 @@
+from typing import Literal
 """Validated file imports reuse transactional lifecycle services and review tokens."""
 import csv,io,secrets
 from datetime import timedelta,timezone
@@ -17,7 +18,7 @@ from .schemas import OfferInput
 from .bulk import make_preview
 router=APIRouter(prefix='/api/v1/exchange',tags=['Reviewed operational imports'])
 
-async def read_rows(file):
+async def read_rows(file,max_rows=500):
     content=await file.read(2_000_001)
     if len(content)>2_000_000:raise HTTPException(413,'Import limit is 2 MB')
     try:
@@ -34,21 +35,24 @@ async def read_rows(file):
             try:
                 iterator=book.active.iter_rows(values_only=True);headers=next(iterator);rows=[]
                 for row in iterator:
-                    if len(rows)>=500:raise ValueError()
-                    rows.append(dict(zip(headers,row)))
+                    if len(rows)>=max_rows:raise ValueError()
+                    if any(v not in (None,'') for v in row):rows.append(dict(zip(headers,row)))
             finally:book.close()
         else:raise ValueError()
-        if len(set(headers))!=len(headers)or not 1<=len(rows)<=500 or None in headers:raise ValueError()
+        if not headers or any(not isinstance(h,str) or not h.strip() for h in headers) or len(set(headers))!=len(headers) or not 1<=len(rows)<=max_rows:raise ValueError()
+        if any(None in row or any(isinstance(v,str) and v.lstrip().startswith('=') for v in row.values()) for row in rows):raise ValueError()
         return [{k:v for k,v in row.items()if v is not None and v!=''}for row in rows]
-    except Exception:raise HTTPException(422,'Choose a valid CSV/XLSX with unique headers and 1–500 rows')
+    except Exception:raise HTTPException(422,f'Use the matching CSV/XLSX template with unique headers, values only and 1–{max_rows} rows')
 
 @router.get('/{kind}/template')
-async def template(kind:str,actor=Depends(require('companies.write'))):
-    if kind=='offers':columns=list(OfferInput.model_fields)
-    elif kind=='contacts':columns=['company_id',*HRInput.model_fields]
+async def template(kind:str,format:Literal['csv','xlsx']='csv',actor=Depends(require('companies.write'))):
+    from ..import_templates import template_response,field_guide
+    if kind=='offers':model=OfferInput;columns=list(model.model_fields)
+    elif kind=='contacts':model=HRInput;columns=['company_id',*model.model_fields]
     else:raise HTTPException(404,'Unknown operational import')
-    stream=io.StringIO();csv.writer(stream).writerow(columns)
-    return Response(stream.getvalue().encode('utf-8-sig'),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{kind}-template.csv"'})
+    guide=field_guide(model,columns)
+    if kind=='contacts':guide[0]=['company_id','Required','uuid','Existing company ID from this institution. Import non-primary contacts; review primary changes in CRM.']
+    return template_response(kind+'-template',columns,format,sheet_name=kind.title(),guide=guide,notes=['Maximum 500 rows and 2 MB.', 'Only selected candidates may receive offer drafts; importing never releases or sends them.' if kind=='offers' else 'Use existing company IDs. Import non-primary contacts and review primary changes in CRM.'])
 
 @router.post('/offers/preview')
 async def offers(request:Request,drive_id:UUID=Form(...),file:UploadFile=File(...),actor=Depends(require('companies.write')),session=Depends(db)):

@@ -95,7 +95,7 @@ Final measured results are recorded below. Earlier failed runs remain in ignored
 152. Fixed/reviewed: no request bodies/tokens in application request logs; engine hides SQL parameters and errors omit validation input. Development reset outbox is private local test material, never production delivery.
 153. Reviewed: account lock after five failures and network login bucket; distributed limits still belong at production ingress.
 154. Reviewed/tested: generic incorrect-credential response.
-155. OPEN RELEASE GATE: privileged MFA/identity-provider integration is not implemented. Password/session hardening does not satisfy MFA.
+155. IMPLEMENTED: encrypted TOTP enrollment/challenges, replay protection, one-use recovery codes, recovery-code renewal, optional disable with password + unused MFA proof, and enforced staff policy. Production enrollment/enforcement and identity-provider acceptance remain deployment gates.
 156. Reviewed/tested: random reset tokens, digest storage, expiry and one-time use.
 157. Reviewed: reset workflow does not construct links from the Host header; allowed-host middleware rejects unapproved hosts.
 158. Fixed/tested: bounded recovery network bucket and generic account response; real production recovery delivery is not configured.

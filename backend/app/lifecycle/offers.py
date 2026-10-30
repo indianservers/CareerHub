@@ -2,9 +2,8 @@ from pathlib import Path
 from datetime import timezone
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Query, UploadFile, File, Form
-from fastapi.responses import FileResponse
 from sqlalchemy import select, func, or_
-from ..core import db, settings
+from ..core import db
 from ..security import current, require, permissions
 from ..models import Student, Company, now
 from ..operations import service as ops
@@ -65,13 +64,14 @@ async def letter(id:UUID,request:Request,expected_version:int=Form(...),file:Upl
     row=await ops.get(session,Offer,str(id),actor,True)
     if row.status!='draft':raise HTTPException(409,'Upload official letters while the offer is draft')
     await ops.version(session,row,expected_version)
-    key,size,checksum,scan=await store(file)
+    key,size,checksum,scan=await store(file, actor.institution_id)
     try:
         number=(await session.scalar(select(func.max(OfferLetter.version)).where(OfferLetter.offer_id==row.id))or 0)+1
         document=OfferLetter(institution_id=actor.institution_id,offer_id=row.id,version=number,filename=Path(file.filename or 'offer.pdf').name[:200],storage_key=key,checksum=checksum,size_bytes=size,uploaded_by=actor.id)
         session.add(document);await session.flush();ops.audit(session,request,actor,'offer.letter',document,{'scan_status':scan});await session.commit()
     except Exception:
-        (Path(settings().storage_path)/key).unlink(missing_ok=True);raise
+        from ..drive_storage import remove
+        await remove(key, actor.institution_id);raise
     return {'id':document.id,'version':number,'record_version':row.record_version,'filename':document.filename}
 
 @router.get('/offers/{id}/letter')
@@ -85,8 +85,8 @@ async def download_letter(id:UUID,request:Request,version:int|None=None,actor=De
     document=await session.scalar(query.order_by(OfferLetter.version.desc()).limit(1))
     if not document:raise HTTPException(404,'Offer letter unavailable')
     ops.audit(session,request,actor,'offer.letter_download',document);await commit_access_audit(session)
-    from ..private_files import private_path
-    return FileResponse(private_path(document.storage_key),media_type='application/pdf',filename=document.filename)
+    from ..drive_storage import file_response
+    return await file_response(document.storage_key, actor.institution_id, document.filename)
 
 @router.post('/offers/{id}/view')
 async def viewed(id:UUID,request:Request,actor=Depends(current),session=Depends(db)):

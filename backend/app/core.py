@@ -1,6 +1,6 @@
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import field_validator, model_validator, SecretStr
+from pydantic import field_validator, model_validator, SecretStr, Field
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from typing import Literal
@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ['http://localhost:5188']
     cookie_secure: bool = False
     storage_path: str = '.runtime/documents'
+    google_drive_client_id: str = ''
+    google_drive_client_secret: SecretStr | None = None
+    google_drive_redirect_uri: str = ''
+    google_drive_encryption_key: SecretStr | None = None
+    google_drive_credentials_path: str = '.runtime/drive-private'
     reset_outbox: str = '.runtime/reset-outbox'
     environment: Literal['development', 'test', 'production'] = 'development'
     jwt_issuer: str = 'campushub'
@@ -51,9 +56,51 @@ class Settings(BaseSettings):
     mfa_encryption_key: SecretStr | None = None
     require_staff_mfa: bool = False
     recovery_email_enabled: bool = False
+    outreach_demo: bool = False
+    outreach_test_webhook_secret: SecretStr | None = None
+    placement_matching_demo: bool = False
+    matching_ai_url: str = ''
+    ruhi_api_url: str = ''
+    ruhi_api_key: SecretStr | None = None
+    ruhi_model: str = ''
+    ruhi_daily_user: int = Field(default=30, ge=1, le=1000)
+    ruhi_daily_tenant: int = Field(default=300, ge=1, le=10000)
+    matching_ai_key: SecretStr | None = None
+    matching_ai_daily_user: int = Field(default=20,ge=1,le=1000)
+    matching_ai_daily_tenant: int = Field(default=100,ge=1,le=10000)
+    matching_max_students: int = Field(default=50000,ge=100,le=100000)
+    contact_discovery_demo: bool = False
+    apollo_api_key: SecretStr | None = None
+    apollo_display_allowed: bool = False
+    apollo_retention_allowed: bool = False
+    hunter_api_key: SecretStr | None = None
+    contact_user_daily_credits: int = Field(default=20,ge=1,le=10000)
+    contact_tenant_daily_credits: int = Field(default=100,ge=1,le=100000)
+    apollo_enrich_estimate: int = Field(default=1,ge=1,le=100)
+    hunter_verify_estimate: int = Field(default=1,ge=1,le=100)
+    company_discovery_demo: bool = False
+    crunchbase_api_key: SecretStr | None = None
+    crunchbase_display_allowed: bool = False
+    crunchbase_retention_allowed: bool = False
+    discovery_requests_per_minute: int = Field(default=10,ge=1,le=100)
+    discovery_requests_per_day: int = Field(default=100,ge=1,le=10000)
+    discovery_max_pages: int = Field(default=10,ge=1,le=20)
+    discovery_ai_url: str = ''
+    discovery_ai_key: SecretStr | None = None
 
 
-    @field_validator('mfa_encryption_key')
+    @field_validator('google_drive_redirect_uri')
+    @classmethod
+    def valid_drive_redirect(cls, value):
+        if value:
+            parsed = urlsplit(value)
+            local = parsed.scheme == 'http' and parsed.hostname in {'localhost', '127.0.0.1', '::1'}
+            if (parsed.scheme != 'https' and not local) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+                raise ValueError('Google Drive callback requires HTTPS (or HTTP loopback for development)')
+        return value
+
+
+    @field_validator('mfa_encryption_key', 'google_drive_encryption_key')
     @classmethod
     def valid_mfa_key(cls,value):
         if value:

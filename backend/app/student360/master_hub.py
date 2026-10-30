@@ -1,3 +1,4 @@
+from typing import Literal
 """Reviewed, tenant-owned structured catalogs for assisted student entry."""
 import csv
 import io
@@ -205,13 +206,14 @@ async def confirm(id:UUID,request:Request,actor=Depends(require('admin.write')),
     await session.commit();return {'updated':len(payload['edits']),'replayed':False}
 
 @router.get('/{kind}/template')
-async def template(kind:str,actor=Depends(require('admin.write'))):
+async def template(kind:str,format:Literal['xlsx','csv']='xlsx',actor=Depends(require('admin.write'))):
     if kind not in SPECS:raise HTTPException(404,'Unknown catalog')
-    from openpyxl import Workbook
-    book=Workbook();page=book.active;page.title='Master data';page.append(['id',*SPECS[kind],'active']);page.freeze_panes='A2'
-    for column in page.columns:page.column_dimensions[column[0].column_letter].width=26
-    out=io.BytesIO();book.save(out)
-    return Response(out.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="{kind}-template.xlsx"'})
+    from ..import_templates import template_response
+    fields=['id',*SPECS[kind],'active']
+    guide=[['id','Optional','Existing ID','Leave empty to add a new record. Use an existing catalog ID to update a record.']]
+    guide.extend([key,'Optional' if value=='list' else 'Required',value,'Separate list entries with semicolons.' if value=='list' else 'Use the existing course ID.' if value=='course' else ''] for key,value in SPECS[kind].items())
+    guide.append(['active','Optional','boolean','Use true or false; blank defaults to active.'])
+    return template_response(kind+'-template',fields,format,sheet_name='Master data',guide=guide,notes=['Maximum 500 rows and 2 MB. Review the proposed catalog changes before saving.'])
 
 @router.post('/{kind}/import')
 async def import_file(kind:str,file:UploadFile=File(...),actor=Depends(require('admin.write')),session=Depends(db)):

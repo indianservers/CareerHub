@@ -37,3 +37,7 @@ External dispatch runs independently of the local inbox and report workers. Cons
 Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_SENDER` privately. Configure `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, the account-supported `WHATSAPP_API_VERSION`, app secret and verification token for WhatsApp. Secrets are never accepted by the channel configuration screen. Enabling `RECOVERY_EMAIL_ENABLED` sends password reset tokens over the configured SMTP transport; default development mode retains the private outbox. Reset responses do not disclose account existence.
 
 Scheduled report email is explicitly requested by its owner and targets that owner's account only. Report and external-delivery workers retain uncertain outcomes for review. SMTP acceptance does not establish final mailbox delivery; no DSN provider integration is claimed.
+
+## Durable account-recovery delivery
+
+With recovery enabled, reset requests commit an encrypted token and queued delivery before SMTP activity. The authentication-account worker durably claims each submission, clears ciphertext after confirmed submission, and expires/invalidates outstanding tokens. Interrupted or ambiguous submissions become reconciliation_required and are never blindly retried. Password reset/change invalidates all existing reset tokens. Default local outbox mode remains available; SMTP account acceptance still requires institution-controlled verification.

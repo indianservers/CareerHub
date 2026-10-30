@@ -19,6 +19,7 @@ part 'features/auth/login_page.dart';
 part 'app/shell.dart';
 part 'app/workspace_navigation.dart';
 part 'shared/design_tokens.dart';
+part 'shared/workspace_chrome.dart';
 part 'shared/grid/grid_performance.dart';
 part 'shared/grid/grid_shortcuts.dart';
 part 'features/dashboard/dashboard.dart';
@@ -37,6 +38,8 @@ part 'features/students/student_search_page.dart';
 part 'features/students/student_directory_page.dart';
 part 'features/students/student_workspace_views.dart';
 part 'features/settings/settings_page.dart';
+part 'features/discovery/company_discovery.dart';
+part 'features/discovery/recruiter_discovery.dart';
 part 'features/settings/master_hub.dart';
 part 'features/reports/reports_page.dart';
 part 'features/reports/final_reports.dart';
@@ -46,6 +49,8 @@ part 'features/placement/crm_workspace.dart';
 part 'features/placement/drive_operations.dart';
 part 'features/placement/eligibility_builder.dart';
 part 'features/placement/eligibility_workspace.dart';
+part 'features/placement/placement_intelligence.dart';
+part 'features/placement/connected_outreach.dart';
 part 'features/placement/calendar_page.dart';
 part 'features/placement/opportunities_page.dart';
 part 'features/placement/lifecycle_pages.dart';
@@ -228,6 +233,126 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
                 kind: 'companies',
                 initialId: state.uri.queryParameters['selected'],
               ),
+            ),
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/companies/discover',
+              builder: (_, state) =>
+                  CompanyDiscoveryPage(initialQuery: state.uri.queryParameters),
+            ),
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/companies/prospects',
+              builder: (_, state) => CompanyDiscoveryPage(
+                saved: true,
+                initialQuery: state.uri.queryParameters,
+              ),
+            ),
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/companies/prospects/:id',
+              builder: (_, state) => ProspectDetailsPage(
+                id: state.pathParameters['id']!,
+                returnTo: state.uri.queryParameters['returnTo'],
+              ),
+            ),
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/settings/integrations/company-discovery',
+              builder: (_, state) => const DiscoveryIntegrationsPage(),
+            ),
+            GoRoute(
+              path: '/companies/recruiters/discover',
+              onExit: confirmWorkspaceExit,
+              builder: (_, state) => RecruiterDiscoveryPage(
+                initialQuery: state.uri.queryParameters,
+              ),
+            ),
+            GoRoute(
+              path: '/companies/recruiters/prospects',
+              onExit: confirmWorkspaceExit,
+              builder: (_, state) => RecruiterDiscoveryPage(
+                saved: true,
+                initialQuery: state.uri.queryParameters,
+              ),
+            ),
+            GoRoute(
+              path: '/companies/recruiters/prospects/:id',
+              onExit: confirmWorkspaceExit,
+              builder: (_, state) =>
+                  RecruiterProspectPage(id: state.pathParameters['id']!),
+            ),
+            GoRoute(
+              path: '/settings/integrations/contact-discovery',
+              onExit: confirmWorkspaceExit,
+              builder: (_, state) => const RecruiterIntegrationsPage(),
+            ),
+            GoRoute(
+              path: '/placement/outreach',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) => OutreachPage(query: s.uri.queryParameters),
+            ),
+            GoRoute(
+              path: '/placement/outreach/:id',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) => OutreachDetailPage(
+                id: s.pathParameters['id']!,
+                tab: s.uri.queryParameters['tab'],
+              ),
+            ),
+            GoRoute(
+              path: '/placement/follow-ups',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) => const OutreachPage(mode: 'followups'),
+            ),
+            GoRoute(
+              path: '/companies/watchlists',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) => const OutreachPage(mode: 'watchlists'),
+            ),
+            GoRoute(
+              path: '/placement/analytics',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) =>
+                  OutreachPage(mode: 'analytics', query: s.uri.queryParameters),
+            ),
+            GoRoute(
+              path: '/settings/integrations/communications',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) => const OutreachPage(mode: 'integrations'),
+            ),
+            GoRoute(
+              path: '/placement/intelligence',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) => const PlacementIntelligencePage(),
+            ),
+            GoRoute(
+              path: '/placement/requirements',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) => PlacementIntelligencePage(
+                mode: 'requirements',
+                query: s.uri.queryParameters,
+              ),
+            ),
+            GoRoute(
+              path: '/placement/requirements/:id',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) =>
+                  RequirementMatchingPage(id: s.pathParameters['id']!),
+            ),
+            GoRoute(
+              path: '/companies/fit',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) => PlacementIntelligencePage(
+                mode: 'fit',
+                query: s.uri.queryParameters,
+              ),
+            ),
+            GoRoute(
+              path: '/settings/placement-matching',
+              onExit: confirmWorkspaceExit,
+              builder: (_, s) =>
+                  const PlacementIntelligencePage(mode: 'settings'),
             ),
             GoRoute(
               onExit: confirmWorkspaceExit,

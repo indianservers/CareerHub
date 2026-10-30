@@ -86,6 +86,7 @@ async def archive(id:UUID,data:dict,request:Request,actor=Depends(require('compa
 @router.post('/shortlists/{id}/action')
 async def shortlist_action(id:UUID,data:SelectionAction,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
     row=await svc.get(session,Shortlist,str(id),actor,True)
+    if row.match_run_id:raise HTTPException(409,'Use Placement Intelligence to review this requirement-bound shortlist; publishing/notifications are not part of this workflow')
     if data.action not in {'finalize','approve','reopen'}:raise HTTPException(422,'Choose finalize, approve or reopen')
     officer=await students.is_officer(session,actor)
     if data.action in {'approve','reopen'}and not officer:raise HTTPException(403,'Only officers approve or reopen shortlists')
@@ -104,6 +105,7 @@ async def shortlist_action(id:UUID,data:SelectionAction,request:Request,actor=De
 @router.post('/shortlists/{id}/add')
 async def add_members(id:UUID,data:Members,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
     row=await svc.get(session,Shortlist,str(id),actor,True)
+    if row.match_run_id:raise HTTPException(409,'Use Placement Intelligence to review this requirement-bound shortlist; publishing/notifications are not part of this workflow')
     if row.finalized:raise HTTPException(409,'Reopen a finalized shortlist before changing membership')
     ids=list(dict.fromkeys(map(str,data.student_ids)))
     rule=await svc.get(session,EligibilityRule,row.rule_version_id,actor)
@@ -130,7 +132,10 @@ async def add_members(id:UUID,data:Members,request:Request,actor=Depends(require
 
 @router.get('/shortlists/{id}/history')
 async def shortlist_history(id:UUID,page:int=Query(1,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
-    await svc.get(session,Shortlist,str(id),actor)
+    row=await svc.get(session,Shortlist,str(id),actor)
+    if row.match_run_id:
+        from ..matching.service import access
+        await access(session,actor)
     events=(await session.scalars(select(ShortlistEvent).where(ShortlistEvent.shortlist_id==str(id),ShortlistEvent.institution_id==actor.institution_id).order_by(ShortlistEvent.created_at.desc()).offset((page-1)*20).limit(21))).all()
     authors=dict((await session.execute(select(User.id,User.name).where(User.id.in_([e.actor_id for e in events]),User.institution_id==actor.institution_id))).all())
     return {'items':[{**svc.raw(e),'actor_name':authors.get(e.actor_id,'Legacy record')}for e in events[:20]],'has_more':len(events)>20}
@@ -138,6 +143,9 @@ async def shortlist_history(id:UUID,page:int=Query(1,ge=1),actor=Depends(require
 @router.get('/shortlists/{id}/compare/{other}')
 async def compare(id:UUID,other:UUID,page:int=Query(1,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
     left=await svc.get(session,Shortlist,str(id),actor);right=await svc.get(session,Shortlist,str(other),actor)
+    if left.match_run_id or right.match_run_id:
+        from ..matching.service import access
+        await access(session,actor)
     rows=(await session.execute(select(ShortlistMember.shortlist_id,ShortlistMember.student_id).where(ShortlistMember.shortlist_id.in_([left.id,right.id]),ShortlistMember.institution_id==actor.institution_id,ShortlistMember.removed==False))).all()
     a={student for shortlist,student in rows if shortlist==left.id};b={student for shortlist,student in rows if shortlist==right.id}
     differences=sorted([{'student_id':value,'membership':'left_only'}for value in a-b]+[{'student_id':value,'membership':'right_only'}for value in b-a],key=lambda r:r['student_id'])

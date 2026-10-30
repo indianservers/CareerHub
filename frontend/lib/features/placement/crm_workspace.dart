@@ -138,6 +138,21 @@ Widget crmButton(
         label: Text(label),
       );
 
+List<FieldSpec> crmContactFields(dynamic catalog) => [
+  ...hrOperationFields,
+  const FieldSpec('alternate_email', 'Alternate email'),
+  const FieldSpec('office_phone', 'Office phone'),
+  const FieldSpec('extension', 'Extension'),
+  const FieldSpec('linkedin_url', 'LinkedIn URL'),
+  const FieldSpec('tags', 'Tags (comma separated)'),
+  const FieldSpec('notes', 'Notes', type: 'multiline'),
+  FieldSpec(
+    'assigned_owner_id',
+    'Assigned owner',
+    options: {for (final u in catalog?['users'] ?? []) u['id']: u['name']},
+  ),
+];
+
 class CRMWorkspace extends StatefulWidget {
   final String kind;
   final String? initialId, companyId;
@@ -200,7 +215,16 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
   }
 
   Future<void> navigate(String path) async {
-    if (await guardCall() && mounted) context.go(path);
+    if (await guardCall() && mounted) {
+      if (detailDialogOpen) {
+        Navigator.of(
+          scaffold.currentContext ?? context,
+          rootNavigator: true,
+        ).pop();
+        detailDialogOpen = false;
+      }
+      if (mounted) context.go(path);
+    }
   }
 
   Map<String, dynamic> state = {
@@ -212,6 +236,8 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
   dynamic result, catalog, summary, detail, queue, history;
   String? error, selectedId;
   bool loading = true, saving = false;
+  bool initialDetailOpened = false;
+  bool detailDialogOpen = false;
   int detailTab = 0, mainTab = 0, followTab = 0, generation = 0, queuePage = 1;
   Timer? debounce;
   CancelToken? cancel;
@@ -274,6 +300,10 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
       });
       await fetch();
       await loadQueue();
+      if (mounted && widget.initialId != null && !initialDetailOpened) {
+        initialDetailOpened = true;
+        await selectRow(widget.initialId!, show: true);
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -362,20 +392,25 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
       if (!mounted || selectedId != id) return;
       setState(() => detail = value);
       if (show && MediaQuery.sizeOf(context).width < desktopWidth) {
-        await showDialog<void>(
-          context: scaffold.currentContext ?? context,
-          builder: (c) => Dialog.fullscreen(
-            child: Scaffold(
-              appBar: AppBar(
-                title: Text(company ? 'Company details' : 'Contact details'),
-              ),
-              body: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: detailPanel(),
+        detailDialogOpen = true;
+        try {
+          await showDialog<void>(
+            context: scaffold.currentContext ?? context,
+            builder: (c) => Dialog.fullscreen(
+              child: Scaffold(
+                appBar: AppBar(
+                  title: Text(company ? 'Company details' : 'Contact details'),
+                ),
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: detailPanel(),
+                ),
               ),
             ),
-          ),
-        );
+          );
+        } finally {
+          detailDialogOpen = false;
+        }
       }
     } catch (e) {
       if (mounted) toast(context, errorText(e));
@@ -440,7 +475,11 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
     final saved = await showDialog<bool>(
       context: scaffold.currentContext ?? context,
       barrierDismissible: false,
-      builder: (_) => CRMCompanyOnboarding(fields: fields, initial: initial),
+      builder: (_) => CRMCompanyOnboarding(
+        fields: fields,
+        initial: initial,
+        catalog: catalog,
+      ),
     );
     if (saved == true) await reload();
   }
@@ -455,18 +494,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
           for (final c in catalog?['companies'] ?? []) c['id']: c['name'],
         },
       ),
-      ...hrOperationFields,
-      const FieldSpec('alternate_email', 'Alternate email'),
-      const FieldSpec('office_phone', 'Office phone'),
-      const FieldSpec('extension', 'Extension'),
-      const FieldSpec('linkedin_url', 'LinkedIn URL'),
-      const FieldSpec('tags', 'Tags (comma separated)'),
-      const FieldSpec('notes', 'Notes', type: 'multiline'),
-      FieldSpec(
-        'assigned_owner_id',
-        'Assigned owner',
-        options: {for (final u in catalog?['users'] ?? []) u['id']: u['name']},
-      ),
+      ...crmContactFields(catalog),
     ];
     final saved = await showEditor(
       scaffold.currentContext ?? context,
@@ -864,97 +892,19 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
     return answer;
   }
 
-  Widget sidebar() => Container(
-    width: 212,
-    color: const Color(0xFF102540),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 18),
-    child: ListView(
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(bottom: 34, top: 3),
-          child: Row(
-            children: [
-              Icon(Icons.school, color: Color(0xFF438AFF), size: 34),
-              SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Career Hub',
-                      style: TextStyle(
-                        fontFamily: 'Segoe UI',
-                        color: Colors.white,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'Placement Portal',
-                      style: TextStyle(
-                        fontFamily: 'Segoe UI',
-                        color: Color(0xFFAFBED3),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        for (final nav in [
-          ('Dashboard', Icons.home_outlined, '/'),
-          ('Students', Icons.people_outline, '/students'),
-          ('Companies', Icons.business_outlined, '/companies'),
-          ('HR Contacts', Icons.person_outline, '/contacts'),
-          ('Placement Drives', Icons.calendar_month_outlined, '/drives'),
-          ('Follow-ups', Icons.task_alt_outlined, '/follow-ups'),
-          ('Reports', Icons.bar_chart_outlined, '/reports'),
-          ('Settings', Icons.settings_outlined, '/settings'),
-        ].where((entry) => canOpenWorkspace(entry.$3)))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Material(
-              color: nav.$3 == '/${widget.kind}'
-                  ? crmAccent
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                onTap: () async {
-                  await navigate(nav.$3);
-                },
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 16,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(nav.$2, color: Colors.white, size: 21),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Text(
-                          nav.$1,
-                          style: TextStyle(
-                            fontFamily: 'Segoe UI',
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: nav.$3 == '/${widget.kind}'
-                                ? FontWeight.w700
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
+  Widget sidebar() => WorkspaceRail(
+    selected: '/${widget.kind}',
+    onNavigate: navigate,
+    destinations: const [
+      ('Overview', Icons.dashboard_outlined, '/'),
+      ('Students', Icons.people_outline, '/students'),
+      ('Companies', Icons.business_outlined, '/companies'),
+      ('HR Contacts', Icons.person_outline, '/contacts'),
+      ('Placement drives', Icons.work_outline, '/drives'),
+      ('Follow-ups', Icons.task_alt_outlined, '/follow-ups'),
+      ('Reports', Icons.bar_chart_outlined, '/reports'),
+      ('Settings', Icons.settings_outlined, '/settings'),
+    ],
   );
   Widget summaries(double width) {
     final items = company
@@ -1669,117 +1619,146 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
     final next = row['next_follow_up'];
     final overdue =
         next != null && DateTime.parse(next).isBefore(DateTime.now().toUtc());
-    final content = cards
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              identity,
-              const SizedBox(height: 10),
-              Text(
-                company
-                    ? '${row['contacts']} HR contacts'
-                    : crmLabel(row['company_name']),
-                style: const TextStyle(fontFamily: 'Segoe UI', fontSize: 12),
+    if (cards) {
+      return ProfileListCard(
+        title: name,
+        location: crmLabel(row[company ? 'headquarters' : 'office_location']),
+        subtitle: company
+            ? crmLabel(row['industry'])
+            : [
+                row['designation'],
+                row['company_name'],
+              ].where((v) => v != null && '$v'.isNotEmpty).join(' · '),
+        avatar: crmAvatar(name, company: company, size: 36),
+        selected: row['id'] == selectedId,
+        selection: Checkbox(
+          semanticLabel: 'Select $name',
+          value: selected.contains(row['id']),
+          onChanged: (v) => setState(() {
+            if (v == true) {
+              selected.add(row['id']);
+            } else {
+              selected.remove(row['id']);
+            }
+          }),
+        ),
+        onTap: () => selectRow(row['id']),
+        tags: [
+          ProfileTag('Open profile', onTap: () => selectRow(row['id'])),
+          if (company) ProfileTag('${row['contacts']} HR contacts'),
+          if (!company && row['official_email'] != null)
+            ProfileTag(
+              'Email',
+              onTap: () => openLink('mailto:${row['official_email']}'),
+            ),
+          if (!company && row['business_phone'] != null)
+            ProfileTag(
+              'Call',
+              onTap: () => openLink('tel:${row['business_phone']}'),
+            ),
+          if (row['linkedin_url'] != null)
+            ProfileTag('LinkedIn', onTap: () => openLink(row['linkedin_url'])),
+          if (row['status'] != null || row['contact_status'] != null)
+            ProfileTag(fieldLabel(row['status'] ?? row['contact_status'])),
+          for (final tag
+              in '${row['tags'] ?? ''}'
+                  .split(',')
+                  .map((v) => v.trim())
+                  .where((v) => v.isNotEmpty)
+                  .take(3))
+            ProfileTag(tag),
+        ],
+        details: [
+          Text(
+            'Last activity: ${crmTime(row, 'last_activity')} · ${next == null ? 'No follow-up' : crmTime(row, 'next_follow_up')}',
+            style: TextStyle(
+              fontSize: 11,
+              color: overdue ? const Color(0xFFDF233D) : crmMuted,
+            ),
+          ),
+        ],
+      );
+    }
+    final content = Row(
+      children: [
+        SizedBox(
+          width: 30,
+          child: Checkbox(
+            semanticLabel: 'Select $name',
+            value: selected.contains(row['id']),
+            onChanged: (v) => setState(() {
+              if (v == true) {
+                selected.add(row['id']);
+              } else {
+                selected.remove(row['id']);
+              }
+            }),
+          ),
+        ),
+        Expanded(flex: 4, child: identity),
+        if (company && visible('contacts'))
+          Expanded(
+            flex: 1,
+            child: Text(
+              '${row['contacts']}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Segoe UI',
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Last activity: ${crmTime(row, 'last_activity')}',
-                style: const TextStyle(fontFamily: 'Segoe UI', fontSize: 11),
-              ),
-              const SizedBox(height: 8),
-              crmBadge(
-                next == null ? 'No follow-up' : crmTime(row, 'next_follow_up'),
-                color: overdue
-                    ? const Color(0xFFDF233D)
-                    : const Color(0xFFF08C00),
-              ),
-            ],
-          )
-        : Row(
-            children: [
-              SizedBox(
-                width: 30,
-                child: Checkbox(
-                  semanticLabel: 'Select $name',
-                  value: selected.contains(row['id']),
-                  onChanged: (v) => setState(() {
-                    if (v == true) {
-                      selected.add(row['id']);
-                    } else {
-                      selected.remove(row['id']);
-                    }
-                  }),
-                ),
-              ),
-              Expanded(flex: 4, child: identity),
-              if (company && visible('contacts'))
-                Expanded(
-                  flex: 1,
-                  child: Text(
-                    '${row['contacts']}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Segoe UI',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
+            ),
+          ),
+        if (visible(company ? 'hiring' : 'company'))
+          Expanded(
+            flex: 2,
+            child: company
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: crmBadge(
+                      row['hiring_status'] == 'active_hiring'
+                          ? 'Active hiring'
+                          : {
+                              'active': 'Partner',
+                              'interested': 'Discussion',
+                            }.containsKey(row['status'])
+                          ? {
+                              'active': 'Partner',
+                              'interested': 'Discussion',
+                            }[row['status']]!
+                          : crmLabel(row['status']),
                     ),
-                  ),
-                ),
-              if (visible(company ? 'hiring' : 'company'))
-                Expanded(
-                  flex: 2,
-                  child: company
-                      ? Align(
-                          alignment: Alignment.centerLeft,
-                          child: crmBadge(
-                            row['hiring_status'] == 'active_hiring'
-                                ? 'Active hiring'
-                                : {
-                                    'active': 'Partner',
-                                    'interested': 'Discussion',
-                                  }.containsKey(row['status'])
-                                ? {
-                                    'active': 'Partner',
-                                    'interested': 'Discussion',
-                                  }[row['status']]!
-                                : crmLabel(row['status']),
-                          ),
-                        )
-                      : Text(
-                          crmLabel(row['company_name']),
-                          style: const TextStyle(
-                            fontFamily: 'Segoe UI',
-                            fontSize: 11,
-                          ),
-                        ),
-                ),
-              if (visible('last_activity'))
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    crmTime(row, 'last_activity'),
+                  )
+                : Text(
+                    crmLabel(row['company_name']),
                     style: const TextStyle(
                       fontFamily: 'Segoe UI',
                       fontSize: 11,
                     ),
                   ),
-                ),
-              if (visible('next_follow_up'))
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    next == null
-                        ? 'Not scheduled'
-                        : crmTime(row, 'next_follow_up'),
-                    style: TextStyle(
-                      fontFamily: 'Segoe UI',
-                      fontSize: 11,
-                      color: overdue ? const Color(0xFFD9203D) : crmInk,
-                    ),
-                  ),
-                ),
-            ],
-          );
+          ),
+        if (visible('last_activity'))
+          Expanded(
+            flex: 2,
+            child: Text(
+              crmTime(row, 'last_activity'),
+              style: const TextStyle(fontFamily: 'Segoe UI', fontSize: 11),
+            ),
+          ),
+        if (visible('next_follow_up'))
+          Expanded(
+            flex: 2,
+            child: Text(
+              next == null ? 'Not scheduled' : crmTime(row, 'next_follow_up'),
+              style: TextStyle(
+                fontFamily: 'Segoe UI',
+                fontSize: 11,
+                color: overdue ? const Color(0xFFD9203D) : crmInk,
+              ),
+            ),
+          ),
+      ],
+    );
     return Material(
       color: row['id'] == selectedId
           ? const Color(0xFFEAF2FF)
@@ -2061,6 +2040,83 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
             spacing: 9,
             runSpacing: 8,
             children: [
+              if (api.can('companies.write'))
+                crmButton(
+                  'Prepare Outreach',
+                  Icons.edit_outlined,
+                  () => navigate(
+                    Uri(
+                      path: '/placement/outreach',
+                      queryParameters: {
+                        'company_id':
+                            '${company ? detail['id'] : detail['company_id']}',
+                        if (!company) 'contact_id': '${detail['id']}',
+                      },
+                    ).toString(),
+                  ),
+                ),
+              if (api.can('companies.write'))
+                crmButton(
+                  'Schedule Meeting',
+                  Icons.event_outlined,
+                  () => navigate(
+                    Uri(
+                      path: '/placement/outreach',
+                      queryParameters: {
+                        'company_id':
+                            '${company ? detail['id'] : detail['company_id']}',
+                        if (!company) 'contact_id': '${detail['id']}',
+                        'meeting': 'true',
+                      },
+                    ).toString(),
+                  ),
+                ),
+              if (company && canUseIntelligence)
+                crmButton(
+                  'Match Students',
+                  Icons.people_outline,
+                  () => navigate(intelligenceLink(companyId: detail['id'])),
+                ),
+              if (company)
+                crmButton(
+                  'Find HR Contacts',
+                  Icons.person_search_outlined,
+                  () => navigate(
+                    recruiterSearchLink(
+                      detail,
+                      companyId: detail['id'],
+                      returnTo: '/companies?selected=${detail['id']}',
+                    ),
+                  ),
+                ),
+              if (company)
+                crmButton(
+                  'Saved Recruiters',
+                  Icons.people_outline,
+                  () => navigate(
+                    '/companies/recruiters/prospects?company_id=${detail['id']}',
+                  ),
+                ),
+              if (!company &&
+                  (detail['data'] as Map?)?['recruiter_prospect_id'] != null)
+                crmButton(
+                  'Recruiter research',
+                  Icons.person_search_outlined,
+                  () => navigate(
+                    '/companies/recruiters/prospects/${detail['data']['recruiter_prospect_id']}',
+                  ),
+                ),
+              if (!company)
+                for (final prospectId in detail['recruiter_prospects'] ?? [])
+                  if (prospectId !=
+                      (detail['data'] as Map?)?['recruiter_prospect_id'])
+                    crmButton(
+                      'Linked recruiter research',
+                      Icons.person_search_outlined,
+                      () => navigate(
+                        '/companies/recruiters/prospects/$prospectId',
+                      ),
+                    ),
               if (api.can('companies.write')) ...[
                 crmButton(
                   'Log Call',
@@ -2830,6 +2886,22 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                                         'Export',
                                         Icons.file_download_outlined,
                                         exportRecords,
+                                      ),
+                                    if (api.can('companies.read'))
+                                      crmButton(
+                                        company
+                                            ? 'Discover Recruiters'
+                                            : 'Discover Contacts',
+                                        Icons.person_search_outlined,
+                                        () => context.go(
+                                          '/companies/recruiters/discover',
+                                        ),
+                                      ),
+                                    if (company && api.can('companies.read'))
+                                      crmButton(
+                                        'Discover Companies',
+                                        Icons.travel_explore,
+                                        () => context.go('/companies/discover'),
                                       ),
                                     if (api.can('companies.write'))
                                       crmButton(
@@ -4032,25 +4104,10 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
               spacing: 10,
               runSpacing: 10,
               children: [
-                crmButton(
-                  'Download template',
-                  Icons.download_outlined,
-                  busy
-                      ? null
-                      : () async {
-                          try {
-                            final bytes = await api.request(
-                              '$crmRoot/${widget.kind}/import/template',
-                              responseType: ResponseType.bytes,
-                            );
-                            await saveDownload(
-                              List<int>.from(bytes),
-                              '${widget.kind}-template.csv',
-                            );
-                          } catch (e) {
-                            if (mounted) setState(() => error = errorText(e));
-                          }
-                        },
+                ImportTemplateButtons(
+                  path: '$crmRoot/${widget.kind}/import/template',
+                  filename: '${widget.kind}-template',
+                  enabled: !busy,
                 ),
                 crmButton(
                   'Choose file & preview',
@@ -4140,8 +4197,13 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
 /// One transaction saves the company and contacts; drafts survive refresh.
 class CRMCompanyOnboarding extends StatefulWidget {
   final List<FieldSpec> fields;
-  final dynamic initial;
-  const CRMCompanyOnboarding({super.key, required this.fields, this.initial});
+  final dynamic initial, catalog;
+  const CRMCompanyOnboarding({
+    super.key,
+    required this.fields,
+    this.initial,
+    this.catalog,
+  });
   @override
   State<CRMCompanyOnboarding> createState() => _CRMCompanyOnboardingState();
 }
@@ -4192,7 +4254,7 @@ class _CRMCompanyOnboardingState extends State<CRMCompanyOnboarding> {
       } else {
         for (final c in widget.initial?['contacts'] ?? []) {
           contacts.add({
-            for (final f in hrOperationFields) f.key: c[f.key],
+            for (final f in crmContactFields(widget.catalog)) f.key: c[f.key],
             'id': c['id'],
             'expected_version': c['record_version'],
           });
@@ -4253,7 +4315,7 @@ class _CRMCompanyOnboardingState extends State<CRMCompanyOnboarding> {
     await showEditor(
       context,
       'Step 2: HR contact',
-      hrOperationFields,
+      crmContactFields(widget.catalog),
       index == null
           ? {
               'preferred_channel': 'email',

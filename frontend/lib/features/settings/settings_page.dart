@@ -14,6 +14,14 @@ class SettingsPage extends StatelessWidget {
       ],
       panes: [
         DetailPane('Institution', Icons.account_balance_outlined, [
+          TextButton.icon(
+            onPressed: () =>
+                context.go('/settings/integrations/company-discovery'),
+            icon: const Icon(Icons.travel_explore),
+            label: const Text('Company discovery integrations'),
+          ),
+          const GoogleDriveStoragePanel(),
+          const SizedBox(height: 16),
           Panel(
             'Institution identity',
             trailing: TextButton(
@@ -48,6 +56,40 @@ class SettingsPage extends StatelessWidget {
                 Info('Institution', data['institution']['name']),
                 Info('Code', data['institution']['code']),
               ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Remote(
+            path: '/v1/system/readiness',
+            builder: (readiness, _) => Panel(
+              'Deployment setup',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Configuration checks help prepare a deployment. They do not certify live delivery or physical-device acceptance.',
+                  ),
+                  const SizedBox(height: 12),
+                  for (final check in readiness['checks'] ?? [])
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        check['state'] == 'configured'
+                            ? Icons.check_circle_outline
+                            : Icons.settings_outlined,
+                      ),
+                      title: Text(check['label']),
+                      subtitle: Text(
+                        '${fieldLabel(check['state'])}. ${check['detail']}',
+                      ),
+                    ),
+                  for (final item in readiness['acceptance_required'] ?? [])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text('Acceptance required: $item'),
+                    ),
+                ],
+              ),
             ),
           ),
         ]),
@@ -280,6 +322,161 @@ class SettingsPage extends StatelessWidget {
           ),
         ]),
       ],
+    ),
+  );
+}
+
+class GoogleDriveStoragePanel extends StatefulWidget {
+  const GoogleDriveStoragePanel({super.key});
+  @override
+  State<GoogleDriveStoragePanel> createState() =>
+      _GoogleDriveStoragePanelState();
+}
+
+class _GoogleDriveStoragePanelState extends State<GoogleDriveStoragePanel> {
+  String? attempt;
+  String? authorizationUrl;
+  String? message;
+  bool busy = false;
+  int revision = 0;
+
+  Future<void> act(Future<void> Function() action) async {
+    setState(() {
+      busy = true;
+      message = null;
+    });
+    try {
+      await action();
+      if (mounted) {
+        setState(() {
+          revision++;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          message = error is DioException
+              ? '${error.response?.data is Map ? error.response?.data['detail'] ?? 'Drive connection failed' : 'Drive connection failed'}'
+              : 'Could not open Google Drive. Please try again.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Remote(
+    key: ValueKey('google-drive-$revision'),
+    path: '/v1/storage/google-drive',
+    builder: (data, reload) => Panel(
+      'File storage',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            data['connected'] == true
+                ? 'New uploads are stored privately in the connected Google Drive.'
+                : data['provider'] == 'google_drive'
+                ? 'Google Drive is disconnected. Reconnect to upload or access Drive files.'
+                : 'Files currently use server storage. Connect the institution Google account to store new files in Drive.',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Existing files stay in their current location. Use the same Google account when reconnecting. Files remain subject to this app’s access permissions.',
+          ),
+          if (data['configured'] != true)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Server setup required: Google OAuth credentials, callback URL and storage encryption key.',
+              ),
+            ),
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                message!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: busy || data['configured'] != true
+                    ? null
+                    : () => act(() async {
+                        final result = await api.request(
+                          '/v1/storage/google-drive/connect',
+                          method: 'POST',
+                        );
+                        if (!mounted) return;
+                        setState(() {
+                          attempt = result['attempt'] as String;
+                          authorizationUrl = result['url'] as String;
+                        });
+                        await openCrmLink(result['url'] as String);
+                      }),
+                icon: const Icon(Icons.cloud_outlined),
+                label: Text(
+                  data['connected'] == true
+                      ? 'Reconnect Google Drive'
+                      : 'Connect Google Drive',
+                ),
+              ),
+              if (attempt != null)
+                TextButton(
+                  onPressed: busy ? null : () => openCrmLink(authorizationUrl!),
+                  child: const Text('Open Google permission page'),
+                ),
+              if (attempt != null)
+                OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () => act(() async {
+                          await api.request(
+                            '/v1/storage/google-drive/complete',
+                            method: 'POST',
+                            data: {'attempt': attempt},
+                          );
+                          if (mounted) {
+                            setState(() {
+                              attempt = null;
+                              authorizationUrl = null;
+                            });
+                          }
+                        }),
+                  child: const Text('Finish connection'),
+                ),
+              if (data['connected'] == true)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => act(() async {
+                          await api.request(
+                            '/v1/storage/google-drive/disconnect',
+                            method: 'POST',
+                          );
+                        }),
+                  child: const Text('Disconnect'),
+                ),
+            ],
+          ),
+          if (attempt != null)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Grant permission in the opened browser, then return here and finish the connection within 10 minutes.',
+              ),
+            ),
+        ],
+      ),
     ),
   );
 }

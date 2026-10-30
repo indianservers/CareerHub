@@ -409,23 +409,65 @@ class _CustomReportBuilderPageState extends State<CustomReportBuilderPage> {
                     subtitle: Text(
                       '${row['enabled'] == true ? 'Active' : 'Disabled'} · ${row['next_run']}',
                     ),
-                    trailing: row['enabled'] != true
-                        ? null
-                        : IconButton(
-                            tooltip: 'Disable schedule',
-                            icon: const Icon(Icons.pause),
-                            onPressed: () async {
-                              try {
-                                await api.request(
-                                  '/v1/report-schedules/${row['id']}/disable',
-                                  method: 'POST',
-                                );
-                                reload();
-                              } catch (e) {
-                                if (c.mounted) toast(c, errorText(e));
-                              }
-                            },
+                    trailing: PopupMenuButton<String>(
+                      tooltip: 'Schedule actions',
+                      onSelected: (action) async {
+                        try {
+                          if (action == 'edit') {
+                            await showDialog<bool>(
+                              context: c,
+                              barrierDismissible: false,
+                              builder: (_) => ReportScheduleDialog(
+                                report: Map<String, dynamic>.from(
+                                  row['report'],
+                                ),
+                                initial: Map<String, dynamic>.from(row),
+                              ),
+                            );
+                          } else if (action == 'run') {
+                            await api.request(
+                              '/v1/report-schedules/${row['id']}/run-now',
+                              method: 'POST',
+                              data: {'expected_version': row['record_version']},
+                            );
+                            if (c.mounted) {
+                              toast(c, 'Report queued for processing');
+                            }
+                          } else {
+                            await api.request(
+                              '/v1/report-schedules/${row['id']}',
+                              method: 'PATCH',
+                              data: {
+                                'expected_version': row['record_version'],
+                                'enabled': row['enabled'] != true,
+                              },
+                            );
+                          }
+                          reload();
+                        } catch (e) {
+                          if (c.mounted) toast(c, errorText(e));
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(
+                          value: 'edit',
+                          child: Text('Edit schedule'),
+                        ),
+                        PopupMenuItem(
+                          value: 'toggle',
+                          child: Text(
+                            row['enabled'] == true
+                                ? 'Pause schedule'
+                                : 'Resume schedule',
                           ),
+                        ),
+                        if (row['enabled'] == true)
+                          const PopupMenuItem(
+                            value: 'run',
+                            child: Text('Run now'),
+                          ),
+                      ],
+                    ),
                   ),
                 for (final row in data['runs'])
                   ListTile(
@@ -721,7 +763,8 @@ class _PlacementAnalyticsPageState extends State<PlacementAnalyticsPage> {
 
 class ReportScheduleDialog extends StatefulWidget {
   final Map<String, dynamic> report;
-  const ReportScheduleDialog({super.key, required this.report});
+  final Map<String, dynamic>? initial;
+  const ReportScheduleDialog({super.key, required this.report, this.initial});
   @override
   State<ReportScheduleDialog> createState() => _ReportScheduleDialogState();
 }
@@ -737,6 +780,16 @@ class _ReportScheduleDialogState extends State<ReportScheduleDialog> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initial;
+    if (initial != null) {
+      name.text = initial['name'];
+      interval = initial['interval_minutes'];
+      format = initial['report']['format'];
+      email = initial['email_owner'] == true;
+      due = DateTime.parse(
+        initial['local_times']?['next_run'] ?? initial['next_run'],
+      );
+    }
     loadClock();
   }
 
@@ -745,7 +798,10 @@ class _ReportScheduleDialogState extends State<ReportScheduleDialog> {
       final clock = await api.request('/v1/report-schedules/clock');
       if (mounted) {
         setState(() {
-          due = DateTime.parse(clock['local_now']).add(const Duration(days: 1));
+          if (widget.initial == null) {
+            due = DateTime.parse(clock['local_now'])
+                .add(const Duration(days: 1));
+          }
           zone = clock['timezone'];
         });
       }
@@ -775,9 +831,11 @@ class _ReportScheduleDialogState extends State<ReportScheduleDialog> {
         data: {'local': due.toIso8601String().substring(0, 16)},
       );
       await api.request(
-        '/v1/report-schedules',
-        method: 'POST',
+        '/v1/report-schedules${widget.initial == null ? '' : '/${widget.initial!['id']}'}',
+        method: widget.initial == null ? 'POST' : 'PATCH',
         data: {
+          if (widget.initial != null)
+            'expected_version': widget.initial!['record_version'],
           'name': name.text.trim(),
           'report': {...widget.report, 'format': format},
           'interval_minutes': interval,
@@ -876,7 +934,9 @@ class _ReportScheduleDialogState extends State<ReportScheduleDialog> {
         ),
         FilledButton(
           onPressed: busy || zone == null ? null : save,
-          child: const Text('Create schedule'),
+          child: Text(
+            widget.initial == null ? 'Create schedule' : 'Save schedule',
+          ),
         ),
       ],
     ),

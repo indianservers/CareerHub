@@ -1,3 +1,4 @@
+from typing import Literal
 import csv
 import hashlib
 import io
@@ -48,18 +49,45 @@ def download(content, filename, mime):
 
 
 @router.get('/import/template')
-async def template(actor=Depends(require('students.write')), session=Depends(db)):
+async def template(format:Literal['xlsx','csv']='xlsx',sheet:str='Student master',actor=Depends(require('students.write')), session=Depends(db)):
     if not await svc.is_officer(session, actor): raise HTTPException(403, 'Student import requires officer permission')
-    from pathlib import Path
+    from ..import_templates import template_response,field_guide,style_sheet
+    if sheet not in SHEETS:raise HTTPException(422,'Choose a sheet from the Student 360 template')
+    if format=='csv':return template_response('student360-'+sheet.lower().replace(' ','-'),headers(sheet,SHEETS[sheet]),'csv')
     from openpyxl.styles import Font, PatternFill
-    path = Path(__file__).resolve().parents[2] / 'resources' / 'student360-template.xlsx'
-    book = load_workbook(path)
+    book=Workbook();book.remove(book.active)
+    guide=book.create_sheet('Field guide')
+    guide.append(['Sheet','Column','Requirement','Format','Guidance'])
+    for title,section in SHEETS.items():
+        page=book.create_sheet(title);columns=headers(title,section);page.append(columns);style_sheet(page)
+        model=Master if section=='master' else SCHEMAS[section]
+        spec={row[0]:row[1:] for row in field_guide(model)}
+        for column in columns:
+            actual=LINKS[column][1] if column in LINKS else column
+            detail=spec.get(actual,['Required','text','Use the same student_code on all linked sheets.'] if column=='student_code' else ['Required','text','Unique record key within this sheet and student.'])
+            if column=='student_code':detail=['Required','text','Use the same student_code across linked sheets.']
+            if column in LINKS:detail=[detail[0],'Linked record key',f'Use the record_key from the {LINKS[column][0]} sheet for the same student.']
+            guide.append([title,column,*detail])
+    style_sheet(guide);guide.column_dimensions['E'].width=100
+    instructions=book.create_sheet('Instructions');instructions.append(['Student 360 import instructions'])
+    for text in ['Fill Student master first, then any relevant detail sheets. Keep sheet names and headers unchanged.',
+                 'Use the same student_code across linked sheets. Give detail rows unique record_key values.',
+                 'degree_key, semester_key, subject_key and project_key link to record_key on their parent sheet.',
+                 'Use the Catalog sheet for existing institution record IDs. Optional cells may remain empty.',
+                 'Dates: YYYY-MM-DD; booleans: true/false; list/object cells: JSON. Paste values only, never formulas.',
+                 'Maximum 5000 rows per sheet and 10000 linked rows in total. Upload, review errors and matching decisions, then confirm.']:
+        instructions.append([text])
+    style_sheet(instructions);instructions.column_dimensions['A'].width=110
+    book.move_sheet(book['Student master'],-1)
     catalog = book.create_sheet('Catalog')
     catalog.append(['Field', 'Name', 'ID'])
     for field in ['campus_id', 'department_id', 'course_id', 'academic_batch_id', 'specialization_id', 'grading_scheme_id', 'skill_catalog_id']:
         model = svc.REFS[field]
         records = (await session.scalars(select(model).where(model.institution_id == actor.institution_id).limit(1000))).all()
-        for row in records: catalog.append([field, getattr(row, 'name', None), row.id])
+        for row in records:
+            label=getattr(row,'name',None)
+            if isinstance(label,str) and label.lstrip().startswith(('=','+','-','@')):label="'"+label
+            catalog.append([field,label,row.id])
     catalog.freeze_panes = 'A2'; catalog.auto_filter.ref = catalog.dimensions
     for cell in catalog[1]: cell.font = Font(color='FFFFFF', bold=True); cell.fill = PatternFill('solid', fgColor='153453')
     for key, width in [('A',30),('B',50),('C',42)]: catalog.column_dimensions[key].width = width
@@ -67,7 +95,8 @@ async def template(actor=Depends(require('students.write')), session=Depends(db)
     return download(buffer.getvalue(), 'student360-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
-def parse(content, filename, csv_sheet):
+def parse(content, filename, csv_sheet, sheet_aliases=None):
+    sheet_map = {**SHEETS, **(sheet_aliases or {})}
     tables = []
     if not filename.lower().endswith(('.csv', '.xlsx')):
         raise HTTPException(422, 'Choose a CSV or XLSX file')
@@ -80,7 +109,7 @@ def parse(content, filename, csv_sheet):
                     raise ValueError()
             book = load_workbook(io.BytesIO(content), read_only=True, data_only=False)
             for sheet in book:
-                if sheet.title not in SHEETS:
+                if sheet.title not in sheet_map:
                     if sheet.title not in {'Instructions', 'Field guide', 'Catalog'} and any(any(v is not None for v in row) for row in sheet.iter_rows(values_only=True)):
                         raise ValueError('Unrecognized populated sheet: ' + sheet.title)
                     continue
@@ -102,7 +131,7 @@ def parse(content, filename, csv_sheet):
         except Exception as error:
             raise HTTPException(422, str(error) if isinstance(error, ValueError) and str(error) else 'Invalid workbook or excessive decompressed size')
     else:
-        if csv_sheet not in SHEETS:
+        if csv_sheet not in sheet_map:
             raise HTTPException(422, 'Unknown CSV sheet name')
         try:
             reader = csv.DictReader(io.StringIO(content.decode('utf-8-sig')))
@@ -115,11 +144,11 @@ def parse(content, filename, csv_sheet):
             tables = [(csv_sheet, [(number, {key: value for key, value in row.items() if value not in (None, '')}) for number, row in enumerate(rows, 2)])]
         except Exception:
             raise HTTPException(422, 'Invalid UTF-8 CSV, duplicate headers or extra columns')
-    order = {name: index for index, name in enumerate(SHEETS)}
+    order = {name: index for index, name in enumerate(sheet_map)}
     prepared = []
     for sheet, rows in sorted(tables, key=lambda item: order[item[0]]):
         for number, data in rows:
-            prepared.append({'sheet': sheet, 'row': number, 'section': SHEETS[sheet], 'values': data})
+            prepared.append({'sheet': sheet, 'row': number, 'section': sheet_map[sheet], 'values': data})
     if not 1 <= len(prepared) <= 10000:
         raise HTTPException(422, 'Import must contain 1–10000 linked rows')
     return prepared

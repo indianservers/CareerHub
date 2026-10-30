@@ -235,6 +235,14 @@ class _Student360ToolsState extends State<Student360Tools> {
                       icon: const Icon(Icons.download),
                       label: const Text('Download workbook template'),
                     ),
+                    ImportTemplateButtons(
+                      path: '/v1/students/import/template',
+                      filename:
+                          'student360-${csvSheet.toLowerCase().replaceAll(' ', '-')}-template',
+                      query: {'sheet': csvSheet},
+                      formats: const ['csv'],
+                      enabled: !busy,
+                    ),
                     FilledButton.icon(
                       onPressed: busy ? null : preview,
                       icon: const Icon(Icons.upload_file_outlined),

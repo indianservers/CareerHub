@@ -46,3 +46,37 @@ The final directory optimization was measured separately on the same retained 20
 The local development database was backed up before the additive upgrade and is at current migration head. Only the confirmed read-only stalled directory query was cancelled; student/company records were not reset. A development MFA key was generated privately in the Git-ignored local configuration; enforcement and live external sending remain off. The application must load the updated configuration/code to use those settings.
 
 Live provider delivery, physical Android/iOS, exhaustive manual/browser acceptance and actual production infrastructure are explicitly unverified. Passing local tests does not mark those external gates complete. Earlier failed runs are retained with their fixes and later passing evidence.
+
+## Completion verification, second pass
+
+The second pass closes additional gaps found by exercising the existing implementations:
+
+- Student intake: saved private photos/PDFs resume after reopening; student, linked academic records, photo, documents and evidence links publish in one transaction. Failed validation rolls back publication and retains draft files. Versioned ownership checks protect file changes and authenticated downloads.
+- CRM: the guided company/contact flow now reuses all shared HR editor fields, including alternate email, office phone/extension, LinkedIn, notes, tags and assigned owner. The desktop browser saved a synthetic company and two contacts together and showed both in the company detail. Evidence: `.runtime/browser-completion-round2.json` and `.runtime/crm-combined-browser.png`.
+- Reports: versioned owner-only edit, pause/resume and run-now controls, preserved institution-local due time, and worker version increments prevent silent overwrite of running schedules.
+- Search: visible server errors, retry, minimum query length, no-results guidance and previous/next pages; stale requests cannot replace a newer query.
+- Security: policy-aware MFA disable and recovery-code renewal require the current password and unused MFA proof. Recovery emails use a committed encrypted outbox and never blindly retry uncertain SMTP submissions. Password changes invalidate outstanding reset tokens.
+- Administration: a secret-free deployment checklist distinguishes configuration presence from real acceptance. Backup policy tooling verifies isolated restore and replica checksum before authenticated conservative retention; no real remote storage or scheduler was provisioned.
+- Shared grids: default name/selection pinning is restored; explicit child semantics preserve labelled cell controls under large-text accessibility checks.
+
+Migration head is `0021`; the local development database was backed up before its additive upgrade. The current runtime must be restarted and synchronized with `backend/requirements.lock.txt`. A loaded Windows cryptography binary prevented in-place replacement; `.runtime/completion-venv` contains the fully upgraded lock used for final validation. Pillow is now 13.0.0 and cryptography 50.0.2. The refreshed lock audit reports no known advisories (`.runtime/completion-pip-audit-fixed.json`); the initial failed audit is retained for traceability.
+
+The first full isolated PostgreSQL pass in this round passed 196 tests (`security-validation-_h8vzify`). The final upgraded-environment release results are recorded below when complete. Earlier failed analyzer/grid runs are retained; the lint, pinning and semantic defects were corrected before the final run. These results do not clear the deployment/device gates above.
+
+The latest shared-grid state also passed all 185 Flutter tests and a clean analyzer in separate final logs (`.runtime/completion-final-flutter.log`, `completion-final-analyze.log`); the release web build passed (`completion-final-web-build.log`). The complete backup-policy command passed against the stopped synthetic fixture: encrypted capture, isolated migration-0021 database restore, 26 private files verified, replica checksum matched, and retention kept the required initial snapshot. Evidence: `.runtime/backup-policy-validation-5y1hfqxq/validation.json` and `policy.log`. That replica was temporary local test storage, not an off-machine deployment. The working pre-upgrade backup independently restored migration 0019 and its 20,003 students successfully before being left untouched.
+
+### Final upgraded-environment release result
+
+`.runtime/release-validation-xpcenqom/validation.json` reports `available_checks_passed`: clean analyzer, 185 Flutter tests, 196 PostgreSQL regressions, migration upgrade/rollback/reapply, all 20 drives across 20,000 students, 400,000 independently calculated eligibility comparisons with zero mismatches, concurrency/analytics reconciliation, database restore, and encrypted database-plus-file restore. Separate final shared-grid tests/analyzer and the release web build also passed. No available automated check remains failed in the final run.
+
+The runner correctly leaves exhaustive browser/device/provider acceptance unverified. The separately recorded browser check proves only the synthetic company-plus-two-HR journey described above. Live institution providers, actual scanner signatures, production TLS/service roles/off-machine backup operations and physical devices still need acceptance. The existing running app must be restarted with the updated dependency lock; the validated upgraded environment is `.runtime/completion-venv`.
+
+## Phase 1 Company & Startup Discovery
+
+The subsequent Phase 1 request adds separate discovery, saved-prospect, prospect-details and administrator integration pages, a replaceable Crunchbase adapter, explicitly enabled synthetic demo, persistent research/notes/ownership/activity, duplicate-safe company conversion, versioned saved searches, CSV/XLSX mapping/preview/commit, strict optional AI filter interpretation and bounded shared provider budgets. Migration `0022` supersedes the earlier migration-head statements above. Later recruiter discovery, student matching and outreach phases were not implemented. See [Company Discovery runbook and verification](COMPANY_DISCOVERY.md) for routes, configuration, licensing boundaries, demo startup and final evidence.
+
+## Phase 3 Placement Intelligence
+
+The current matching extension adds the five Placement Intelligence workspaces and migration `0024`, reusing versioned eligibility, recoverable jobs and recruitment shortlists. It supersedes the earlier statement that student matching was unimplemented. Phase 4 outreach remains outside this request. See [Placement Matching](PLACEMENT_MATCHING.md) for configuration, demo and validation evidence.
+
+Phase 4 connected outreach is implemented and locally verified. See [Connected Outreach](CONNECTED_OUTREACH.md) for routes, permission/approval rules, migration, evidence and the precise live-integration limits. Local verification does not establish production readiness.

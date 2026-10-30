@@ -3,6 +3,24 @@ part of '../main.dart';
 final workspaceNavigation = WorkspaceNavigation();
 
 bool canOpenWorkspace(String path) {
+  if (path.startsWith('/placement/outreach') ||
+      path.startsWith('/placement/follow-ups') ||
+      path.startsWith('/companies/watchlists')) {
+    return api.can('companies.read');
+  }
+  if (path.startsWith('/placement/analytics')) {
+    return api.can('companies.read') && api.can('reports.read');
+  }
+  if (path.startsWith('/placement/intelligence') ||
+      path.startsWith('/placement/requirements') ||
+      path.startsWith('/companies/fit')) {
+    return canUseIntelligence;
+  }
+  if (path.startsWith('/companies/recruiters') ||
+      path.startsWith('/companies/discover') ||
+      path.startsWith('/companies/prospects')) {
+    return api.can('companies.read');
+  }
   if (path.startsWith('/settings') || path == '/students/add') {
     return api.can('admin.write');
   }
@@ -153,213 +171,235 @@ Future<void> openWorkspaceCommands(
   BuildContext context,
   List<(String, IconData, String)> destinations,
 ) async {
-  final controller = TextEditingController();
-  Timer? timer;
+  final selected = await showDialog<Map<String, dynamic>>(
+    context: context,
+    builder: (_) => WorkspaceCommandDialog(destinations: destinations),
+  );
+  if (selected == null || !context.mounted) return;
+  if (selected['module'] == 'students' && selected['student_id'] != null) {
+    showStudentGridPreview(context, selected['student_id']);
+  } else {
+    workspaceNavigation.remember(selected['path'], selected['label']);
+    context.go(selected['path']);
+  }
+}
+
+class WorkspaceCommandDialog extends StatefulWidget {
+  final List<(String, IconData, String)> destinations;
+  const WorkspaceCommandDialog({super.key, required this.destinations});
+  @override
+  State<WorkspaceCommandDialog> createState() => _WorkspaceCommandDialogState();
+}
+
+class _WorkspaceCommandDialogState extends State<WorkspaceCommandDialog> {
+  final search = TextEditingController();
+  Timer? debounce;
   CancelToken? cancellation;
   List<dynamic> matches = [];
-  bool closed = false, busy = false;
-  int page = 1, total = 0;
-  Future<void> Function(int)? loadPage;
-  int sequence = 0;
-  await showDialog(
-    context: context,
-    builder: (c) => StatefulBuilder(
-      builder: (c, change) {
-        loadPage = (next) async {
-          final ticket = ++sequence;
-          change(() => busy = true);
-          try {
-            final response = await api.request(
-              '/v1/grids/search/global',
-              query: {'q': controller.text, 'page': next},
-            );
-            if (!closed && ticket == sequence) {
-              change(() {
-                matches = response['items'];
-                total = response['total'] ?? matches.length;
-                page = next;
-                busy = false;
-              });
-            }
-          } catch (_) {
-            if (!closed && ticket == sequence) change(() => busy = false);
-          }
-        };
-        return Dialog(
-          child: SizedBox(
-            width: 680,
-            height: 540,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: 'Search workspace',
-                      hintText: 'Search records or jump to a page…',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: IconButton(
-                        tooltip: 'Close command palette',
-                        onPressed: () => Navigator.pop(c),
-                        icon: const Icon(Icons.close),
-                      ),
+  int page = 1, total = 0, generation = 0;
+  bool busy = false;
+  String? error;
+  @override
+  void dispose() {
+    debounce?.cancel();
+    cancellation?.cancel();
+    search.dispose();
+    super.dispose();
+  }
+
+  void changed(String value) {
+    debounce?.cancel();
+    cancellation?.cancel();
+    generation++;
+    setState(() {
+      error = null;
+      matches = [];
+      total = 0;
+      page = 1;
+      busy = value.trim().length >= 2;
+    });
+    if (value.trim().length >= 2) {
+      debounce = Timer(const Duration(milliseconds: 300), () => load(1));
+    }
+  }
+
+  Future<void> load(int next) async {
+    debounce?.cancel();
+    cancellation?.cancel();
+    if (search.text.trim().length < 2) return;
+    final ticket = ++generation;
+    cancellation = CancelToken();
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await api.request(
+        '/v1/grids/search/global',
+        query: {'q': search.text.trim(), 'page': next, 'size': 20},
+        cancelToken: cancellation,
+      );
+      if (mounted && ticket == generation) {
+        setState(() {
+          matches = result['items'];
+          total = result['total'] ?? matches.length;
+          page = next;
+        });
+      }
+    } catch (e) {
+      if (mounted &&
+          ticket == generation &&
+          !(e is DioException && CancelToken.isCancel(e))) {
+        setState(() {
+          error = errorText(e);
+          matches = [];
+        });
+      }
+    } finally {
+      if (mounted && ticket == generation) setState(() => busy = false);
+    }
+  }
+
+  void choose(Map<String, dynamic> value) => Navigator.pop(context, value);
+  @override
+  Widget build(BuildContext context) => Dialog(
+    child: SizedBox(
+      width: 680,
+      height: 540,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: search,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'Search workspace',
+                hintText: 'Search records or jump to a page',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: 'Close command palette',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              onChanged: changed,
+              onSubmitted: (_) => load(1),
+            ),
+          ),
+          if (busy) const LinearProgressIndicator(minHeight: 2),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                children: [
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
-                    onChanged: (value) {
-                      timer?.cancel();
-                      cancellation?.cancel();
-                      final ticket = ++sequence;
-                      change(() => busy = true);
-                      timer = Timer(
-                        const Duration(milliseconds: 300),
-                        () async {
-                          cancellation = CancelToken();
-                          try {
-                            final response = await api.request(
-                              '/v1/grids/search/global',
-                              query: {'q': value, 'page': 1},
-                              cancelToken: cancellation,
-                            );
-                            if (!closed && ticket == sequence) {
-                              change(() {
-                                matches = response['items'];
-                                total = response['total'] ?? matches.length;
-                                page = 1;
-                                busy = false;
-                              });
-                            }
-                          } catch (_) {
-                            if (!closed) change(() => busy = false);
-                          }
-                        },
-                      );
-                    },
                   ),
-                ),
-                if (busy) const LinearProgressIndicator(minHeight: 2),
-                Expanded(
-                  child: ListView(
-                    children: [
-                      for (final match in matches)
-                        ListTile(
-                          leading: Icon(
-                            match['module'] == 'students'
-                                ? Icons.person_outline
-                                : Icons.business_outlined,
-                          ),
-                          title: gridHighlighted(
-                            '${match['label'] ?? ''}',
-                            controller.text,
-                          ),
-                          subtitle: Text(
-                            '${match['secondary'] ?? ''} · ${fieldLabel(match['module'])}',
-                          ),
-                          onTap: () {
-                            Navigator.pop(c);
-                            if (match['student_id'] != null) {
-                              showStudentGridPreview(
-                                context,
-                                match['student_id'],
-                              );
-                            } else {
-                              context.go(match['path']);
-                            }
-                          },
-                        ),
-                      if (controller.text.trim().length >= 2)
-                        ListTile(
-                          title: Text('$total matches · Page $page'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Previous search results',
-                                onPressed: busy || page <= 1
-                                    ? null
-                                    : () => loadPage!(page - 1),
-                                icon: const Icon(Icons.chevron_left),
-                              ),
-                              IconButton(
-                                tooltip: 'Next search results',
-                                onPressed: busy || page * 20 >= total
-                                    ? null
-                                    : () => loadPage!(page + 1),
-                                icon: const Icon(Icons.chevron_right),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (controller.text.isEmpty &&
-                          workspaceNavigation.recent.isNotEmpty)
-                        const ListTile(
-                          dense: true,
-                          title: Text(
-                            'Recent Pages · Last 5',
-                            style: TextStyle(color: muted, fontSize: 12),
-                          ),
-                        ),
-                      if (controller.text.isEmpty)
-                        for (final item
-                            in workspaceNavigation.recent
-                                .where(
-                                  (item) => canOpenWorkspace('${item['path']}'),
-                                )
-                                .take(5))
-                          ListTile(
-                            dense: true,
-                            leading: const Icon(Icons.history, size: 18),
-                            title: Text(item['label']),
-                            onTap: () {
-                              Navigator.pop(c);
-                              context.go(item['path']);
-                            },
-                          ),
-                      const ListTile(
-                        dense: true,
-                        title: Text(
-                          'Quick access',
-                          style: TextStyle(color: muted, fontSize: 12),
-                        ),
-                      ),
-                      for (final item in destinations.where(
-                        (d) => d.$1.toLowerCase().contains(
-                          controller.text.toLowerCase(),
-                        ),
-                      ))
-                        ListTile(
-                          dense: true,
-                          leading: Icon(item.$2, size: 19),
-                          title: Text(item.$1),
-                          trailing:
-                              workspaceNavigation.favorites.contains(item.$3)
-                              ? const Icon(
-                                  Icons.star,
-                                  color: Color(0xFFA87800),
-                                  size: 16,
-                                )
-                              : const Icon(
-                                  Icons.subdirectory_arrow_left,
-                                  size: 16,
-                                ),
-                          onTap: () {
-                            Navigator.pop(c);
-                            workspaceNavigation.remember(item.$3, item.$1);
-                            context.go(item.$3);
-                          },
-                        ),
-                    ],
+                  TextButton.icon(
+                    onPressed: () => load(page),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry search'),
                   ),
-                ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: ListView(
+              children: [
+                if (search.text.trim().length == 1)
+                  const ListTile(
+                    title: Text(
+                      'Enter at least two characters to search records.',
+                    ),
+                  ),
+                if (!busy &&
+                    error == null &&
+                    search.text.trim().length >= 2 &&
+                    matches.isEmpty)
+                  const ListTile(
+                    title: Text('No matching records'),
+                    subtitle: Text(
+                      'Try a name, company, role or student identifier.',
+                    ),
+                  ),
+                for (final match in matches)
+                  ListTile(
+                    leading: Icon(
+                      match['module'] == 'students'
+                          ? Icons.person_outline
+                          : Icons.business_outlined,
+                    ),
+                    title: gridHighlighted(
+                      '${match['label'] ?? ''}',
+                      search.text,
+                    ),
+                    subtitle: Text(
+                      '${match['secondary'] ?? ''} · ${fieldLabel(match['module'])}',
+                    ),
+                    onTap: busy
+                        ? null
+                        : () => choose(Map<String, dynamic>.from(match)),
+                  ),
+                if (search.text.isEmpty &&
+                    workspaceNavigation.recent.isNotEmpty)
+                  const ListTile(
+                    dense: true,
+                    title: Text('Recent Pages · Last 5'),
+                  ),
+                if (search.text.isEmpty)
+                  for (final item
+                      in workspaceNavigation.recent
+                          .where((item) => canOpenWorkspace('${item['path']}'))
+                          .take(5))
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.history),
+                      title: Text(item['label']),
+                      onTap: () => choose({
+                        'path': item['path'],
+                        'label': item['label'],
+                      }),
+                    ),
+                const ListTile(dense: true, title: Text('Quick access')),
+                for (final item in widget.destinations.where(
+                  (d) => d.$1.toLowerCase().contains(search.text.toLowerCase()),
+                ))
+                  ListTile(
+                    dense: true,
+                    leading: Icon(item.$2),
+                    title: Text(item.$1),
+                    onTap: () => choose({'path': item.$3, 'label': item.$1}),
+                  ),
               ],
             ),
           ),
-        );
-      },
+          if (search.text.trim().length >= 2 && error == null)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  Expanded(child: Text('$total matches · Page $page')),
+                  IconButton(
+                    tooltip: 'Previous search results',
+                    onPressed: busy || page == 1 ? null : () => load(page - 1),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  IconButton(
+                    tooltip: 'Next search results',
+                    onPressed: busy || page * 20 >= total
+                        ? null
+                        : () => load(page + 1),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     ),
   );
-  closed = true;
-  timer?.cancel();
-  cancellation?.cancel();
-  controller.dispose();
 }

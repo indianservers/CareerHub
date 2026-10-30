@@ -1062,6 +1062,25 @@ class DriveOperationsPage extends StatelessWidget {
       ],
       panes: [
         DetailPane('Overview', Icons.event_outlined, [
+          if (data['outreach_context'] != null)
+            Panel(
+              'Outreach handoff',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Requirement: ${data['outreach_context']['requirement_id'] ?? 'Not linked'} · Shortlist: ${data['outreach_context']['shortlist_id'] ?? 'Not linked'}',
+                  ),
+                  Text('${data['outreach_context']['notes'] ?? ''}'),
+                  TextButton(
+                    onPressed: () => context.go(
+                      '/placement/outreach/${data['outreach_context']['opportunity_id']}',
+                    ),
+                    child: const Text('Open source outreach opportunity'),
+                  ),
+                ],
+              ),
+            ),
           Panel(
             'Drive schedule',
             child: Wrap(

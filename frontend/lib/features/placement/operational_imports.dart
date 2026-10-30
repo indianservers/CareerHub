@@ -19,18 +19,6 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
     super.dispose();
   }
 
-  Future<void> download() async {
-    try {
-      final path = kind == 'results'
-          ? '$lifecycleRoot/results/template?round_id=${Uri.encodeQueryComponent(round.text.trim())}'
-          : '/v1/exchange/$kind/template';
-      final bytes = await api.request(path, responseType: ResponseType.bytes);
-      await saveDownload(List<int>.from(bytes), '$kind-import-template.csv');
-    } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
-    }
-  }
-
   Future<void> upload() async {
     final picked = await FilePicker.pickFiles(
       type: FileType.custom,
@@ -138,6 +126,7 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
           padding: const EdgeInsets.only(top: 16),
           child: TextField(
             controller: round,
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'Round ID for template download',
             ),
@@ -148,9 +137,14 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
         spacing: 12,
         runSpacing: 12,
         children: [
-          OutlinedButton(
-            onPressed: busy ? null : download,
-            child: const Text('Download CSV template'),
+          ImportTemplateButtons(
+            path: kind == 'results'
+                ? '$lifecycleRoot/results/template'
+                : '/v1/exchange/$kind/template',
+            query: kind == 'results' ? {'round_id': round.text.trim()} : {},
+            filename: '$kind-import-template',
+            enabled:
+                !busy && (kind != 'results' || round.text.trim().isNotEmpty),
           ),
           FilledButton(
             onPressed: busy ? null : upload,

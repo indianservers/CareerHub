@@ -67,6 +67,28 @@ class _AppShellState extends State<AppShell> {
     if (path.startsWith('/students/') && path != '/students/add') {
       return 'Students / Student profile';
     }
+    if (path.startsWith('/placement/requirements')) {
+      return 'Placement Intelligence / Hiring requirements';
+    }
+    if (path.startsWith('/placement/outreach')) return 'Placement / Outreach';
+    if (path.startsWith('/placement/follow-ups')) {
+      return 'Placement / Follow-up queue';
+    }
+    if (path.startsWith('/placement/analytics')) return 'Placement / Analytics';
+    if (path.startsWith('/companies/watchlists')) {
+      return 'Companies / Watchlists & Alerts';
+    }
+    if (path.startsWith('/placement/intelligence')) {
+      return 'Placement Intelligence';
+    }
+    if (path.startsWith('/companies/fit')) return 'Companies / Fit explorer';
+    if (path.startsWith('/companies/recruiters')) {
+      return 'Companies / Recruiter research';
+    }
+    if (path.startsWith('/companies/discover')) return 'Companies / Discovery';
+    if (path.startsWith('/companies/prospects')) {
+      return 'Companies / Saved prospects';
+    }
     if (path.startsWith('/companies/')) return 'Companies / Company profile';
     if (path.startsWith('/drives/')) {
       return 'Placement drives / ${path.endsWith('/new') ? 'Create drive' : 'Drive details'}';
@@ -93,6 +115,10 @@ class _AppShellState extends State<AppShell> {
       workspaceNavigation.remember(path, match.first.$1);
     } else if (path.startsWith('/students/')) {
       workspaceNavigation.remember(path, 'Student profile');
+    } else if (path.startsWith('/companies/recruiters/prospects/')) {
+      workspaceNavigation.remember(path, 'Recruiter prospect details');
+    } else if (path.startsWith('/companies/prospects/')) {
+      workspaceNavigation.remember(path, 'Prospect details');
     } else if (path.startsWith('/companies/')) {
       workspaceNavigation.remember(path, 'Company profile');
     }
@@ -132,8 +158,58 @@ class _AppShellState extends State<AppShell> {
         '/grids/certifications',
       ),
     ],
+    if (api.can('companies.read')) ...[
+      (
+        'Outreach Workspace',
+        Icons.mark_email_read_outlined,
+        '/placement/outreach',
+      ),
+      ('Follow-up Queue', Icons.task_alt, '/placement/follow-ups'),
+      (
+        'Watchlists & Alerts',
+        Icons.visibility_outlined,
+        '/companies/watchlists',
+      ),
+    ],
+    if (api.can('companies.read') && api.can('reports.read'))
+      ('Placement Analytics', Icons.insights_outlined, '/placement/analytics'),
+    if (api.can('admin.write'))
+      (
+        'Communication Integrations',
+        Icons.mail_outline,
+        '/settings/integrations/communications',
+      ),
+    if (canUseIntelligence) ...[
+      (
+        'Placement Intelligence',
+        Icons.psychology_outlined,
+        '/placement/intelligence',
+      ),
+      (
+        'Hiring Requirements',
+        Icons.fact_check_outlined,
+        '/placement/requirements',
+      ),
+      ('Company Fit Explorer', Icons.travel_explore, '/companies/fit'),
+    ],
     if (api.can('companies.read'))
       ('Company Profiles', Icons.business_outlined, '/companies'),
+    if (api.can('companies.read'))
+      ('Discover Companies', Icons.travel_explore, '/companies/discover'),
+    if (api.can('companies.read')) ...[
+      (
+        'Discover Recruiters',
+        Icons.person_search_outlined,
+        '/companies/recruiters/discover',
+      ),
+      (
+        'Saved Recruiters',
+        Icons.people_outline,
+        '/companies/recruiters/prospects',
+      ),
+    ],
+    if (api.can('companies.read'))
+      ('Saved Prospects', Icons.bookmarks_outlined, '/companies/prospects'),
     (
       'Drives',
       Icons.work_outline,
@@ -230,7 +306,20 @@ class _AppShellState extends State<AppShell> {
       (
         'Company Management',
         Icons.business_outlined,
-        take({'/companies', '/contacts', '/jobs', '/follow-ups'}),
+        take({
+          '/companies',
+          '/companies/discover',
+          '/companies/prospects',
+          '/companies/recruiters/discover',
+          '/companies/recruiters/prospects',
+          '/companies/fit',
+          '/companies/watchlists',
+          '/placement/intelligence',
+          '/placement/requirements',
+          '/contacts',
+          '/jobs',
+          '/follow-ups',
+        }),
       ),
       (
         'Placement',
@@ -250,13 +339,20 @@ class _AppShellState extends State<AppShell> {
           '/calendar',
           '/timeline',
           '/communications',
+          '/placement/outreach',
+          '/placement/follow-ups',
           '/operational-imports',
         }),
       ),
       (
         'Reports & Analytics',
         Icons.insights_outlined,
-        take({'/reports', '/analytics', '/custom-reports'}),
+        take({
+          '/reports',
+          '/analytics',
+          '/custom-reports',
+          '/placement/analytics',
+        }),
       ),
       ('Administration & Account', Icons.settings_outlined, remaining),
     ].where((group) => group.$3.isNotEmpty).toList();
@@ -273,7 +369,7 @@ class _AppShellState extends State<AppShell> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
-        color: selected ? blue : Colors.transparent,
+        color: selected ? const Color(0xFFEDF2FF) : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: ListTile(
           dense: true,
@@ -281,12 +377,12 @@ class _AppShellState extends State<AppShell> {
           leading: Icon(
             item.$2,
             size: 19,
-            color: selected ? Colors.white : const Color(0xFF97A9C8),
+            color: selected ? blue : const Color(0xFF64748B),
           ),
           title: Text(
             item.$1,
             style: TextStyle(
-              color: selected ? Colors.white : const Color(0xFFC4CFE2),
+              color: selected ? blue : const Color(0xFF52627A),
               fontSize: 13,
             ),
           ),
@@ -302,15 +398,12 @@ class _AppShellState extends State<AppShell> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF344766),
+                        color: const Color(0xFFEAF0FF),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         '${pendingCounts[item.$3]}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                        ),
+                        style: const TextStyle(color: navy, fontSize: 11),
                       ),
                     ),
                   ),
@@ -329,7 +422,7 @@ class _AppShellState extends State<AppShell> {
   Widget sidebar(BuildContext context) {
     if (collapsed && MediaQuery.sizeOf(context).width >= 1050) {
       return Material(
-        color: navy,
+        color: workspaceSurface,
         child: SizedBox(
           width: 72,
           child: SafeArea(
@@ -337,7 +430,7 @@ class _AppShellState extends State<AppShell> {
               children: [
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Icon(Icons.school_rounded, color: Colors.white),
+                  child: Icon(Icons.school_rounded, color: navy),
                 ),
                 Expanded(
                   child: ListView(
@@ -362,7 +455,7 @@ class _AppShellState extends State<AppShell> {
                 IconButton(
                   tooltip: 'Sign out',
                   onPressed: () => api.logout(),
-                  icon: const Icon(Icons.logout, color: Colors.white),
+                  icon: const Icon(Icons.logout, color: navy),
                 ),
               ],
             ),
@@ -371,17 +464,14 @@ class _AppShellState extends State<AppShell> {
       );
     }
     return Material(
-      color: navy,
+      color: workspaceSurface,
       child: Container(
-        width: 290,
-        padding: const EdgeInsets.fromLTRB(18, 30, 18, 18),
+        width: 248,
+        padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.only(left: 10),
-              child: Brand(light: true),
-            ),
+            const Padding(padding: EdgeInsets.only(left: 10), child: Brand()),
             const SizedBox(height: 36),
             const Padding(
               padding: EdgeInsets.only(left: 14),
@@ -402,16 +492,16 @@ class _AppShellState extends State<AppShell> {
                   ExpansionTile(
                     key: const PageStorageKey('recent-pages'),
                     initiallyExpanded: true,
-                    iconColor: Colors.white70,
-                    collapsedIconColor: Colors.white70,
+                    iconColor: muted,
+                    collapsedIconColor: muted,
                     leading: const Icon(
                       Icons.history,
-                      color: Color(0xFF97A9C8),
+                      color: Color(0xFF64748B),
                       size: 20,
                     ),
                     title: const Text(
                       'Recent Pages · Last 5',
-                      style: TextStyle(color: Colors.white, fontSize: 13),
+                      style: TextStyle(color: navy, fontSize: 13),
                     ),
                     children: [
                       if (workspaceNavigation.recent.isEmpty)
@@ -419,10 +509,7 @@ class _AppShellState extends State<AppShell> {
                           padding: EdgeInsets.all(12),
                           child: Text(
                             'Your visited pages appear here.',
-                            style: TextStyle(
-                              color: Colors.white60,
-                              fontSize: 12,
-                            ),
+                            style: TextStyle(color: muted, fontSize: 12),
                           ),
                         ),
                       for (final item
@@ -441,11 +528,11 @@ class _AppShellState extends State<AppShell> {
                   for (final group in menuGroups)
                     ExpansionTile(
                       backgroundColor: group.$3.any((d) => selectedPage(d.$3))
-                          ? const Color(0xFF223B60)
+                          ? const Color(0xFFEEF3FF)
                           : null,
                       collapsedBackgroundColor:
                           group.$3.any((d) => selectedPage(d.$3))
-                          ? const Color(0xFF223B60)
+                          ? const Color(0xFFEEF3FF)
                           : null,
                       key: ValueKey(
                         '${group.$1}:${group.$3.any((d) => selectedPage(d.$3))}',
@@ -461,17 +548,17 @@ class _AppShellState extends State<AppShell> {
                         }
                         workspaceNavigation.save();
                       },
-                      iconColor: Colors.white70,
-                      collapsedIconColor: Colors.white70,
+                      iconColor: muted,
+                      collapsedIconColor: muted,
                       leading: Icon(
                         group.$2,
-                        color: const Color(0xFF97A9C8),
+                        color: const Color(0xFF64748B),
                         size: 20,
                       ),
                       title: Text(
                         group.$1,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: navy,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -484,28 +571,28 @@ class _AppShellState extends State<AppShell> {
                 ],
               ),
             ),
-            const Divider(color: Color(0xFF2A3954)),
+            const Divider(color: workspaceLine),
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 6),
               leading: CircleAvatar(
-                backgroundColor: const Color(0xFF344766),
+                backgroundColor: const Color(0xFFEAF0FF),
                 child: Text(
                   (api.user?['name'] as String? ?? 'U').substring(0, 1),
-                  style: const TextStyle(color: Colors.white),
+                  style: const TextStyle(color: navy),
                 ),
               ),
               title: Text(
                 api.user?['name'] ?? '',
                 maxLines: 1,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
+                style: const TextStyle(color: navy, fontSize: 12),
               ),
               subtitle: const Text(
                 'Institution workspace',
-                style: TextStyle(color: Color(0xFF91A1BD), fontSize: 10),
+                style: TextStyle(color: Color(0xFF64748B), fontSize: 10),
               ),
               trailing: IconButton(
                 tooltip: 'Sign out',
-                icon: const Icon(Icons.logout, size: 18, color: Colors.white70),
+                icon: const Icon(Icons.logout, size: 18, color: muted),
                 onPressed: () async {
                   try {
                     await api.logout();

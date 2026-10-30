@@ -5,7 +5,6 @@ import uuid
 from datetime import timedelta,timezone
 from pathlib import Path
 from fastapi import APIRouter,BackgroundTasks,Depends,HTTPException,Request
-from fastapi.responses import FileResponse
 from openpyxl import Workbook
 from sqlalchemy import select,func
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -34,6 +33,9 @@ async def run_export(id,bind):
     async with factory()as session:
         job=await session.get(ExportJob,id)
         if not job or job.status!='queued':return
+        if 'matching_run_id' in job.request_data or 'company_fit_query' in job.request_data:
+            from ..matching.service import worker
+            return await worker(id,bind)
         if job.request_data.get('grid_module'):
             from ..grids.worker import run
             return await run(id,bind)
@@ -73,6 +75,12 @@ async def run_export(id,bind):
                 meta=book.create_sheet('Export metadata')
                 for key_name,value in [('generated_at',now().isoformat()),('rule_version_id',job.request_data['rule_version_id']),('company_id',job.request_data['company_id']),('creator_id',actor.id),('student_count',len(rows))]:meta.append([key_name,str(value)])
                 book.save(path)
+            from ..drive_storage import put
+            try:
+                key=await put(path.read_bytes(),job.institution_id,path.name,
+                    'text/csv' if path.suffix=='.csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','exports')
+            finally:
+                path.unlink(missing_ok=True)
             job.storage_key=key;job.row_count=len(rows);job.progress_count=len(rows);job.status='ready'
             session.add(ExportAudit(institution_id=job.institution_id,export_job_id=job.id,actor_id=actor.id,company_id=job.request_data['company_id'],rule_version_id=job.request_data['rule_version_id'],fields=fields,row_count=len(rows)))
             await session.commit()
@@ -98,11 +106,11 @@ async def resume_exports():
 
 async def purge_expired_exports(session):
     """Worker-only retention: remove file and snapshot, preserving audit metadata."""
-    from ..private_files import private_path
+    from ..drive_storage import remove
     jobs=(await session.scalars(select(ExportJob).where(ExportJob.expires_at<=now(),ExportJob.status!='expired').limit(100).with_for_update(skip_locked=True))).all()
     for job in jobs:
         if job.storage_key:
-            private_path(job.storage_key,'exports').unlink(missing_ok=True)
+            await remove(job.storage_key,job.institution_id,'exports')
         job.storage_key=None;job.status='expired';job.request_data={}
     await session.commit()
     return len(jobs)
@@ -156,19 +164,20 @@ async def create_export(data:dict,request:Request,tasks:BackgroundTasks,actor=De
 
 @router.get('/exports')
 async def exports(actor=Depends(require('reports.read')),session=Depends(db)):
-    rows=(await session.scalars(select(ExportJob).where(ExportJob.institution_id==actor.institution_id,ExportJob.actor_id==actor.id).order_by(ExportJob.created_at.desc()).limit(100))).all()
+    rows=(await session.scalars(select(ExportJob).where(ExportJob.institution_id==actor.institution_id,ExportJob.actor_id==actor.id,ExportJob.request_data['matching_run_id'].as_string().is_(None),ExportJob.request_data['company_fit_query'].as_string().is_(None)).order_by(ExportJob.created_at.desc()).limit(100))).all()
     return {'items':[{key:value for key,value in svc.raw(row).items()if key not in {'storage_key','request_data'}}for row in rows]}
 
 
 @router.get('/exports/{id}/download')
 async def download_export(id:str,actor=Depends(require('reports.read')),session=Depends(db)):
     row=await svc.get(session,ExportJob,id,actor)
+    if 'matching_run_id' in row.request_data or 'company_fit_query' in row.request_data:raise HTTPException(404,'This background task is not an export file')
     if row.actor_id!=actor.id and not await students.is_officer(session,actor):raise HTTPException(404,'Export not found')
-    from .export_authorization import authorize
-    await authorize(session,actor,row.request_data['fields'],row.request_data.get('grid_module'),row.institution_id)
     if row.status!='ready'or row.expires_at.replace(tzinfo=timezone.utc)<now():raise HTTPException(409,'Export is not ready or has expired')
-    from ..private_files import private_path
-    return FileResponse(private_path(row.storage_key,'exports'),filename=row.filename,media_type='text/csv'if row.filename.endswith('.csv')else'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    from .export_authorization import authorize
+    await authorize(session,actor,row.request_data['fields'],row.request_data.get('grid_module'),row.institution_id,row.request_data)
+    from ..drive_storage import file_response
+    return await file_response(row.storage_key,actor.institution_id,row.filename,'text/csv'if row.filename.endswith('.csv')else'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','exports')
 
 
 @router.post('/export-templates')

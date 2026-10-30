@@ -17,6 +17,8 @@ Database backups do not include private filesystem documents, photos, offer lett
 
 ## Encrypted database and file recovery bundles
 
+When Google Drive storage is connected, recovery bundles also include the encrypted `GOOGLE_DRIVE_CREDENTIALS_PATH` tree under `drive-vault/`. Restore that tree to the configured private vault location alongside the database and retain `GOOGLE_DRIVE_ENCRYPTION_KEY` separately. Drive file contents stay in Google Drive and are not copied into the bundle; account access and institution retention remain necessary. See [Google Drive storage](GOOGLE_DRIVE_STORAGE.md).
+
 `scripts/recovery_bundle.py` creates an authenticated AES-256-GCM bundle containing the PostgreSQL custom dump, private storage files and a SHA-256 manifest. It streams encryption and rejects unsafe archive paths, duplicate entries and checksum changes. Stop the API and all workers before capture so the database and files form one consistent backup. Supply `PG_BIN` and a private `BACKUP_ENCRYPTION_KEY` (URL-safe base64 encoding of 32 random bytes); keep that key separately from backups.
 
 ```
@@ -27,3 +29,9 @@ python scripts/recovery_bundle.py verify <backup-path>.bundle
 Verification authenticates/decrypts in temporary private storage, checks every file and runs the existing isolated database restore utility. It never overwrites working storage or a working database. Run verification against a dedicated loopback verification database account/environment; the existing restore utility intentionally refuses remote hosts. For recovery, provision a new environment, restore the verified database with deployment administration credentials, copy the verified storage tree, provision service roles, then run acceptance before directing traffic there.
 
 The release runner exercises bundle capture and verification with a disposable key and database. Its encrypted artifact is test evidence, not an operational backup. Production still needs a scheduled maintenance/snapshot process, off-machine encrypted copies, separate key escrow, retention/ACL policy and a restore drill. The code does not guess a remote destination or install scheduled jobs on this machine.
+
+## Verified replication and retention policy
+
+`scripts/backup_policy.py deploy/backup-policy.example.json --application-stopped` captures an encrypted bundle, verifies an isolated restore, copies it to a preprovisioned replica directory with checksum verification, then applies retention. Configure real destinations before use. Production requires `BACKUP_VERIFICATION_DATABASE_URL` for a dedicated loopback restore environment and the separately protected encryption key.
+
+The authenticated ownership index binds both directories. Retention only removes indexed, restore-verified bundles with intact copies, preserving at least two newest snapshots. Unindexed files are untouched; altered manifests, missing/corrupt protected copies, symlinks and escaping paths stop retention. The sample replica path does not prove off-machine storage: the operator must provision and verify that storage, ACLs, key escrow and maintenance scheduling. No scheduled job or real remote copy was installed by this implementation.

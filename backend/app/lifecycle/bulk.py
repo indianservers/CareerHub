@@ -1,3 +1,4 @@
+from typing import Literal
 import csv, io, secrets
 from datetime import timedelta, timezone, datetime
 from uuid import UUID
@@ -19,14 +20,14 @@ from fastapi.responses import StreamingResponse
 router=APIRouter(prefix='/api/v1/lifecycle',tags=['Transactional placement bulk operations'])
 
 @router.get('/results/template')
-async def result_template(round_id:UUID,page:int=Query(1,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
+async def result_template(round_id:UUID,format:Literal['csv','xlsx']='csv',page:int=Query(1,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
     round=await ops.get(session,InterviewRound,str(round_id),actor)
     candidates=(await session.scalars(select(Interview).where(Interview.round_id==round.id,Interview.institution_id==actor.institution_id).order_by(Interview.id).offset((page-1)*2000).limit(2000))).all()
     competencies=[item['name']for item in round.rubric or []]or['Overall']
-    output=io.StringIO();writer=csv.writer(output)
-    writer.writerow(['interview_id','expected_version','recommendation','factual_notes','confidential_comments',*['score:'+name for name in competencies]])
-    for interview in candidates:writer.writerow([interview.id,interview.record_version or 1,'awaiting_evaluation','','',*[''for _ in competencies]])
-    return StreamingResponse(iter([output.getvalue().encode('utf-8-sig')]),media_type='text/csv',headers={'Content-Disposition':'attachment; filename="round-results-template.csv"'})
+    from ..import_templates import template_response
+    columns=['interview_id','expected_version','recommendation','factual_notes','confidential_comments',*['score:'+name for name in competencies]]
+    rows=[[interview.id,interview.record_version or 1,'awaiting_evaluation','','',*[''for _ in competencies]] for interview in candidates]
+    return template_response('round-results-template',columns,format,sheet_name='Round results',rows=rows,guide=[[key,'Required' if key in {'interview_id','expected_version','recommendation'} or key.startswith('score:') else 'Optional','Number' if key.startswith('score:') else 'Text','Keep supplied interview IDs and versions. Fill scores before uploading; round limits are checked on preview.'] for key in columns],notes=['This template contains only interviews for the selected round/page. Select the matching drive when uploading. Maximum 2000 rows and 5 MB.'])
 
 async def drive_application(session,actor,id,drive_id):
     row=await ops.get(session,Application,str(id),actor,True)

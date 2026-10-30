@@ -325,6 +325,13 @@ class _Student360PageState extends State<Student360Page> {
               overview: overview,
               studentId: widget.id,
               actions: [
+                if (canUseIntelligence)
+                  TextButton.icon(
+                    onPressed: () =>
+                        context.go('/companies/fit?student_id=${widget.id}'),
+                    icon: const Icon(Icons.travel_explore),
+                    label: const Text('Find Suitable Companies'),
+                  ),
                 if (api.can('students.read') &&
                     (overview['permissions']['master'] as List? ?? [])
                         .isNotEmpty)

@@ -145,11 +145,12 @@ async def submit(id: UUID, request: Request, expected_version: int = Query(..., 
         draft.payload = {'master': {}, 'sections': {}}
         draft.record_version += 1
         await session.commit()
-        for path in staged_paths:cleanup(path)
+        for path in staged_paths:await cleanup(path)
         return {'student_id': student.id, 'record_version': student.record_version, 'record_ids': local_ids}
-    except Exception as error:
+    except BaseException as error:
         await session.rollback()
-        for path in created_paths:path.unlink(missing_ok=True)
+        from .intake_attachments import cleanup
+        for path in created_paths:await cleanup(path)
         if isinstance(error,IntegrityError):raise HTTPException(409, 'Duplicate student identifier or linked academic record') from error
         raise
 

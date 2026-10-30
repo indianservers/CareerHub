@@ -4,10 +4,14 @@ Current module implementation and deployment boundaries: [Module completion](MOD
 
 The available local automated gates passed, but the complete requested acceptance set has not passed. Do not equate passing tests with zero defects or production readiness.
 
-## Completed evidence
+## Current automated evidence
+
+Final pass: 185 Flutter tests, 196 PostgreSQL tests, clean analyzer and release web build; 20,000 students, 20 drives and 400,000 eligibility comparisons with zero mismatches; concurrency/reconciliation and encrypted database/file restores passed. See `.runtime/release-validation-xpcenqom/validation.json` and [Module completion](MODULE_COMPLETION.md). The runtime must be restarted with the updated dependency lock.
+
+## Historical completed evidence
 
 - **20,000 students**, **20 complete recruitment drives**, **400,000 eligibility comparisons**, zero mismatches.
-- **131 PostgreSQL regressions**, **94 Flutter tests**, clean analyzer, isolated migration upgrade/downgrade/re-upgrade, successful database backup/restore.
+- **Historical baseline: 131 PostgreSQL regressions, 94 Flutter tests**, clean analyzer, isolated migration upgrade/downgrade/re-upgrade, successful database backup/restore.
 - 200 distinct student submitters at maximum 20 in flight; two-officer company/shortlist conflicts protected; 1,800 local communication jobs; 20,000-row and filtered 4,000-row concurrent exports; independent analytics reconciliation.
 - Six reproduced product defects resolved in this phase; one additional one-tap workflow enhancement.
 
@@ -27,7 +31,7 @@ No reproduced high/critical defect remains from the checks performed. Areas not 
 1. **Email/WhatsApp sandbox integration:** external delivery is disabled; provider names/configuration were requested. Fault-injected/local queue tests do not prove provider request/rate-limit/webhook behavior end to end.
 2. **Physical hardware:** physical Android/iOS and realistic mobile memory/jank/download/accessibility acceptance are not complete.
 3. **Full manual/browser acceptance:** browser login, dashboard, large-cohort search, preview and criteria were exercised separately; the single script cannot claim exhaustive browser end-to-end acceptance of every module. See retained browser evidence when present.
-4. **Operational polish:** combined company/HR onboarding, independent interaction measurements for every common task, whole-screen accessibility/contrast audits and sustained higher-concurrency performance remain incomplete. Rich-directory p95 is documented rather than hidden.
+4. **Operational acceptance:** combined company/HR onboarding is implemented and browser-checked with two contacts. Independent interaction measurements for every common task, exhaustive accessibility/contrast acceptance and sustained production concurrency still require verification. See MODULE_COMPLETION.md for current test evidence and completed application workflows.
 
 ## Reports
 
@@ -52,3 +56,5 @@ The command creates a separate PostgreSQL server and database, validates Flutter
 Manual browser acceptance can use `scripts/preview_release.py <artifact-directory>` and the printed loopback URL. It builds a separate frontend against the retained disposable API. Ctrl+C stops only owned services. Do not redirect it to the working database.
 
 Evidence: `.runtime/release-validation-uc_0lpka/validation.json`, `simulation.json`, `stress.json`, stage logs and the isolated `simulation.dump`. Timings are local loopback HTTP, not remote production or mobile-device measurements.
+
+Phase 4 connected outreach is implemented and locally verified. See [Connected Outreach](CONNECTED_OUTREACH.md) for routes, permission/approval rules, migration, evidence and the precise live-integration limits. Local verification does not establish production readiness.

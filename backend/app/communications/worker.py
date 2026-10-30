@@ -29,6 +29,8 @@ class LocalAdapter:
         return {'status':'local_preview','provider_id':None}
 
 async def process(session,limit=100):
+    from ..outreach.service import process as process_outreach
+    await process_outreach(session,min(limit,10))
     events=(await session.scalars(select(NotificationEvent).where(NotificationEvent.status.in_(['pending_provider','pending'])).order_by(NotificationEvent.created_at).limit(limit).with_for_update(skip_locked=True))).all()
     for event in events:
         if event.event_type in {'offer.draft','offer.approved'}:
@@ -77,7 +79,7 @@ async def process(session,limit=100):
                 session.add(MessageDelivery(institution_id=event.institution_id,event_id=event.id,student_id=student.id,user_id=student.user_id,channel=config.channel,subject=title,body='A placement update is available in your secure portal.',category=event.event_type,status='queued',provider_payload={'template_id':template.id,'template':template.provider_template,'language':template.language,'parameters':[student.full_name if key=='student_name' else '' for key in __import__('re').findall(r'{([a-z_]+)}',template.body)]} if config.channel=='whatsapp' else None))
         event.status='inbox_processed'if student and student.user_id else'no_linked_recipient'
     await session.flush()
-    deliveries=(await session.scalars(select(MessageDelivery).where(MessageDelivery.status=='queued', (MessageDelivery.next_attempt_at.is_(None))|(MessageDelivery.next_attempt_at<=now())).order_by(MessageDelivery.created_at).limit(limit).with_for_update(skip_locked=True))).all()
+    deliveries=(await session.scalars(select(MessageDelivery).where(MessageDelivery.outreach_draft_id.is_(None),MessageDelivery.status=='queued', (MessageDelivery.next_attempt_at.is_(None))|(MessageDelivery.next_attempt_at<=now())).order_by(MessageDelivery.created_at).limit(limit).with_for_update(skip_locked=True))).all()
     for delivery in deliveries:
         config=await session.scalar(select(ChannelConfiguration).where(ChannelConfiguration.institution_id==delivery.institution_id,ChannelConfiguration.channel==delivery.channel))
         consent=await session.scalar(select(CommunicationConsent).where(CommunicationConsent.institution_id==delivery.institution_id,CommunicationConsent.student_id==delivery.student_id,CommunicationConsent.channel==delivery.channel))
@@ -128,12 +130,12 @@ async def process_external(session,limit=10):
     from ..models import User,SECTION_MODELS
     if not settings().external_delivery_enabled:return 0
     # Old in-flight submissions require human/provider reconciliation, never retry.
-    stale=(await session.scalars(select(MessageDelivery).where(MessageDelivery.status=='submitting',MessageDelivery.updated_at<now()-timedelta(minutes=5)).with_for_update(skip_locked=True))).all()
+    stale=(await session.scalars(select(MessageDelivery).where(MessageDelivery.outreach_draft_id.is_(None),MessageDelivery.status=='submitting',MessageDelivery.updated_at<now()-timedelta(minutes=5)).with_for_update(skip_locked=True))).all()
     for row in stale:row.status='reconciliation_required';row.error_code='interrupted_submission'
     await session.commit()
     count=0
     for _ in range(limit):
-        row=await session.scalar(select(MessageDelivery).join(ChannelConfiguration,(ChannelConfiguration.institution_id==MessageDelivery.institution_id)&(ChannelConfiguration.channel==MessageDelivery.channel)).where(MessageDelivery.status=='queued',ChannelConfiguration.mode=='external',ChannelConfiguration.enabled.is_(True),(MessageDelivery.next_attempt_at.is_(None))|(MessageDelivery.next_attempt_at<=now())).order_by(MessageDelivery.created_at).limit(1).with_for_update(skip_locked=True,of=MessageDelivery))
+        row=await session.scalar(select(MessageDelivery).join(ChannelConfiguration,(ChannelConfiguration.institution_id==MessageDelivery.institution_id)&(ChannelConfiguration.channel==MessageDelivery.channel)).where(MessageDelivery.outreach_draft_id.is_(None),MessageDelivery.status=='queued',ChannelConfiguration.mode=='external',ChannelConfiguration.enabled.is_(True),(MessageDelivery.next_attempt_at.is_(None))|(MessageDelivery.next_attempt_at<=now())).order_by(MessageDelivery.created_at).limit(1).with_for_update(skip_locked=True,of=MessageDelivery))
         if not row:break
         consent=await session.scalar(select(CommunicationConsent).where(CommunicationConsent.institution_id==row.institution_id,CommunicationConsent.student_id==row.student_id,CommunicationConsent.channel==row.channel,CommunicationConsent.allowed.is_(True)))
         if not consent:row.status='suppressed';row.error_code='consent_required';await session.commit();continue

@@ -5,7 +5,6 @@ import uuid
 from pathlib import Path
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form
-from fastapi.responses import FileResponse
 from pypdf import PdfReader
 from pypdf.generic import IndirectObject, DictionaryObject, ArrayObject
 from sqlalchemy import select
@@ -15,7 +14,6 @@ from ..security import current, require
 from .models import DocumentType, DocumentVersion, DocumentVerification, DocumentAccessLog, FieldPermission
 from . import service as svc
 from ..database_security import commit_access_audit
-from ..private_files import private_path
 
 router = APIRouter(prefix='/api/v1', tags=['Student documents'],dependencies=[Depends(svc.profile_mutation_guard)])
 DOCUMENT_TYPES = {'class10_marksheet': 'Class 10 marksheet', 'class12_marksheet': 'Class 12 marksheet',
@@ -47,7 +45,7 @@ async def may_download(session, actor, row):
         FieldPermission.can_read_file == True)))
 
 
-async def store(file):
+async def store(file, institution=None):
     content = await file.read(5_000_001)
     if len(content) > 5_000_000:
         raise HTTPException(413, 'Maximum document size is 5 MB')
@@ -95,6 +93,12 @@ async def store(file):
         except Exception:
             path.unlink(missing_ok=True)
             raise HTTPException(422, 'Malware scanning failed or rejected the document')
+    if institution is not None:
+        from ..drive_storage import put
+        try:
+            key = await put(content, institution, key, 'application/pdf')
+        finally:
+            path.unlink(missing_ok=True)
     return key, len(content), hashlib.sha256(content).hexdigest(), scan_status
 
 
@@ -109,7 +113,7 @@ async def upload(session, actor, owner, file, code, request, previous=None, expe
         if not rule:
             raise HTTPException(403, 'Document upload requires an explicit assistant grant')
     kind = await document_type(session, actor, code)
-    key, size, checksum, scan = await store(file)
+    key, size, checksum, scan = await store(file, actor.institution_id)
     try:
         if previous:
             await svc.optimistic(session, previous, expected_version)
@@ -136,7 +140,8 @@ async def upload(session, actor, owner, file, code, request, previous=None, expe
         if commit:await session.commit()
         return await svc.serialize(session, actor, 'documents', row)
     except Exception:
-        (Path(settings().storage_path) / key).unlink(missing_ok=True)
+        from ..drive_storage import remove
+        await remove(key, actor.institution_id)
         raise
 
 
@@ -191,10 +196,9 @@ async def download(id: UUID, request: Request, version: int | None = None, actor
         if not previous:
             raise HTTPException(404, 'Document version not found')
         key = previous.storage_key
-    path = private_path(key)
-    if not path.is_file():
-        raise HTTPException(404, 'Document file is unavailable')
-    return FileResponse(path, filename=row.filename, media_type='application/pdf', headers={'Content-Security-Policy': "sandbox; default-src 'none'"})
+    from ..drive_storage import file_response
+    return await file_response(key, actor.institution_id, row.filename)
+
 
 
 @router.post('/documents/{id}/verify')

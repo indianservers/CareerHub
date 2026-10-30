@@ -767,6 +767,8 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
       ('department', 'Department', 120),
       ('course', 'Course', 160),
       ('batch', 'Batch', 120),
+      ('linkedin_url', 'LinkedIn Profile', 150),
+      ('project_details', 'Project Details', 260),
       ('class10_percentage', '10th %', 110),
       ('class12_percentage', '12th %', 110),
       ('cgpa', 'CGPA', 110),
@@ -789,7 +791,12 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
           field: field,
           title: title,
           width: size,
-          value: (row) => row[field],
+          value: (row) => field == 'project_details'
+              ? (row['projects'] as List? ?? [])
+                    .map((p) => p['title'] ?? 'Restricted title')
+                    .join(' · ')
+              : row[field],
+          sortable: !['linkedin_url', 'project_details'].contains(field),
           editable: field == 'status' && api.can('admin.write'),
           options: field == 'status'
               ? const ['active', 'passed', 'discontinued']
@@ -822,7 +829,13 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
               ].contains(field)
               ? 'Identity'
               : 'Academic & placement',
-          cellBuilder: field == 'name' ? (_, row) => student(row) : null,
+          cellBuilder: field == 'name'
+              ? (_, row) => student(row)
+              : field == 'linkedin_url'
+              ? (_, row) => linkedInCell(row)
+              : field == 'project_details'
+              ? (_, row) => projectDetailsCell(row, compact: true)
+              : null,
         ),
     ];
   }
@@ -830,7 +843,9 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
   Future<void> advancedDirectoryFilters() async {
     final expression = await gridAdvancedFilters(
       context,
-      workspaceColumns,
+      workspaceColumns
+          .where((c) => !['linkedin_url', 'project_details'].contains(c.field))
+          .toList(),
       state['filters'],
       count: (expression, cancellation) async {
         final response = await api.request(
@@ -845,32 +860,67 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
     if (expression != null) change('filters', expression, immediate: true);
   }
 
+  Map<String, dynamic> get defaultStudentGridLayout {
+    const primary = [
+      'name',
+      'department',
+      'cgpa',
+      'active_backlogs',
+      'placement_status',
+      'completion',
+      'linkedin_url',
+      'project_details',
+    ];
+    return {
+      'hidden': [
+        for (final col in workspaceColumns)
+          if (!primary.contains(col.field)) col.field,
+      ],
+      'columns': [
+        ...primary,
+        ...workspaceColumns
+            .map((col) => col.field)
+            .where((field) => !primary.contains(field)),
+      ],
+      'widths': {
+        'name': 240.0,
+        'department': 105.0,
+        'cgpa': 85.0,
+        'active_backlogs': 110.0,
+        'placement_status': 140.0,
+        'completion': 100.0,
+      },
+      'density': 'comfortable',
+    };
+  }
+
   Widget enterpriseResults(double width) {
     workspaceSelection.token = snapshotId;
     workspaceSelection.matchingCount = snapshotCount;
     final gridColumns = workspaceColumns;
     return Column(
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            icon: const Icon(Icons.account_tree_outlined, size: 16),
-            label: const Text('Nested AND / OR criteria'),
-            onPressed: advancedDirectoryFilters,
-          ),
-        ),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            TextButton.icon(
+              icon: const Icon(Icons.account_tree_outlined, size: 16),
+              label: const Text('Nested AND / OR criteria'),
+              onPressed: advancedDirectoryFilters,
+            ),
             TextButton(
               onPressed: selectMatching,
               child: Text('Select all ${data['total']} matching students'),
             ),
-            const Spacer(),
             PopupMenuButton<String>(
               tooltip: 'Row density',
               icon: const Icon(Icons.density_small, size: 18),
               onSelected: (value) => updateGridLayout({
-                ...Map<String, dynamic>.from(state['grid_layout'] ?? {}),
+                ...Map<String, dynamic>.from(
+                  state['grid_layout'] ?? defaultStudentGridLayout,
+                ),
                 'density': value,
               }),
               itemBuilder: (_) => const [
@@ -921,11 +971,14 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
           key: directoryGridKey,
           adapter: HttpGridDataSourceAdapter('students'),
           embedded: true,
+          showColumnGroups: false,
           columns: gridColumns,
           selectionController: workspaceSelection,
           defaultView: GridViewPreset(
             'Student workspace',
-            Map<String, dynamic>.from(state['grid_layout'] ?? {}),
+            Map<String, dynamic>.from(
+              state['grid_layout'] ?? defaultStudentGridLayout,
+            ),
           ),
           controlledPage: GridPage(
             rows: List<Map<String, dynamic>>.from(
@@ -951,6 +1004,10 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
           ],
           onControlledSort: directorySort,
           onControlledFilter: (column) async {
+            if (['linkedin_url', 'project_details'].contains(column.field)) {
+              toast(context, 'Open the profile details from this column.');
+              return;
+            }
             final value = await gridFilterPopover(
               context,
               column,

@@ -24,10 +24,10 @@ async def resource(data:dict,request:Request,actor=Depends(require('companies.wr
 @router.get('/calendar')
 async def events(date_from:datetime|None=None,date_to:datetime|None=None,company_id:str|None=None,department_id:str|None=None,student_id:str|None=None,status:str='',event_type:str='',hr_contact_id:str|None=None,page:int=Query(1,ge=1),size:int=Query(1000,ge=1,le=1000),actor=Depends(require('companies.read')),session=Depends(db)):
     if date_from and not date_from.tzinfo or date_to and not date_to.tzinfo:raise HTTPException(422,'Calendar filters require timezone offsets')
-    query=select(CalendarEvent).join(Drive,Drive.id==CalendarEvent.drive_id).where(CalendarEvent.institution_id==actor.institution_id)
+    query=select(CalendarEvent).outerjoin(Drive,Drive.id==CalendarEvent.drive_id).where(CalendarEvent.institution_id==actor.institution_id)
     if date_from:query=query.where(CalendarEvent.ends_at>=date_from)
     if date_to:query=query.where(CalendarEvent.starts_at<=date_to)
-    if company_id:query=query.where(Drive.company_id==svc.student_svc.valid_id(company_id))
+    if company_id:query=query.where(func.coalesce(CalendarEvent.company_id,Drive.company_id)==svc.student_svc.valid_id(company_id))
     if status:query=query.where(CalendarEvent.status==status)
     if event_type:query=query.where(CalendarEvent.event_type==event_type)
     if hr_contact_id:query=query.where(CalendarEvent.hr_contact_id==svc.student_svc.valid_id(hr_contact_id))
@@ -80,6 +80,7 @@ async def create_event(data:CalendarInput,request:Request,actor=Depends(require(
 @router.post('/calendar/{id}/reschedule-preview')
 async def reschedule_preview(id:UUID,data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
     row=await svc.get(session,CalendarEvent,str(id),actor)
+    if row.opportunity_id:raise HTTPException(409,'Reschedule internal outreach meetings from their opportunity workspace')
     try:
         starts=datetime.fromisoformat(data['starts_at'].replace('Z','+00:00'));ends=datetime.fromisoformat(data['ends_at'].replace('Z','+00:00'))
         if starts.tzinfo is None or ends.tzinfo is None or ends<=starts:raise ValueError()
@@ -112,6 +113,7 @@ async def reschedule(id:UUID,data:dict,request:Request,actor=Depends(require('co
     if proposal.actor_id!=actor.id or proposal.event_id!=str(id):raise HTTPException(404,'Reschedule proposal not found')
     if proposal.used or proposal.expires_at.replace(tzinfo=timezone.utc)<now():raise HTTPException(409,'Proposal expired or already used; preview again')
     row=await svc.get(session,CalendarEvent,str(id),actor)
+    if row.opportunity_id:raise HTTPException(409,'Reschedule internal outreach meetings from their opportunity workspace')
     linked=await session.scalar(select(Interview).where(Interview.calendar_event_id==row.id,Interview.institution_id==actor.institution_id))
     if linked:
         from ..lifecycle.bulk import reschedule as move_interview

@@ -14,7 +14,7 @@ PUBLIC_DATA={'institutions','campuses','departments','courses','academic_batches
     'student_field_permissions','document_types','companies','company_job_openings','drive_job_roles','recruitment_drives',
     'drive_eligibility_rules','eligibility_rule_sets','eligibility_conditions','interview_rounds','calendar_resources',
     'job_opening_locations','job_opening_skills','placement_policy_versions','drive_attachments'}
-BLOCK_READ={'student_intake_attachments','report_schedules','report_runs','auth_request_budgets','user_mfa_factors','password_resets','refresh_sessions','audit_logs','communication_channels','student_import_jobs','student_intake_drafts',
+BLOCK_READ={'placement_opportunities','placement_candidate_submissions','placement_outreach_drafts','placement_outreach_approvals','placement_message_events','placement_watchlists','placement_discovery_alerts','hiring_requirements','hiring_requirement_versions','hiring_requirement_sources','placement_matching_configurations','placement_match_runs','placement_student_matches','placement_matching_activities','placement_ai_usage','company_research_briefs','recruiter_prospects','recruiter_sources','contact_verifications','recruiter_activities','recruiter_searches','recruiter_usage','recruiter_imports','company_prospects','company_prospect_sources','company_discovery_searches','company_prospect_activities','company_discovery_usage','company_prospect_imports','student_intake_attachments','report_schedules','report_runs','auth_request_budgets','user_mfa_factors','password_resets','refresh_sessions','audit_logs','communication_channels','student_import_jobs','student_intake_drafts',
     'company_notes','company_hr_contacts','company_locations','crm_follow_ups','company_saved_filters','company_export_templates',
     'company_relationship_history','company_relationship_events','placement_bulk_operations','placement_grid_tokens',
     'placement_grid_views','export_jobs','export_audit_logs','communication_batches','communication_templates'}
@@ -25,7 +25,7 @@ STUDENT_WRITE={'student_skills','student_certifications','student_projects','stu
     'student_applications','student_offer_decisions','student_eligibility_evaluations','eligibility_evaluation_details',
     'application_status_events','offer_status_events','interview_checkin_tokens','communication_consents',
     'placement_notification_events','student_change_history'}
-WORKER_WRITE={'report_schedules','report_runs','export_jobs','communication_deliveries','communication_batches','placement_notification_events','crm_follow_ups'}
+WORKER_WRITE={'placement_message_events','placement_watchlists','placement_discovery_alerts','company_relationship_events','calendar_events','company_discovery_usage','report_schedules','report_runs','export_jobs','communication_deliveries','communication_batches','placement_notification_events','crm_follow_ups'}
 
 def identifier(value):
     if not re.fullmatch(r'[a-z_][a-z0-9_]*',value):raise ValueError('Unsupported catalog identifier')

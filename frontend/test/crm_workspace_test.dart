@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:placement_officer/main.dart' as app;
 import 'package:placement_officer/core/api/client.dart';
 
@@ -120,6 +121,82 @@ class CRMAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  testWidgets(
+    'HR research backlink closes narrow-screen preview before routing',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final adapter = CRMAdapter();
+      adapter.contact['data'] = {'recruiter_prospect_id': 'prospect-1'};
+      app.api = SessionController();
+      app.api.dio.interceptors.clear();
+      app.api.dio.httpClientAdapter = adapter;
+      app.api.user = {
+        'id': 'officer',
+        'name': 'Placement Officer',
+        'permissions': ['companies.read'],
+      };
+      final router = GoRouter(
+        initialLocation: '/contacts',
+        routes: [
+          ShellRoute(
+            builder: (_, _, child) => child,
+            routes: [
+              GoRoute(
+                path: '/contacts',
+                builder: (_, _) => const app.CRMWorkspace(
+                  kind: 'contacts',
+                  initialId: 'contact-1',
+                ),
+              ),
+              GoRoute(
+                path: '/companies/recruiters/prospects/:id',
+                builder: (_, _) => const Scaffold(
+                  body: Text('Recruiter research destination'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Recruiter research'));
+      await tester.tap(find.text('Recruiter research'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recruiter research destination'), findsOneWidget);
+      expect(find.text('Contact details'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('linked HR contact opens its detail on a narrow screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    app.api = SessionController();
+    app.api.dio.interceptors.clear();
+    app.api.dio.httpClientAdapter = CRMAdapter();
+    app.api.user = {
+      'id': 'officer',
+      'name': 'Placement Officer',
+      'permissions': ['companies.read'],
+    };
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: app.CRMWorkspace(kind: 'contacts', initialId: 'contact-1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Contact details'), findsOneWidget);
+    expect(find.text('Synthetic Meera Rao'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
   for (final width in [390.0, 900.0, 1280.0, 1586.0]) {
     for (final kind in ['companies', 'contacts']) {
       testWidgets('$kind mockup workspace fits $width', (tester) async {

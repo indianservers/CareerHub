@@ -1,5 +1,221 @@
 part of '../../main.dart';
 
+class ProfileTag extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  const ProfileTag(this.label, {super.key, this.onTap});
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(4),
+      side: const BorderSide(color: Color(0xFFE0E4EC)),
+    ),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: onTap == null
+                ? const Color(0xFF536581)
+                : const Color(0xFF245DFF),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ProfileListCard extends StatelessWidget {
+  final String title;
+  final String? location, subtitle;
+  final Widget avatar;
+  final Widget? selection, trailing;
+  final List<Widget> tags, details;
+  final VoidCallback? onTap;
+  final bool selected;
+  const ProfileListCard({
+    super.key,
+    required this.title,
+    required this.avatar,
+    this.location,
+    this.subtitle,
+    this.selection,
+    this.trailing,
+    this.tags = const [],
+    this.details = const [],
+    this.onTap,
+    this.selected = false,
+  });
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Container(
+      decoration: BoxDecoration(
+        color: selected ? const Color(0xFFF0F5FF) : Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: selected ? const Color(0xFF4064FF) : const Color(0xFFE0E4EC),
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(7),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(
+              left: BorderSide(color: Color(0xFF4064FF), width: 3),
+            ),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 16,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ?selection,
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: ClipOval(child: avatar),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 2,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF10233F),
+                                ),
+                              ),
+                              if (location?.trim().isNotEmpty == true)
+                                Text(
+                                  '· $location',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    height: 1.4,
+                                    color: Color(0xFF536581),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (subtitle?.trim().isNotEmpty == true)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                subtitle!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  color: Color(0xFF536581),
+                                ),
+                              ),
+                            ),
+                          if (tags.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: tags,
+                              ),
+                            ),
+                          for (final detail in details)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: detail,
+                            ),
+                        ],
+                      ),
+                    ),
+                    ?trailing,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ImportTemplateButtons extends StatefulWidget {
+  final String path, filename;
+  final bool enabled;
+  final Map<String, dynamic> query;
+  final List<String> formats;
+  const ImportTemplateButtons({
+    super.key,
+    required this.path,
+    required this.filename,
+    this.enabled = true,
+    this.query = const {},
+    this.formats = const ['csv', 'xlsx'],
+  });
+  @override
+  State<ImportTemplateButtons> createState() => _ImportTemplateButtonsState();
+}
+
+class _ImportTemplateButtonsState extends State<ImportTemplateButtons> {
+  bool downloading = false;
+  Future<void> download(String format) async {
+    final filename = widget.filename;
+    setState(() => downloading = true);
+    try {
+      final bytes = await api.request(
+        widget.path,
+        query: {...widget.query, 'format': format},
+        responseType: ResponseType.bytes,
+      );
+      await saveDownload(List<int>.from(bytes), '$filename.$format');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final format in widget.formats)
+        OutlinedButton.icon(
+          onPressed: widget.enabled && !downloading
+              ? () => download(format)
+              : null,
+          icon: const Icon(Icons.download_outlined),
+          label: Text(
+            'Download ${format == 'xlsx' ? 'Excel' : 'CSV'} template',
+          ),
+        ),
+    ],
+  );
+}
+
 class Brand extends StatelessWidget {
   final bool light;
   const Brand({super.key, this.light = false});
@@ -18,7 +234,7 @@ class Brand extends StatelessWidget {
       const SizedBox(width: 10),
       Flexible(
         child: Text(
-          'Career Hub',
+          'CampusHub',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(

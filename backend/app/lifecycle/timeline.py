@@ -2,9 +2,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Query, File, UploadFile, Form
-from fastapi.responses import FileResponse
 from sqlalchemy import select, func
-from ..core import db, settings
+from ..core import db
 from ..security import current, require, permissions
 from ..models import Student, Company
 from ..operations import service as ops
@@ -55,12 +54,13 @@ async def timeline(id:UUID,company_id:UUID|None=None,drive_id:UUID|None=None,sta
 @router.post('/drives/{id}/attachments',status_code=201)
 async def attach(id:UUID,request:Request,file:UploadFile=File(...),shared_with_students:bool=Form(False),actor=Depends(require('companies.write')),session=Depends(db)):
     await ops.get(session,Drive,str(id),actor)
-    key,size,checksum,scan=await store(file)
+    key,size,checksum,scan=await store(file, actor.institution_id)
     try:
         row=DriveAttachment(institution_id=actor.institution_id,drive_id=str(id),filename=Path(file.filename or 'drive.pdf').name[:200],storage_key=key,checksum=checksum,shared_with_students=shared_with_students,uploaded_by=actor.id)
         session.add(row);await session.flush();ops.audit(session,request,actor,'drive.attachment',row,{'shared':shared_with_students,'scan_status':scan});await session.commit()
     except Exception:
-        (Path(settings().storage_path)/key).unlink(missing_ok=True);raise
+        from ..drive_storage import remove
+        await remove(key, actor.institution_id);raise
     return {key:value for key,value in ops.raw(row).items()if key!='storage_key'}
 
 @router.get('/drives/{id}/attachments')
@@ -80,5 +80,5 @@ async def attachment_file(id:UUID,request:Request,actor=Depends(current),session
     if 'companies.read'not in await permissions(session,actor)and(not row.shared_with_students or drive.status in {'draft','approved','scheduled'}):raise HTTPException(404,'Attachment unavailable')
     from ..database_security import commit_access_audit
     ops.audit(session,request,actor,'drive.attachment_download',row);await commit_access_audit(session)
-    from ..private_files import private_path
-    return FileResponse(private_path(row.storage_key),media_type='application/pdf',filename=row.filename)
+    from ..drive_storage import file_response
+    return await file_response(row.storage_key, actor.institution_id, row.filename)

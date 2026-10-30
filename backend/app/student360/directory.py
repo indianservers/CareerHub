@@ -35,7 +35,7 @@ for name,model,columns in [
     Index(name,*[getattr(model,column) for column in columns])
 
 MAX_SELECTION = 20000
-COLUMNS = {'student','academics','skills','placement'}
+COLUMNS = {'student','academics','skills','placement','linkedin','projects'}
 FILTER_FIELDS={'name','roll_number','registration_number','student_code','department','course','batch','graduation_year','cgpa','class10_percentage','class12_percentage','active_backlogs','historical_backlogs','documents','readiness','placement_status','completion','status','verification','application_count','interview_count','offer_count','created_at'}
 EXPORT_FIELDS=['student_code','name','roll_number','department','course','batch','class10_percentage','class12_percentage','diploma_percentage','cgpa','cgpa_scale','active_backlogs','historical_backlogs','skills','placement_status']
 
@@ -86,7 +86,7 @@ class DirectoryQuery(Strict):
     rule_version_id: UUID | None = None
     board_drive_id: UUID | None = None
     board_role_id: UUID | None = None
-    columns: list[str] = Field(default_factory=lambda: ['student','academics','skills','placement'], max_length=4)
+    columns: list[str] = Field(default_factory=lambda: ['student','academics','skills','placement','linkedin','projects'], max_length=6)
 
     @model_validator(mode='after')
     def constraints(self):
@@ -378,8 +378,26 @@ async def enrich(session, actor, rows):
         if name and name not in by_id[id]:by_id[id].append(name)
     if not await svc.is_officer(session,actor) and any(rule.section=='skills' and rule.field=='name' and rule.privacy=='confidential' for rule in await svc.policies(session,actor)):
         by_id={id:[] for id in ids}
+    officer=await svc.is_officer(session,actor)
+    rules=[] if officer else await svc.policies(session,actor)
+    roles=set() if officer else await svc.role_names(session,actor)
+    restricted=lambda section,field:any(r.section==section and r.field==field and (r.privacy=='confidential' or 'student' in roles and r.mask_for_student) for r in rules)
+    preferences=REGISTRY['placement-preferences'];projects=REGISTRY['projects']
+    linkedin={id:None for id in ids};project_rows={id:[] for id in ids};counts={id:0 for id in ids}
+    if not restricted('placement-preferences','linkedin_url'):
+        latest=select(preferences.student_id,preferences.linkedin_url,func.row_number().over(partition_by=preferences.student_id,order_by=[preferences.updated_at.desc(),preferences.id.desc()]).label('position')).where(*scoped(preferences,actor.institution_id),preferences.student_id.in_(ids)).subquery()
+        for id,url in (await session.execute(select(latest.c.student_id,latest.c.linkedin_url).where(latest.c.position==1))).all():linkedin[id]=url
+    fields=['title','description','technologies','contribution','repository_url','demo_url']
+    visible=[field for field in fields if not restricted('projects',field)]
+    if visible:
+        ranked=select(projects.student_id,*[getattr(projects,field) for field in visible],func.row_number().over(partition_by=projects.student_id,order_by=[projects.updated_at.desc(),projects.id.desc()]).label('position'),func.count().over(partition_by=projects.student_id).label('total')).where(*scoped(projects,actor.institution_id),projects.student_id.in_(ids)).subquery()
+        for record in (await session.execute(select(ranked).where(ranked.c.position<=3).order_by(ranked.c.student_id,ranked.c.position))).mappings():
+            counts[record['student_id']]=record['total'];project_rows[record['student_id']].append({field:record[field] for field in visible})
     hidden={'has_offer','relocation','has_gap'}
-    return [{**{k:v for k,v in row.items() if k not in hidden},'skills':by_id[row['id']]} for row in rows]
+    return [{**{k:v for k,v in row.items() if k not in hidden},'skills':by_id[row['id']],
+             'linkedin_url':linkedin[row['id']],'linkedin_restricted':restricted('placement-preferences','linkedin_url'),
+             'projects':project_rows[row['id']],'project_count':counts[row['id']] if visible else None,
+             'project_restricted_fields':[field for field in fields if field not in visible]} for row in rows]
 
 @router.post('/query')
 async def directory(data:DirectoryQuery,actor=Depends(require('students.read')),session=Depends(db)):

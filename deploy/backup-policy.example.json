@@ -1,0 +1,6 @@
+{
+  "local_directory": "C:/PlacementBackups/local",
+  "replica_directory": "Z:/PlacementBackups/replica",
+  "retention_days": 30,
+  "minimum_snapshots": 2
+}

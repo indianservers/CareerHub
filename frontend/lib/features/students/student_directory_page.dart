@@ -24,7 +24,14 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     'size': 25,
     'sort': 'name',
     'view': 'list',
-    'columns': ['student', 'academics', 'skills', 'placement'],
+    'columns': [
+      'student',
+      'academics',
+      'skills',
+      'placement',
+      'linkedin',
+      'projects',
+    ],
   };
   final search = TextEditingController();
   final directorySearchFocus = FocusNode();
@@ -38,7 +45,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   String? error, snapshotId, lastUrl;
   int generation = 0, snapshotCount = 0;
   int controlRevision = 0;
-  bool loading = true, actionBusy = false;
+  bool loading = true, actionBusy = false, filtersVisible = false;
   String category = 'All';
   final workspaceSelection = GridSelectionController();
   Set<String> get selected => workspaceSelection.ids;
@@ -138,7 +145,8 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       snapshotId == null ? selected.length : snapshotCount - excluded.length;
   List<dynamic> get rows => data?['items'] ?? [];
   List<String> get columns => List<String>.from(
-    state['columns'] ?? ['student', 'academics', 'skills', 'placement'],
+    state['columns'] ??
+        ['student', 'academics', 'skills', 'placement', 'linkedin', 'projects'],
   );
   Map<String, dynamic> get selection => snapshotId == null
       ? {'student_ids': selected.toList()}
@@ -924,7 +932,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
         ),
         const SizedBox(height: 5),
         InkWell(
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(10),
           onTap: () => chooseMany(key),
           child: Container(
             height: 33,
@@ -932,7 +940,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             decoration: BoxDecoration(
               color: Colors.white,
               border: Border.all(color: directoryLine),
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
@@ -1317,7 +1325,9 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            data == null ? '—' : '${data['overall'][e.$2]}',
+                            data == null
+                                ? '—'
+                                : workspaceCount(data['overall'][e.$2]),
                             style: const TextStyle(
                               fontSize: 26,
                               fontWeight: FontWeight.w700,
@@ -1734,142 +1744,335 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       ),
     ],
   );
-  Widget resultsTable(double width) {
-    final showAcademic = columns.contains('academics'),
-        showSkills = columns.contains('skills'),
-        showPlacement = columns.contains('placement');
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: directoryLine),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Row(
-              children: [
-                Checkbox(
-                  semanticLabel: 'Select all students on this page',
-                  value:
-                      rows.isNotEmpty &&
-                      rows.every((r) => rowSelected(r['id'])),
-                  onChanged: loading
-                      ? null
-                      : (yes) => setState(() {
-                          for (final r in rows) {
-                            if (snapshotId != null) {
-                              yes == true
-                                  ? excluded.remove(r['id'])
-                                  : excluded.add(r['id']);
-                            } else {
-                              yes == true
-                                  ? selected.add(r['id'])
-                                  : selected.remove(r['id']);
-                            }
-                          }
-                        }),
-                ),
-                const Expanded(
-                  child: Text(
-                    'Select this page to shortlist or export',
-                    style: TextStyle(fontSize: 11, color: muted),
-                  ),
-                ),
-                if (data['total'] > rows.length)
-                  TextButton(
-                    onPressed: actionBusy ? null : selectMatching,
-                    child: Text(
-                      'Select all ${data['total']} matches',
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Container(
-            color: const Color(0xFFF1F5FB),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                const SizedBox(width: 34),
-                Expanded(flex: 4, child: sortableHeader('Student', 'name')),
-                if (showAcademic)
-                  Expanded(flex: 2, child: sortableHeader('Academics', 'cgpa')),
-                if (showSkills)
-                  const Expanded(
-                    flex: 3,
-                    child: Text(
-                      'Skills',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                if (showPlacement)
-                  const Expanded(
-                    flex: 2,
-                    child: Text(
-                      'Placement',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                const SizedBox(
-                  width: 136,
-                  child: Text(
-                    'Actions',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          for (final (index, row) in rows.indexed)
-            Container(
-              height: 72,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: rowSelected(row['id'])
-                    ? const Color(0xFFEDF4FF)
-                    : index.isOdd
-                    ? const Color(0xFFF8FAFD)
-                    : Colors.white,
-                border: const Border(top: BorderSide(color: directoryLine)),
-              ),
-              child: Row(
+  Widget linkedInCell(dynamic row) {
+    if (row['linkedin_restricted'] == true) {
+      return const Text(
+        'Restricted',
+        style: TextStyle(fontSize: 11, color: muted),
+      );
+    }
+    final url = Uri.tryParse('${row['linkedin_url'] ?? ''}');
+    if (url == null ||
+        !['https', 'http'].contains(url.scheme) ||
+        url.host.isEmpty) {
+      return const Text(
+        'Not added',
+        style: TextStyle(fontSize: 11, color: muted),
+      );
+    }
+    return ProfileTag(
+      'LinkedIn',
+      onTap: () => discoveryOpenUrl(context, url.toString()),
+    );
+  }
+
+  Widget projectDetailsCell(dynamic row, {bool compact = false}) {
+    final projects = List<Map<String, dynamic>>.from(
+      (row['projects'] as List? ?? []).map((p) => Map<String, dynamic>.from(p)),
+    );
+    if (row['project_count'] == null) {
+      return const Text(
+        'Not available',
+        style: TextStyle(fontSize: 11, color: muted),
+      );
+    }
+    if (row['project_count'] == 0) {
+      return const Text(
+        'No projects recorded',
+        style: TextStyle(fontSize: 11, color: muted),
+      );
+    }
+    return InkWell(
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Project Details'),
+          content: SizedBox(
+            width: 620,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 34,
-                    child: Checkbox(
-                      semanticLabel:
-                          'Select ${row['name'] ?? row['roll_number'] ?? 'student'}',
-                      value: rowSelected(row['id']),
-                      onChanged: (v) => selectRow(row['id'], v == true),
-                    ),
+                  Text(
+                    '${row['project_count']} recorded projects · latest ${projects.length} shown',
                   ),
-                  Expanded(flex: 4, child: student(row)),
-                  if (showAcademic) Expanded(flex: 2, child: academics(row)),
-                  if (showSkills) Expanded(flex: 3, child: skillChips(row)),
-                  if (showPlacement)
-                    Expanded(
-                      flex: 2,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: status(row),
+                  for (final project in projects)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${project['title'] ?? 'Restricted project title'}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          for (final key in [
+                            'description',
+                            'technologies',
+                            'contribution',
+                          ])
+                            if (project[key] != null &&
+                                '${project[key]}'.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 5),
+                                child: Text(
+                                  '${fieldLabel(key)}: ${project[key]}',
+                                ),
+                              ),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final key in ['repository_url', 'demo_url'])
+                                if (project[key] != null &&
+                                    Uri.tryParse('${project[key]}')
+                                            ?.hasAuthority ==
+                                        true &&
+                                    ['https', 'http'].contains(
+                                      Uri.tryParse('${project[key]}')?.scheme,
+                                    ))
+                                  ProfileTag(
+                                    key == 'repository_url'
+                                        ? 'Repository'
+                                        : 'Demo',
+                                    onTap: () =>
+                                        discoveryOpenUrl(context, project[key]),
+                                  ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                  SizedBox(width: 136, child: rowActions(row)),
                 ],
               ),
             ),
-          pagination(),
-        ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Close'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialog);
+                profile(row['id'], 'projects');
+              },
+              child: const Text('Open all projects'),
+            ),
+          ],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${row['project_count']} projects · View details',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: directoryAccent, fontSize: 11),
+            ),
+            if (!compact)
+              Text(
+                projects
+                    .map((p) => p['title'] ?? 'Restricted title')
+                    .join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget resultsTable(double width) {
+    final showAcademic = columns.contains('academics'),
+        showSkills = columns.contains('skills'),
+        showPlacement = columns.contains('placement'),
+        showLinkedin = columns.contains('linkedin'),
+        showProjects = columns.contains('projects');
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(
+        width: math.max(width, showLinkedin || showProjects ? 1280.0 : width),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: directoryLine),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      semanticLabel: 'Select all students on this page',
+                      value:
+                          rows.isNotEmpty &&
+                          rows.every((r) => rowSelected(r['id'])),
+                      onChanged: loading
+                          ? null
+                          : (yes) => setState(() {
+                              for (final r in rows) {
+                                if (snapshotId != null) {
+                                  yes == true
+                                      ? excluded.remove(r['id'])
+                                      : excluded.add(r['id']);
+                                } else {
+                                  yes == true
+                                      ? selected.add(r['id'])
+                                      : selected.remove(r['id']);
+                                }
+                              }
+                            }),
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Select this page to shortlist or export',
+                        style: TextStyle(fontSize: 11, color: muted),
+                      ),
+                    ),
+                    if (data['total'] > rows.length)
+                      TextButton(
+                        onPressed: actionBusy ? null : selectMatching,
+                        child: Text(
+                          'Select all ${data['total']} matches',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Container(
+                color: const Color(0xFFF1F5FB),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 34),
+                    Expanded(flex: 4, child: sortableHeader('Student', 'name')),
+                    if (showAcademic)
+                      Expanded(
+                        flex: 2,
+                        child: sortableHeader('Academics', 'cgpa'),
+                      ),
+                    if (showSkills)
+                      const Expanded(
+                        flex: 3,
+                        child: Text(
+                          'Skills',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    if (showPlacement)
+                      const Expanded(
+                        flex: 2,
+                        child: Text(
+                          'Placement',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    if (showLinkedin)
+                      const Expanded(
+                        flex: 2,
+                        child: Text(
+                          'LinkedIn Profile',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    if (showProjects)
+                      const Expanded(
+                        flex: 3,
+                        child: Text(
+                          'Project Details',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(
+                      width: 136,
+                      child: Text(
+                        'Actions',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final (index, row) in rows.indexed)
+                Container(
+                  height: 72,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: rowSelected(row['id'])
+                        ? const Color(0xFFEDF4FF)
+                        : index.isOdd
+                        ? const Color(0xFFF8FAFD)
+                        : Colors.white,
+                    border: const Border(top: BorderSide(color: directoryLine)),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 34,
+                        child: Checkbox(
+                          semanticLabel:
+                              'Select ${row['name'] ?? row['roll_number'] ?? 'student'}',
+                          value: rowSelected(row['id']),
+                          onChanged: (v) => selectRow(row['id'], v == true),
+                        ),
+                      ),
+                      Expanded(flex: 4, child: student(row)),
+                      if (showAcademic)
+                        Expanded(flex: 2, child: academics(row)),
+                      if (showSkills) Expanded(flex: 3, child: skillChips(row)),
+                      if (showPlacement)
+                        Expanded(
+                          flex: 2,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: status(row),
+                          ),
+                        ),
+                      if (showLinkedin)
+                        Expanded(flex: 2, child: linkedInCell(row)),
+                      if (showProjects)
+                        Expanded(flex: 3, child: projectDetailsCell(row)),
+                      SizedBox(width: 136, child: rowActions(row)),
+                    ],
+                  ),
+                ),
+              pagination(),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1886,58 +2089,54 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
         ),
       Wrap(
         spacing: 12,
-        runSpacing: 12,
+        runSpacing: 4,
         children: [
           for (final row in rows)
             SizedBox(
               width: width > 720 ? (width - 12) / 2 : width,
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: rowSelected(row['id'])
-                      ? const Color(0xFFEDF4FF)
-                      : Colors.white,
-                  border: Border.all(
-                    color: rowSelected(row['id'])
-                        ? directoryAccent
-                        : directoryLine,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
+              child: ProfileListCard(
+                title: row['name'],
+                avatar: avatar(row),
+                location: [
+                  row['department'],
+                  row['graduation_year'] ?? row['batch'],
+                ].where((v) => v != null && '$v'.isNotEmpty).join(' · '),
+                subtitle: text(
+                  row['student_code'],
+                  missing: row['roll_number'],
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Checkbox(
-                          semanticLabel:
-                              'Select ${row['name'] ?? row['roll_number'] ?? 'student'}',
-                          value: rowSelected(row['id']),
-                          onChanged: (v) => selectRow(row['id'], v == true),
-                        ),
-                        Expanded(child: student(row)),
-                      ],
-                    ),
-                    const Divider(height: 24),
+                selected: rowSelected(row['id']),
+                selection: Checkbox(
+                  semanticLabel:
+                      'Select ${row['name'] ?? row['roll_number'] ?? 'student'}',
+                  value: rowSelected(row['id']),
+                  onChanged: (v) => selectRow(row['id'], v == true),
+                ),
+                onTap: () => previewStudent(row['id']),
+                tags: [
+                  if (columns.contains('linkedin')) linkedInCell(row),
+                  ProfileTag('Open profile', onTap: () => profile(row['id'])),
+                  if (columns.contains('skills'))
+                    for (final skill in (row['skills'] as List? ?? []).take(3))
+                      ProfileTag('$skill'),
+                  if (columns.contains('skills') &&
+                      (row['skills'] as List? ?? []).length > 3)
+                    ProfileTag('+${(row['skills'] as List).length - 3} skills'),
+                ],
+                details: [
+                  if (columns.contains('projects')) projectDetailsCell(row),
+                  if (columns.contains('academics') ||
+                      columns.contains('placement'))
                     Wrap(
                       spacing: 18,
-                      runSpacing: 12,
+                      runSpacing: 10,
                       children: [
                         if (columns.contains('academics')) academics(row),
                         if (columns.contains('placement')) status(row),
                       ],
                     ),
-                    if (columns.contains('skills'))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 14),
-                        child: skillChips(row),
-                      ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: rowActions(row),
-                    ),
-                  ],
-                ),
+                ],
+                trailing: rowActions(row),
               ),
             ),
         ],
@@ -2112,10 +2311,23 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final key in ['student', 'academics', 'skills', 'placement'])
+              for (final key in [
+                'student',
+                'academics',
+                'skills',
+                'placement',
+                'linkedin',
+                'projects',
+              ])
                 CheckboxListTile(
                   value: chosen.contains(key),
-                  title: Text(fieldLabel(key)),
+                  title: Text(
+                    key == 'linkedin'
+                        ? 'LinkedIn Profile'
+                        : key == 'projects'
+                        ? 'Project Details'
+                        : fieldLabel(key),
+                  ),
                   onChanged: key == 'student'
                       ? null
                       : (v) => update(
@@ -2194,15 +2406,13 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           runSpacing: 10,
           children: [
             SizedBox(
-              width: width > 700 ? math.max(300, width - 285) : width,
-              child: TextField(
+              width: width > 900 ? width - 285 : width,
+              child: WorkspaceSearchField(
                 controller: search,
                 focusNode: directorySearchFocus,
-                decoration: const InputDecoration(
-                  labelText: 'Search students',
-                  prefixIcon: Icon(Icons.search, size: 20),
-                  hintText: 'Search by name, student ID, roll number, email or skill…',
-                ),
+                loading: loading,
+                label: 'Search students',
+                hint: 'Search by name, roll number, email or skill…',
                 onChanged: (v) => change('q', v),
                 onSubmitted: (_) => fetch(),
               ),
@@ -2248,7 +2458,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   TextSpan(
                     text: loading
                         ? 'Updating results…'
-                        : '${data?['total'] ?? 0} matching students ',
+                        : '${workspaceCount(data?['total'] ?? 0)} matching students ',
                     style: const TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w700,
@@ -2257,7 +2467,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   TextSpan(
                     text: data == null
                         ? ''
-                        : 'of ${data['overall']['total']} students',
+                        : 'of ${workspaceCount(data['overall']['total'])} students',
                     style: const TextStyle(color: muted, fontSize: 11),
                   ),
                 ],
@@ -2493,7 +2703,12 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           else
             state['view'] == 'compact' || state['view'] == '360'
                 ? compactResults(width)
-                : width < 760 || state['view'] == 'cards'
+                : width <
+                          (columns.contains('linkedin') ||
+                                  columns.contains('projects')
+                              ? 1100
+                              : 760) ||
+                      state['view'] == 'cards'
                 ? resultsCards(width)
                 : state['view'] == 'grid'
                 ? enterpriseResults(width)
@@ -2503,81 +2718,17 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       ],
     ),
   );
-  Widget sidebar() => Material(
-    color: const Color(0xFF132941),
-    child: Container(
-      width: 220,
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 7),
-      child: ListView(
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 13, bottom: 18),
-            child: Row(
-              children: [
-                Icon(Icons.school, color: Color(0xFF367EFF), size: 39),
-                SizedBox(width: 12),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Career Hub',
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                      SizedBox(height: 3),
-                      Text(
-                        'Placements Made Possible',
-                        style: TextStyle(fontSize: 9, color: Color(0xFFCDD9EB)),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(color: Color(0xFF22394E)),
-          const SizedBox(height: 9),
-          for (final item in [
-            ('Dashboard', Icons.home_outlined, '/'),
-            ('Students', Icons.people_outline, '/students'),
-            ('Companies', Icons.business_outlined, '/companies'),
-            ('Drives', Icons.calendar_today_outlined, '/drives'),
-            ('Interviews', Icons.forum_outlined, '/interviews'),
-            ('Reports', Icons.bar_chart_outlined, '/reports'),
-            ('Settings', Icons.settings_outlined, '/settings'),
-          ].where((entry) => canOpenWorkspace(entry.$3)))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                dense: true,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                tileColor: item.$3 == '/students'
-                    ? const Color(0xFF204E98)
-                    : Colors.transparent,
-                leading: Icon(item.$2, color: Colors.white, size: 22),
-                title: Text(
-                  item.$1,
-                  style: const TextStyle(fontSize: 13, color: Colors.white),
-                ),
-                onTap: () => context.go(item.$3),
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Text(
-              api.user?['name'] ?? 'Placement workspace',
-              style: const TextStyle(color: Colors.white70, fontSize: 11),
-            ),
-          ),
-        ],
-      ),
-    ),
+  Widget sidebar() => WorkspaceRail(
+    selected: '/students',
+    destinations: const [
+      ('Overview', Icons.dashboard_outlined, '/'),
+      ('Students', Icons.people_outline, '/students'),
+      ('Companies', Icons.business_outlined, '/companies'),
+      ('Placement drives', Icons.work_outline, '/drives'),
+      ('Interviews', Icons.forum_outlined, '/interviews'),
+      ('Reports', Icons.bar_chart_outlined, '/reports'),
+      ('Settings', Icons.settings_outlined, '/settings'),
+    ],
   );
   Future<void> importStudents() async {
     await showDialog<void>(
@@ -2607,20 +2758,20 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     }
     return Theme(
       data: Theme.of(context).copyWith(
-        scaffoldBackgroundColor: const Color(0xFFF3F7FC),
+        scaffoldBackgroundColor: workspaceSurface,
         inputDecorationTheme: const InputDecorationTheme(
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(5)),
+            borderRadius: BorderRadius.all(Radius.circular(10)),
             borderSide: BorderSide(color: directoryLine),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(5)),
+            borderRadius: BorderRadius.all(Radius.circular(10)),
             borderSide: BorderSide(color: directoryLine),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(5)),
+            borderRadius: BorderRadius.all(Radius.circular(10)),
             borderSide: BorderSide(color: directoryAccent),
           ),
           contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -2630,7 +2781,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             foregroundColor: directoryAccent,
             side: const BorderSide(color: Color(0xFF7D9FFF)),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(10),
             ),
             textStyle: const TextStyle(fontSize: 12),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
@@ -2727,6 +2878,43 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                         spacing: 10,
                                         runSpacing: 8,
                                         children: [
+                                          if (canUseIntelligence)
+                                            OutlinedButton.icon(
+                                              onPressed: () {
+                                                if (snapshotId != null) {
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                        const SnackBar(
+                                                          content: Text(
+                                                            'Choose a cohort in Company Fit; the current all-results snapshot is not transferred.',
+                                                          ),
+                                                        ),
+                                                      );
+                                                }
+                                                intelligenceState['cohort-navigation:${api.user?['id']}'] =
+                                                    {
+                                                      'cohort':
+                                                          selected.isNotEmpty &&
+                                                              snapshotId == null
+                                                          ? {
+                                                              'student_ids':
+                                                                  selected
+                                                                      .toList(),
+                                                            }
+                                                          : <String, dynamic>{},
+                                                    };
+                                                context.go(
+                                                  '/companies/fit?cohort=selected',
+                                                );
+                                              },
+                                              icon: const Icon(
+                                                Icons.travel_explore,
+                                                size: 17,
+                                              ),
+                                              label: const Text(
+                                                'Find Suitable Companies',
+                                              ),
+                                            ),
                                           if (api.can('admin.write'))
                                             OutlinedButton.icon(
                                               onPressed: importStudents,
@@ -2770,25 +2958,32 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                 const SizedBox(height: 8),
                                 summaryCards(workspace.maxWidth),
                                 const SizedBox(height: 16),
-                                if (!desktop)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: OutlinedButton.icon(
-                                      onPressed: () => scaffold.currentState
-                                          ?.openEndDrawer(),
-                                      icon: const Icon(Icons.tune, size: 18),
-                                      label: Text(
-                                        'Advanced filters (${activeKeys.length})',
-                                      ),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: OutlinedButton.icon(
+                                    onPressed: () {
+                                      if (desktop) {
+                                        setState(
+                                          () =>
+                                              filtersVisible = !filtersVisible,
+                                        );
+                                      } else {
+                                        scaffold.currentState?.openEndDrawer();
+                                      }
+                                    },
+                                    icon: const Icon(Icons.tune, size: 18),
+                                    label: Text(
+                                      '${desktop && filtersVisible ? 'Hide filters' : 'Advanced filters'} (${activeKeys.length})',
                                     ),
                                   ),
+                                ),
                                 Expanded(
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      if (desktop) ...[
-                                        SizedBox(width: 300, child: filters()),
+                                      if (desktop && filtersVisible) ...[
+                                        SizedBox(width: 280, child: filters()),
                                         const SizedBox(width: 14),
                                       ],
                                       Expanded(
@@ -3219,6 +3414,14 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
                         },
                   icon: const Icon(Icons.download, size: 18),
                   label: const Text('Download Excel template'),
+                ),
+                ImportTemplateButtons(
+                  path: '/v1/students/import/template',
+                  filename:
+                      'student360-${sheet.toLowerCase().replaceAll(' ', '-')}-template',
+                  query: {'sheet': sheet},
+                  formats: const ['csv'],
+                  enabled: !busy,
                 ),
                 FilledButton.icon(
                   onPressed: busy ? null : preview,

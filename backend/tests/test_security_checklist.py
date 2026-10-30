@@ -72,7 +72,13 @@ async def test_api_role_denial_matrix_and_no_record_existence_leaks(client):
 
 async def test_all_nonpublic_api_operations_require_authentication(client):
     public = {'/api/health','/api/auth/mfa/verify','/api/auth/login','/api/auth/logout','/api/auth/refresh','/api/auth/reset-request','/api/auth/reset-password',
-              '/api/v1/communications/webhooks/whatsapp'}
+                  '/api/v1/communications/webhooks/whatsapp',
+                      # Local fixture callback authenticates with bounded HMAC, never a user bearer.
+                      '/api/v1/outreach/test-webhook',
+                  # OAuth redirects cannot carry the app's bearer token. This
+                  # callback only stages an expiring code; authenticated,
+                  # initiating-officer-only completion establishes credentials.
+                  '/api/v1/storage/google-drive/callback'}
     client.headers.pop('Authorization',None)
     # New FastAPI versions can defer included routers; OpenAPI expands them.
     for original,operations in app.openapi()['paths'].items():

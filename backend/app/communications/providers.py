@@ -28,6 +28,9 @@ class SMTPAdapter:
         config=settings()
         if not config.smtp_host:raise RuntimeError('SMTP is not configured')
         message=self.prepare(recipient,subject,body)
+        if kwargs.get('html_body'):message.add_alternative(kwargs['html_body'],subtype='html')
+        for content,mime,filename in kwargs.get('attachments',[]):
+            main,sub=mime.split('/',1);message.add_attachment(content,maintype=main,subtype=sub,filename=filename)
         if kwargs.get('attachment'):
             content,mime,filename=kwargs['attachment']
             main,sub=mime.split('/',1);message.add_attachment(content,maintype=main,subtype=sub,filename=filename)

@@ -19,12 +19,12 @@ class PlacementDesignTokens extends ThemeExtension<PlacementDesignTokens> {
   final Color background, border, purple, success, warning;
   final double radius, compactRow, comfortableRow, spaciousRow;
   const PlacementDesignTokens({
-    this.background = const Color(0xFFF5F6FA),
+    this.background = const Color(0xFFF8FAFD),
     this.border = const Color(0xFFE2E7F0),
     this.purple = const Color(0xFF7952CB),
     this.success = const Color(0xFF087F5B),
     this.warning = const Color(0xFF8C5B00),
-    this.radius = 10,
+    this.radius = 12,
     this.compactRow = 38,
     this.comfortableRow = 46,
     this.spaciousRow = 54,

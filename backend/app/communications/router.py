@@ -132,7 +132,7 @@ async def batch(data:MessageInput,request:Request,actor=Depends(require('compani
 
 @router.get('/history')
 async def history(page:int=Query(1,ge=1),actor=Depends(require('companies.read')),session=Depends(db)):
-    query=select(MessageDelivery).where(MessageDelivery.institution_id==actor.institution_id)
+    query=select(MessageDelivery).where(MessageDelivery.institution_id==actor.institution_id,MessageDelivery.outreach_draft_id.is_(None),MessageDelivery.alert_id.is_(None))
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
     rows=(await session.scalars(query.order_by(MessageDelivery.created_at.desc()).offset((page-1)*50).limit(50))).all()
     visible_names=await svc.names_visible(session,actor)
@@ -151,6 +151,7 @@ async def consent(data:ConsentInput,request:Request,actor=Depends(current),sessi
 @router.get('/inbox')
 async def inbox(page:int=Query(1,ge=1),actor=Depends(current),session=Depends(db)):
     query=select(MessageDelivery).where(MessageDelivery.institution_id==actor.institution_id,MessageDelivery.user_id==actor.id,MessageDelivery.channel=='in_app',MessageDelivery.status=='available')
+    if 'companies.read' not in await permissions(session,actor):query=query.where(MessageDelivery.alert_id.is_(None))
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
     unread=await session.scalar(select(func.count()).select_from(query.where(MessageDelivery.read_at.is_(None)).subquery()))
     rows=(await session.scalars(query.order_by(MessageDelivery.created_at.desc()).offset((page-1)*50).limit(50))).all()
@@ -160,11 +161,18 @@ async def inbox(page:int=Query(1,ge=1),actor=Depends(current),session=Depends(db
 async def read(id:UUID,actor=Depends(current),session=Depends(db)):
     row=await session.get(MessageDelivery,str(id))
     if not row or row.institution_id!=actor.institution_id or row.user_id!=actor.id or row.channel!='in_app':raise HTTPException(404,'Notification not found')
-    row.read_at=now();await session.commit();return {'read':True}
+    if row.alert_id and 'companies.read' not in await permissions(session,actor):raise HTTPException(404,'Notification not found')
+    row.read_at=now()
+    if row.alert_id:
+        from ..outreach.models import Alert
+        alert=await session.get(Alert,row.alert_id)
+        if alert and alert.user_id==actor.id and alert.institution_id==actor.institution_id:alert.read_at=row.read_at
+    await session.commit();return {'read':True}
 
 @router.post('/deliveries/{id}/retry')
 async def retry(id:UUID,actor=Depends(require('companies.write')),session=Depends(db)):
     row=await ops.get(session,MessageDelivery,str(id),actor,True)
+    if row.outreach_draft_id and 'outreach.send' not in await permissions(session,actor):raise HTTPException(403,'Outreach sending permission required')
     if row.status!='failed' or row.attempts>=3:raise HTTPException(409,'Only failed messages below the retry limit may be retried')
     if row.provider_id:raise HTTPException(409,'Provider reconciliation is required; external retry is disabled in local mode')
     from datetime import timedelta

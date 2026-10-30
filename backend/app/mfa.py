@@ -10,7 +10,7 @@ from sqlalchemy import String,ForeignKey,JSON,select,update
 from sqlalchemy.orm import Mapped,mapped_column
 from .core import Base,db,settings
 from .models import Scoped,User,Refresh,now
-from .security import current,hasher,issue,guard_origin
+from .security import current,hasher,issue,guard_origin,permissions
 from .operations.service import audit
 
 class MFAFactor(Scoped,Base):
@@ -39,6 +39,21 @@ def totp(secret,step,digits=6):
     offset=digest[-1]&15
     return str((struct.unpack('>I',digest[offset:offset+4])[0]&0x7fffffff)%10**digits).zfill(digits)
 
+def consume_code(factor,code):
+    if code.isdigit() and len(code)==6:
+        secret=cipher().decrypt(factor.secret.encode()).decode()
+        step=int(time.time())//30
+        for candidate in [step-1,step,step+1]:
+            if candidate>factor.last_step and hmac.compare_digest(totp(secret,candidate),code):
+                factor.last_step=candidate
+                return True
+    elif factor.enabled:
+        digest=hashlib.sha256(code.encode()).hexdigest()
+        if digest in factor.recovery_hashes:
+            factor.recovery_hashes=[v for v in factor.recovery_hashes if not hmac.compare_digest(v,digest)]
+            return True
+    return False
+
 async def challenge(session,user,remember=True):
     factor=await session.scalar(select(MFAFactor).where(MFAFactor.user_id==user.id).with_for_update())
     enrollment=None
@@ -58,7 +73,7 @@ async def challenge(session,user,remember=True):
 @router.get('/status')
 async def status(user=Depends(current),session=Depends(db)):
     factor=await session.scalar(select(MFAFactor).where(MFAFactor.user_id==user.id))
-    return {'enabled':bool(factor and factor.enabled),'required_for_staff':settings().require_staff_mfa,'configured':bool(settings().mfa_encryption_key)}
+    return {'enabled':bool(factor and factor.enabled),'required_for_staff':settings().require_staff_mfa,'configured':bool(settings().mfa_encryption_key),'recovery_codes_remaining':len(factor.recovery_hashes) if factor and factor.enabled else 0,'can_disable':not (settings().require_staff_mfa and bool((await permissions(session,user))-{'self.read','self.write'}))}
 
 @router.post('/enroll')
 async def enroll(data:PasswordProof,request:Request,user=Depends(current),session=Depends(db)):
@@ -83,17 +98,7 @@ async def verify(data:Proof,request:Request,response:Response,session=Depends(db
     factor=await session.scalar(select(MFAFactor).where(MFAFactor.user_id==user.id).with_for_update())
     if not factor or factor.challenge_id!=claims['jti']:raise HTTPException(401,'MFA challenge is unavailable or already used')
     if claims.get('enrollment') and factor.enabled:raise HTTPException(401,'Enrollment challenge was already used')
-    valid=False
-    step=int(time.time())//30
-    if data.code.isdigit() and len(data.code)==6:
-        secret=cipher().decrypt(factor.secret.encode()).decode()
-        for candidate in [step-1,step,step+1]:
-            if candidate>factor.last_step and hmac.compare_digest(totp(secret,candidate),data.code):
-                factor.last_step=candidate;valid=True;break
-    elif factor.enabled:
-        digest=hashlib.sha256(data.code.encode()).hexdigest()
-        if digest in factor.recovery_hashes:
-            factor.recovery_hashes=[v for v in factor.recovery_hashes if not hmac.compare_digest(v,digest)];valid=True
+    valid=consume_code(factor,data.code)
     if not valid:
         user.failures+=1
         if user.failures>=5:user.locked_until=now()+timedelta(minutes=15)
@@ -111,3 +116,42 @@ async def verify(data:Proof,request:Request,response:Response,session=Depends(db
     result=await issue(session,user,response,remember=claims.get('remember',True),mfa_verified=True)
     if codes:result['recovery_codes']=codes
     return result
+
+
+class ManagementProof(PasswordProof):
+    code:str=Field(min_length=6,max_length=100)
+
+async def management_proof(data,request,user,session):
+    guard_origin(request)
+    from .auth_limits import enforce
+    await enforce(session,request,'mfa-manage',5)
+    user=await session.scalar(select(User).where(User.id==user.id).with_for_update().execution_options(populate_existing=True))
+    factor=await session.scalar(select(MFAFactor).where(MFAFactor.user_id==user.id).with_for_update())
+    if not factor or not factor.enabled:raise HTTPException(409,'Set up an authenticator first')
+    valid=False
+    if user.active and not (user.locked_until and user.locked_until.replace(tzinfo=timezone.utc)>now()):
+        try:valid=hasher.verify(user.password_hash,data.password)
+        except Exception:pass
+    if not valid or not consume_code(factor,data.code):
+        user.failures+=1
+        if user.failures>=5:user.locked_until=now()+timedelta(minutes=15)
+        await session.commit();raise HTTPException(401,'Invalid password or authentication code')
+    factor.challenge_id=None;user.failures=0;user.locked_until=None
+    return user,factor
+
+@router.post('/recovery-codes')
+async def renew_codes(data:ManagementProof,request:Request,user=Depends(current),session=Depends(db)):
+    user,factor=await management_proof(data,request,user,session)
+    codes=[secrets.token_hex(8) for _ in range(10)]
+    factor.recovery_hashes=[hashlib.sha256(v.encode()).hexdigest() for v in codes]
+    audit(session,request,user,'auth.mfa_recovery_codes_renewed',user)
+    await session.commit();return {'recovery_codes':codes}
+
+@router.post('/disable')
+async def disable(data:ManagementProof,request:Request,user=Depends(current),session=Depends(db)):
+    if settings().require_staff_mfa and bool((await permissions(session,user))-{'self.read','self.write'}):raise HTTPException(403,'Institution policy requires MFA for staff')
+    user,factor=await management_proof(data,request,user,session)
+    await session.delete(factor)
+    await session.execute(update(Refresh).where(Refresh.user_id==user.id).values(revoked=True))
+    audit(session,request,user,'auth.mfa_disabled',user)
+    await session.commit();return {'enabled':False,'sign_in_required':True}

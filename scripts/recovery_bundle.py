@@ -46,8 +46,9 @@ def main():
         if args.action=='backup':
             if not args.application_stopped:parser.error('Stop API and workers first, then pass --application-stopped for a consistent database/files backup')
             storage=Path(settings().storage_path).resolve(strict=True)
+            vault=Path(settings().google_drive_credentials_path).resolve()
             target=args.path.resolve()
-            if target.is_relative_to(storage):raise RuntimeError('Keep backups outside private storage')
+            if target.is_relative_to(storage) or target.is_relative_to(vault):raise RuntimeError('Keep backups outside private storage and the Drive vault')
             if target.exists():raise RuntimeError('Backup target already exists')
             url=make_url(settings().migration_database_url or settings().database_url)
             tools=Path(os.environ['PG_BIN']);dump=work/'database.dump'
@@ -57,10 +58,11 @@ def main():
             archive=work/'bundle.tar'
             with tarfile.open(archive,'w') as tar:
                 tar.add(dump,arcname='database.dump')
-                for path in sorted(storage.rglob('*')):
-                    if path.is_symlink():raise RuntimeError('Storage must not contain symbolic links')
-                    if not path.is_file():continue
-                    name='storage/'+path.relative_to(storage).as_posix();manifest['files'][name]=digest(path);tar.add(path,arcname=name,recursive=False)
+                for prefix,root in [('storage',storage),('drive-vault',vault)]:
+                    for path in sorted(root.rglob('*')):
+                        if path.is_symlink():raise RuntimeError('Storage must not contain symbolic links')
+                        if not path.is_file():continue
+                        name=prefix+'/'+path.relative_to(root).as_posix();manifest['files'][name]=digest(path);tar.add(path,arcname=name,recursive=False)
                 metadata=work/'manifest.json';metadata.write_text(json.dumps(manifest),encoding='utf-8');tar.add(metadata,arcname='manifest.json')
             try:encrypt(archive,target)
             except Exception:

@@ -8,6 +8,7 @@ class PlacementDataGrid<T> extends StatefulWidget {
   final List<GridActionDefinition<T>> actions;
   final Map<String, dynamic> initialQuery;
   final bool embedded;
+  final bool showColumnGroups;
   final GridPermissionPolicy? permissions;
   final GridExportConfiguration? exportConfiguration;
   final GridSelectionController? selectionController;
@@ -27,6 +28,7 @@ class PlacementDataGrid<T> extends StatefulWidget {
     this.actions = const [],
     this.initialQuery = const {},
     this.embedded = false,
+    this.showColumnGroups = true,
     this.permissions,
     this.exportConfiguration,
     this.selectionController,
@@ -781,6 +783,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                     pins[c.field] == null && c.field == 'name'
               ? TrinaColumnFrozen.start
               : TrinaColumnFrozen.none,
+          enableSorting: c.sortable,
           enableRowChecked: false,
           enableFilterMenuItem: false,
           sort:
@@ -799,7 +802,11 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
               children: [
                 Expanded(
                   child: Tooltip(
-                    message: c.tooltip ?? '${c.title} · sort entire result set',
+                    message:
+                        c.tooltip ??
+                        (c.sortable
+                            ? '${c.title} · sort entire result set'
+                            : c.title),
                     child:
                         c.headerBuilder?.call(context) ??
                         Text(
@@ -882,62 +889,66 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
         enableFilterMenuItem: false,
         renderer: (ctx) {
           final row = ctx.row.data as T;
-          return PopupMenuButton<String>(
-            tooltip: 'Row actions',
-            onSelected: (value) {
-              if (value == 'preview') {
-                previewRow(row);
-              } else if (value == 'company') {
-                context.go(
-                  '/companies/${widget.adapter.values(row)['company_id']}',
-                );
-              } else if (value == 'workflow' && data!.workflow.isNotEmpty) {
-                context.go(data!.workflow);
-              } else {
-                for (final action in widget.actions) {
-                  if (action.label == value) action.execute(row);
+          return Semantics(
+            label: 'Record actions',
+            explicitChildNodes: true,
+            child: PopupMenuButton<String>(
+              tooltip: 'Row actions',
+              onSelected: (value) {
+                if (value == 'preview') {
+                  previewRow(row);
+                } else if (value == 'company') {
+                  context.go(
+                    '/companies/${widget.adapter.values(row)['company_id']}',
+                  );
+                } else if (value == 'workflow' && data!.workflow.isNotEmpty) {
+                  context.go(data!.workflow);
+                } else {
+                  for (final action in widget.actions) {
+                    if (action.label == value) action.execute(row);
+                  }
                 }
-              }
-            },
-            itemBuilder: (_) => [
-              if (widget.adapter.values(row)['company_id'] != null &&
-                  api.can('companies.read'))
-                const PopupMenuItem(
-                  value: 'company',
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.business_outlined),
-                    title: Text('Open Company 360'),
-                  ),
-                ),
-              const PopupMenuItem(
-                value: 'preview',
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(Icons.visibility_outlined),
-                  title: Text('Quick preview'),
-                ),
-              ),
-              if (page.workflow.isNotEmpty)
-                const PopupMenuItem(
-                  value: 'workflow',
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.account_tree_outlined),
-                    title: Text('Open workflow'),
-                  ),
-                ),
-              for (final action in widget.actions)
-                if (action.allowed?.call(row) ?? true)
-                  PopupMenuItem(
-                    value: action.label,
+              },
+              itemBuilder: (_) => [
+                if (widget.adapter.values(row)['company_id'] != null &&
+                    api.can('companies.read'))
+                  const PopupMenuItem(
+                    value: 'company',
                     child: ListTile(
                       dense: true,
-                      leading: Icon(action.icon),
-                      title: Text(action.label),
+                      leading: Icon(Icons.business_outlined),
+                      title: Text('Open Company 360'),
                     ),
                   ),
-            ],
+                const PopupMenuItem(
+                  value: 'preview',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.visibility_outlined),
+                    title: Text('Quick preview'),
+                  ),
+                ),
+                if (page.workflow.isNotEmpty)
+                  const PopupMenuItem(
+                    value: 'workflow',
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.account_tree_outlined),
+                      title: Text('Open workflow'),
+                    ),
+                  ),
+                for (final action in widget.actions)
+                  if (action.allowed?.call(row) ?? true)
+                    PopupMenuItem(
+                      value: action.label,
+                      child: ListTile(
+                        dense: true,
+                        leading: Icon(action.icon),
+                        title: Text(action.label),
+                      ),
+                    ),
+              ],
+            ),
           );
         },
       ),
@@ -979,15 +990,18 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
         key: ValueKey('$revision:$density:${hidden.join(',')}'),
         columns: nativeColumns,
         rows: nativeRows,
-        columnGroups: [
-          for (final group in columns.map((c) => c.group).toSet())
-            TrinaColumnGroup(
-              title: group,
-              fields: [
-                for (final c in columns.where((c) => c.group == group)) c.field,
+        columnGroups: !widget.showColumnGroups
+            ? null
+            : [
+                for (final group in columns.map((c) => c.group).toSet())
+                  TrinaColumnGroup(
+                    title: group,
+                    fields: [
+                      for (final c in columns.where((c) => c.group == group))
+                        c.field,
+                    ],
+                  ),
               ],
-            ),
-        ],
         onLoaded: (e) {
           manager = e.stateManager;
           manager!.setSortOnlyEvent(true);
@@ -1085,18 +1099,20 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
             },
           ),
           style: TrinaGridStyleConfig(
-            rowHeight: density == 'compact'
-                ? tokens.compactRow
-                : density == 'comfortable'
-                ? tokens.comfortableRow
-                : tokens.spaciousRow,
-            columnHeight: 40,
+            rowHeight:
+                (density == 'compact'
+                    ? tokens.compactRow
+                    : density == 'comfortable'
+                    ? tokens.comfortableRow
+                    : tokens.spaciousRow) *
+                MediaQuery.textScalerOf(context).scale(1).clamp(1, 2.0),
+            columnHeight: 44,
             enableCellBorderVertical: false,
             enableRowHoverColor: true,
             gridBorderColor: const Color(0xFFE1E7F0),
             borderColor: const Color(0xFFEDF0F5),
             gridBackgroundColor: Colors.white,
-            oddRowColor: const Color(0xFFF7F9FD),
+            oddRowColor: const Color(0xFFFAFBFE),
             evenRowColor: Colors.white,
             activatedColor: const Color(0xFFEAF0FF),
             rowHoveredColor: const Color(0xFFF4F7FF),
@@ -1106,7 +1122,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
               fontWeight: FontWeight.w600,
               color: navy,
             ),
-            cellTextStyle: const TextStyle(fontSize: 12, color: navy),
+            cellTextStyle: const TextStyle(fontSize: 13, color: navy),
             cellColorInReadOnlyState: Colors.transparent,
           ),
         ),
@@ -1150,7 +1166,9 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final mobile = MediaQuery.sizeOf(context).width < 700;
+    final mobile =
+        MediaQuery.sizeOf(context).width < 700 ||
+        MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     if (widget.controlledPage != null) {
       return Column(
         children: [

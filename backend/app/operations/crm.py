@@ -168,7 +168,9 @@ async def company_detail(id:UUID,actor=Depends(require('companies.read')),sessio
 async def contact_detail(id:UUID,actor=Depends(require('companies.read')),session=Depends(db)):
     row=await svc.get(session,HR,str(id),actor)
     company=await svc.get(session,Company,row.company_id,actor)
-    return await present(session,actor,{**svc.raw(row),'company':svc.raw(company),'activity':await timeline(session,actor,contact_id=row.id)})
+    from ..recruiters.models import Prospect as RecruiterProspect
+    prospects=(await session.scalars(select(RecruiterProspect.id).where(scope(RecruiterProspect,actor),RecruiterProspect.contact_id==row.id))).all()
+    return await present(session,actor,{**svc.raw(row),'recruiter_prospects':list(prospects),'company':svc.raw(company),'activity':await timeline(session,actor,contact_id=row.id)})
 
 class FollowInput(Strict):
     company_id:UUID
@@ -391,7 +393,10 @@ async def reminder_tick(session):
     for row in rows:
         if row.due_at.replace(tzinfo=timezone.utc)-timedelta(minutes=row.reminder_minutes)<=now():
             row.reminder_state='available_in_app';row.reminder_delivered_at=now();delivered+=1
-    await session.commit();return delivered
+    await session.commit()
+    from ..outreach.watches import tick as outreach_tick
+    await outreach_tick(session)
+    return delivered
 
 async def reminder_worker():
     while True:
@@ -454,6 +459,7 @@ async def export(kind:Literal['companies','contacts'],data:CRMExport,request:Req
     rows=(await session.execute(statement.order_by(sort).limit(10001))).all()
     if data.ids is not None and len(rows)!=len(set(map(str,data.ids))):raise HTTPException(404,'One or more selected records are unavailable in this college')
     if len(rows)>10000:raise HTTPException(422,'Export up to 10,000 records; refine filters')
+    if kind=='contacts' and any((r[0].data or {}).get('discovery_provider')=='apollo' for r in rows):raise HTTPException(403,'Apollo-sourced contact export is disabled under the configured license policy')
     columns=['name','website','industry','headquarters','status','hiring_status','company_size','tags'] if kind=='companies' else ['full_name','company_name','designation','department','official_email','alternate_email','business_phone','office_phone','extension','office_location','contact_status','preferred_channel','tags']
     values=[]
     for row in rows:
@@ -477,11 +483,14 @@ async def export(kind:Literal['companies','contacts'],data:CRMExport,request:Req
     await session.commit();return Response(content,media_type=mime,headers={'Content-Disposition':f'attachment; filename="career-hub-{kind}.{data.format}"'})
 
 @router.get('/{kind}/import/template')
-async def import_template(kind:Literal['companies','contacts'],actor=Depends(require('companies.write'))):
-    fields=list((CompanyInput if kind=='companies' else HRInput).model_fields)
+async def import_template(kind:Literal['companies','contacts'],format:Literal['csv','xlsx']='csv',actor=Depends(require('companies.write'))):
+    from ..import_templates import template_response,field_guide
+    model=CompanyInput if kind=='companies' else HRInput
+    fields=list(model.model_fields)
     if kind=='contacts':fields=['company_id',*fields]
-    output=io.StringIO();csv.writer(output).writerow(fields)
-    return Response(output.getvalue().encode('utf-8-sig'),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{kind}-template.csv"'})
+    guide=field_guide(model,fields)
+    if kind=='contacts':guide[0]=['company_id','Required','Company ID or exact name','Use an existing company ID or its unique exact company name.']
+    return template_response(kind+'-template',fields,format,sheet_name=kind.title(),guide=guide,notes=['Maximum 500 rows and 2 MB. Download a new template when changing the import module.'])
 
 async def apply_import(session,actor,request,kind,rows,ack=False):
     from .router import save_company

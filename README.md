@@ -122,3 +122,13 @@ See [Student management workspace](docs/STUDENT_WORKSPACE_UI.md) for the six vie
 See [UI/UX checks 1–100](docs/UI_UX_100_CHECKS.md) and [security checks 101–200](docs/SECURITY_101_200_CHECKS.md) for implemented changes, measured regression evidence, PostgreSQL service-role provisioning and remaining production release gates. Run `.venv/Scripts/python scripts/validate_security.py` for isolated PostgreSQL regressions. Production requires separately provisioned database credentials and verified TLS; local single-account development is not production acceptance.
 
 See [Tabbed detail layouts](docs/TABBED_DETAIL_LAYOUTS.md) for Student 360, company/drive/settings tabs, navigation state, read-only Student profile rules, reference mockups and verification evidence.
+
+Google Drive document storage is available through Institution settings. See [Google Drive setup](docs/GOOGLE_DRIVE_STORAGE.md) for OAuth credentials, encrypted vault persistence and officer consent.
+
+## Placement Intelligence and company fit
+
+Phase 3 adds approved hiring requirements, deterministic student eligibility, evidence-based skill alignment, saved shortlists, company fit, skill-gap drilldowns and authorized exports. See [Placement Matching runbook](docs/PLACEMENT_MATCHING.md) for routes, migration `0024`, optional server-side AI setup and labeled local demo instructions.
+
+Phase 4 outreach, approvals, internal meetings, candidate exports, watches and analytics: [Connected Outreach runbook](docs/CONNECTED_OUTREACH.md).
+
+All file import workflows provide matching CSV/Excel templates: [Import templates](docs/IMPORT_TEMPLATES.md).

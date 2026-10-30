@@ -2540,25 +2540,11 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
           if (staff && widget.mode != 'rounds')
             Padding(
               padding: const EdgeInsets.only(top: 16),
-              child: OutlinedButton.icon(
-                onPressed: roundId.isEmpty
-                    ? null
-                    : () async {
-                        try {
-                          final bytes = await api.request(
-                            '$lifecycleRoot/results/template?round_id=$roundId',
-                            responseType: ResponseType.bytes,
-                          );
-                          await saveDownload(
-                            List<int>.from(bytes),
-                            'round-results-template.csv',
-                          );
-                        } catch (e) {
-                          if (context.mounted) toast(context, errorText(e));
-                        }
-                      },
-                icon: const Icon(Icons.download),
-                label: const Text('Download result import template'),
+              child: ImportTemplateButtons(
+                path: '$lifecycleRoot/results/template',
+                filename: 'round-results-template',
+                query: {'round_id': roundId},
+                enabled: roundId.isNotEmpty,
               ),
             ),
           if (staff && widget.mode != 'rounds')

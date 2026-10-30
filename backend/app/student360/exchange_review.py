@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException
 from decimal import Decimal, InvalidOperation
 from ..models import Student
-from .schemas import REGISTRY, SCHEMAS
+from .schemas import REGISTRY, SCHEMAS, Master
 from pydantic import TypeAdapter
 from uuid import UUID
 from . import service as svc
@@ -92,6 +92,8 @@ async def apply_reviewed_rows(session, actor, request, rows, decisions=None, exp
                         if isinstance(values[field], float) and not values[field].is_integer(): raise HTTPException(422, f'{field} must be stored as text')
                         values[field] = str(int(values[field]))
                 key = str(values.pop('record_key', '')).strip()
+                from ..import_templates import structured_values
+                values=structured_values(values,Master if section=='master' else SCHEMAS[section])
                 if not code: raise HTTPException(422, 'student_code is required')
                 identity = (section, code.casefold(), key)
                 if identity in seen: raise HTTPException(422, 'Duplicate student/record key in this workbook; combine those rows first')

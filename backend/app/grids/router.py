@@ -279,6 +279,9 @@ async def export(module:str,data:dict,request:Request,actor=Depends(current),ses
     if not selection.payload.get('all_matching'):rows=[r for r in rows if r['id']in ids]
     if fingerprint(rows)!=selection.fingerprint:raise HTTPException(409,'Selection changed; select and review the current records')
     rows=exclude_rows(rows,data.get('exclude_ids',[]))
+    if module=='contacts':
+        contacts=(await session.scalars(select(HR).where(HR.institution_id==actor.institution_id,HR.id.in_([r['id'] for r in rows])))).all()
+        if any((r.data or {}).get('discovery_provider')=='apollo' for r in contacts):raise HTTPException(403,'Apollo-sourced contact export is disabled under the configured license policy')
     columns=data.get('columns');fmt=data.get('format','xlsx')
     if not isinstance(columns,list)or not columns or len(columns)>40 or any(not isinstance(c,str)or c not in d.columns or c in {'id','student_id','record_version','updated_at'}for c in columns)or fmt not in ['csv','xlsx']:raise HTTPException(422,'Invalid export columns or format')
     row=ExportJob(institution_id=actor.institution_id,actor_id=actor.id,filename=module+'-'+now().strftime('%Y%m%d-%H%M%S')+'.'+fmt,status='queued',row_count=len(rows),progress_count=0,expires_at=now()+timedelta(hours=24),request_data={'grid_module':module,'fields':columns,'format':fmt,'rows':ops.jsonable([{c:r[c]for c in columns}for r in rows])})

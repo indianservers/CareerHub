@@ -1,23 +1,24 @@
-# Remaining audit work — 30 October 2026
+# Remaining acceptance work — 30 October 2026
 
-## Blocked on device access
+Implementation details and current verification evidence are in [Module completion](MODULE_COMPLETION.md). Earlier 87/120-test and missing-MFA/onboarding reports are historical and superseded.
 
-Only Android emulator `emulator-5556` is authorized and visible. The user's physical phone has not appeared in `adb devices -l`; Windows device inventory also did not expose it during initial detection. Connect a data-capable cable, enable USB debugging, unlock the phone and authorize this computer, or provide wireless-debugging pairing/connection details. Physical-device UI verification remains incomplete until a real device is identified.
+## Application gaps closed in the latest pass
 
-## Unverified work
+- Saved student intake drafts restore private photos/PDFs; submission publishes records/files/evidence links together with rollback and retry protection.
+- Combined CRM onboarding uses the full shared HR field set, private drafts and atomic multi-contact save.
+- Scheduled reports support versioned editing, pause/resume and run-now, with owner/permission/timezone validation.
+- Search shows request errors, retry, empty states and page navigation.
+- Account security supports recovery-code renewal and policy-aware MFA removal; account-recovery delivery uses a committed encrypted outbox.
+- Officer settings expose configuration readiness without exposing secrets. Backup tooling supports authenticated replica verification and conservative retention.
+- Grid default pinning and labelled screen-reader cell controls are covered by regression tests.
 
-- Every visible control across all 36 requested areas has not been manually exercised. Module existence and passing automated tests do not establish complete manual acceptance.
-- Native officer, assistant and student journeys, rotation, large font settings, file selection/download/sharing, secure-storage relaunch, back navigation and keyboard behavior need physical-device checks.
-- iOS execution requires a suitable Apple build/device environment.
-- A fresh full lifecycle with API restart and post-restart checks has not been performed in this pass. The existing joined fixture and timeline were rechecked successfully.
-- No fresh dependency advisory scan or exhaustive manual endpoint authorization review was performed.
-- A fresh 20,000-student benchmark and native profile/release measurements remain outstanding. Prior rich-directory p95 values of roughly 6–9 seconds are recorded in PERFORMANCE_REPORT.md.
-- Login's introductory spacing requires scrolling to reach sign-in on short screens. A compact phone-specific introduction can be evaluated with the physical phone.
+## Deployment and device acceptance still required
 
-## Corrected and verified
+- Configure institution SMTP/WhatsApp accounts, approved templates and signed callbacks; verify real sandbox receipts and inbox delivery. External delivery remains disabled locally.
+- Install/configure the upload scanner; verify current signatures and real rejection behavior.
+- Provision production service accounts, MFA enforcement, TLS/DNS/ingress, real off-machine backup destinations, key escrow and maintenance scheduling. Run an operational restore drill.
+- Complete physical Android/iOS, screen-reader, large-font, rotation, native file sharing/download, QR/camera and dialer/email handoff acceptance. Only the previously observed Android emulator is available; iOS requires an Apple build/device environment.
+- Complete exhaustive manual acceptance of every control and sustained production-concurrency/mobile-frame-rate measurements. The scoped desktop CRM browser journey and automated responsive tests do not establish these results.
+- Restart the existing application and synchronize its dependencies to the updated lock. Windows held the old cryptography binary open; final release validation uses the fully upgraded isolated `.runtime/completion-venv` environment. Do not deploy the old runtime.
 
-Five mobile layout defects were corrected: login system insets, shared-shell system insets, student-directory system insets, CRM system insets, and directory pagination being covered after selection. Final Flutter regression suite: 87 passed; analyzer: clean. PostgreSQL backend suite: 120 passed. One local Java/Gradle startup blocker was resolved with process-scoped temporary-directory settings and a repeatable local build script.
-
-No confirmed critical defect remains from the tests performed. This does **not** mean the entire requested audit is complete or that untested areas have been cleared.
-
-The native CRM clipboard-only action defect was also corrected with external app handoff and visible failure handling. Three additional contract tests pass. Actual dialer/email/browser handoff on the user's phone remains pending. Final full Flutter suite: **87 passed**.
+The confirmed local development database was backed up and upgraded to migration `0021`. No student/company records were reset. Dependency scan evidence is retained in `.runtime/completion-pip-audit-fixed.json`; it reports no known advisories for the updated lock, not a guarantee against unknown vulnerabilities.

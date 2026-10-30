@@ -17,6 +17,7 @@ pgport,apiport,webport=free_port(),free_port(),free_port()
 pg=Path(os.environ.get('PG_BIN',r'C:\Indian Servers\TheAuditor\.local-runtime\postgres\bin'))
 flags={'creationflags':subprocess.CREATE_NO_WINDOW}if os.name=='nt'else{}
 env={**os.environ,'DATABASE_URL':f'postgresql+asyncpg://release_test@127.0.0.1:{pgport}/placement_test','STORAGE_PATH':str(art/'storage'),'JWT_SECRET':secrets.token_urlsafe(48),'CORS_ORIGINS':json.dumps([f'http://127.0.0.1:{webport}'])}
+env.update(ENVIRONMENT='test',EXTERNAL_DELIVERY_ENABLED='false',RECOVERY_EMAIL_ENABLED='false',REQUIRE_STAFF_MFA='false')
 processes=[];logs=[];started=False
 try:
     subprocess.run([str(pg/'pg_ctl.exe'),'-D',str(art/'data'),'-l',str(art/'preview-postgres.log'),'-o',f'-p {pgport} -h 127.0.0.1','-w','start'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,**flags)

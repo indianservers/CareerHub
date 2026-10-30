@@ -15,9 +15,9 @@ from .models import User, UserRole, RolePermission, Permission, Refresh, now
 
 hasher = PasswordHasher()
 bearer = HTTPBearer(auto_error=False)
-ALL = {'students.read', 'students.write', 'students.archive', 'academics.write', 'companies.read',
+ALL = {'outreach.send','outreach.approve','outreach.share','matching.run', 'matching.approve', 'matching.export', 'contacts.enrich', 'contacts.verify', 'students.read', 'students.write', 'students.archive', 'academics.write', 'companies.read',
        'companies.write', 'documents.read', 'documents.write', 'admin.write', 'users.write', 'audit.read', 'reports.read'}
-ROLES = {'officer': ALL, 'assistant': ALL - {'students.archive', 'admin.write', 'users.write', 'audit.read', 'documents.read', 'academics.write'},
+ROLES = {'officer': ALL, 'assistant': ALL - {'outreach.send','outreach.approve','outreach.share','matching.approve', 'matching.export', 'contacts.enrich', 'contacts.verify', 'students.archive', 'admin.write', 'users.write', 'audit.read', 'documents.read', 'academics.write'},
          'student': {'self.read', 'self.write'}}
 
 

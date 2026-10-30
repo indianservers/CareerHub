@@ -58,7 +58,10 @@ def opening_rule(opening):
     return {'op':'and','children':conditions or [{'field':'graduation_year','operator':'exists'}]}
 
 
-async def save_rule(session,actor,rule_set,expression,draft=False,restored_from=None):
+async def save_rule(session,actor,rule_set,expression,draft=False,restored_from=None,matching=False):
+    from ..matching.models import Requirement
+    if not matching and await session.scalar(select(Requirement.id).where(Requirement.institution_id==actor.institution_id,Requirement.rule_set_id==rule_set.id)):
+        raise HTTPException(409,'Edit this requirement in Placement Intelligence so academic and skill criteria remain versioned together')
     if rule_set.archived_at: raise HTTPException(409,'Restore the archived template before editing')
     institution=await session.get(Institution,actor.institution_id)
     expression=validate_rule(expression,institution.config.get('allow_previous_rejection_filter',False))
@@ -78,6 +81,9 @@ async def save_rule(session,actor,rule_set,expression,draft=False,restored_from=
 
 
 async def run_evaluation(session,actor,rule,student_ids=None,persist=True,facts_override=None,context=None):
+    from ..matching.models import Version
+    if not rule.job_role_id and await session.scalar(select(Version.id).where(Version.institution_id==actor.institution_id,Version.rule_id==rule.id)):
+        raise HTTPException(409,'Run this requirement through Placement Intelligence to evaluate its complete academic and skill criteria')
     if rule.draft: raise HTTPException(409,'Finalize draft criteria before evaluating')
     role=context[0]if context else await get(session,JobRole,rule.job_role_id,actor) if rule.job_role_id else None
     drive=context[1]if context else await get(session,Drive,role.drive_id,actor) if role else None

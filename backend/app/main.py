@@ -1,3 +1,4 @@
+from typing import Literal
 import csv
 import hashlib
 import io
@@ -47,6 +48,7 @@ from .lifecycle.reports import router as lifecycle_report_router
 from .lifecycle.timeline import router as lifecycle_timeline_router
 from .mfa import router as mfa_router, MFAFactor
 from .auth_limits import enforce as auth_budget
+from .recovery import run as recovery_delivery_worker
 from .communications.router import router as communication_router
 from .communications.worker import run as communication_worker, run_external as external_delivery_worker
 from .grids.schedules import run as scheduled_report_worker
@@ -64,6 +66,7 @@ async def lifespan(app):
     messaging=asyncio.create_task(communication_worker())
     external_messaging=asyncio.create_task(external_delivery_worker())
     scheduled_reporting=asyncio.create_task(scheduled_report_worker())
+    recovery_delivery=asyncio.create_task(recovery_delivery_worker())
     crm_reminders=asyncio.create_task(reminder_worker())
     try:
         yield
@@ -72,6 +75,7 @@ async def lifespan(app):
         messaging.cancel()
         external_messaging.cancel()
         scheduled_reporting.cancel()
+        recovery_delivery.cancel()
         crm_reminders.cancel()
         with suppress(asyncio.CancelledError):
             await crm_reminders
@@ -83,6 +87,8 @@ async def lifespan(app):
             await external_messaging
         with suppress(asyncio.CancelledError):
             await scheduled_reporting
+        with suppress(asyncio.CancelledError):
+            await recovery_delivery
 
 
 app = FastAPI(title='PlacementOfficer API', version='0.5.0', lifespan=lifespan,dependencies=[Depends(reject_protected_input)],
@@ -93,6 +99,8 @@ app.add_middleware(TrustedHostMiddleware,allowed_hosts=settings().allowed_hosts)
 app.add_middleware(CORSMiddleware, allow_origins=settings().cors_origins, allow_credentials=True,
                    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allow_headers=['Authorization', 'Content-Type', 'If-Match'])
 app.add_middleware(SecurityLimitsMiddleware)
+from .drive_storage import router as drive_storage_router
+app.include_router(drive_storage_router)
 app.include_router(document_router)
 app.include_router(photo_router)
 app.include_router(exchange_router)
@@ -113,6 +121,8 @@ app.include_router(communication_router)
 app.include_router(mfa_router)
 app.include_router(custom_report_router)
 app.include_router(report_schedule_router)
+from .readiness import router as readiness_router
+app.include_router(readiness_router)
 app.include_router(analytics_router)
 app.include_router(operational_import_router)
 from .student360.intake_attachments import router as intake_attachment_router
@@ -302,14 +312,12 @@ async def reset_request(data: ResetRequest, request: Request, session=Depends(db
         recent = await session.scalar(select(PasswordReset.id).where(PasswordReset.user_id == user.id, PasswordReset.created_at > now() - timedelta(minutes=5)))
         if not recent:
             raw = secrets.token_urlsafe(48)
-            session.add(PasswordReset(user_id=user.id, digest=hashlib.sha256(raw.encode()).hexdigest(), expires=now() + timedelta(minutes=30)))
+            reset=PasswordReset(user_id=user.id, digest=hashlib.sha256(raw.encode()).hexdigest(), expires=now() + timedelta(minutes=30))
+            session.add(reset)
             if settings().recovery_email_enabled:
-                from .communications.providers import SMTPAdapter
-                try:await SMTPAdapter().send(user.email,'CampusHub password reset','Your password reset token is '+raw+' . It expires in 30 minutes. If you did not request this, ignore this message.')
-                except Exception:
-                    await session.rollback()
-                    __import__('logging').getLogger('placement.security').error('Password reset transport unavailable')
-                    return {'message':'If the account exists, a reset request has been prepared.'}
+                from .mfa import cipher
+                reset.encrypted_token=cipher().encrypt(raw.encode()).decode()
+                reset.delivery_status='queued'
             else:
                 folder = Path(settings().reset_outbox)
                 folder.mkdir(parents=True, exist_ok=True)
@@ -331,7 +339,7 @@ async def reset_password(data: ResetPassword, request: Request, session=Depends(
     user.password_hash = hasher.hash(password)
     user.failures = 0
     user.locked_until = None
-    record.used = True
+    await session.execute(update(PasswordReset).where(PasswordReset.user_id==user.id).values(used=True,encrypted_token=None,delivery_status='invalidated'))
     await session.execute(update(Refresh).where(Refresh.user_id == user.id).values(revoked=True))
     audit(session, request, user, 'password.reset', user)
     await session.commit()
@@ -354,6 +362,7 @@ async def change_password(data: PasswordChange, request: Request, response: Resp
         raise HTTPException(422, 'Choose a different password')
     user.password_hash = hasher.hash(password_policy(data.new_password))
     user.failures=0;user.locked_until=None
+    await session.execute(update(PasswordReset).where(PasswordReset.user_id==user.id).values(used=True,encrypted_token=None,delivery_status='invalidated'))
     await session.execute(update(Refresh).where(Refresh.user_id == user.id).values(revoked=True))
     audit(session, request, user, 'password.change', user)
     response.delete_cookie('placement_refresh', path='/api/auth')
@@ -775,6 +784,13 @@ async def export_students(request: Request, format: str = 'csv', ids: str = '', 
     return StreamingResponse(iter([output.getvalue().encode('utf-8-sig')]), media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=students.csv'})
 
 
+@app.get('/api/import/students/template')
+async def student_import_template(format:Literal['csv','xlsx']='csv',user=Depends(require('students.write')),session=Depends(db)):
+    if not await student_service.is_officer(session,user):raise HTTPException(403,'Student master imports require officer permission')
+    from .import_templates import template_response,field_guide,STUDENT_COLUMNS
+    return template_response('student-import-template',STUDENT_COLUMNS,format,sheet_name='Students',guide=field_guide(StudentInput,STUDENT_COLUMNS),notes=['Maximum 1000 rows and 2 MB. For complete linked profiles use the Student 360 workbook instead.'])
+
+
 @app.post('/api/import/students')
 async def import_students(request: Request, commit: bool = False, file: UploadFile = File(...), user=Depends(require('students.write')), session=Depends(db)):
     if not await student_service.is_officer(session, user):
@@ -782,36 +798,14 @@ async def import_students(request: Request, commit: bool = False, file: UploadFi
     content = await file.read(2_000_001)
     if len(content) > 2_000_000:
         raise HTTPException(413, 'Maximum import size is 2 MB')
-    try:
-        if (file.filename or '').lower().endswith('.xlsx'):
-            from .private_files import check_workbook_archive
-            check_workbook_archive(content)
-            from zipfile import ZipFile
-            from openpyxl import load_workbook
-            with ZipFile(io.BytesIO(content)) as archive:
-                if sum(entry.file_size for entry in archive.infolist()) > 20000000:
-                    raise ValueError('Workbook is too large')
-            book = load_workbook(io.BytesIO(content), read_only=True, data_only=False)
-            sheet = book.active
-            values = sheet.iter_rows(values_only=True)
-            headers = next(values)
-            rows = []
-            for number, row in enumerate(values):
-                if number >= 1000:
-                    raise ValueError('Too many rows')
-                if any(value is not None for value in row):
-                    rows.append({key: str(value) if value is not None else '' for key, value in zip(headers, row) if key})
-            book.close()
-        else:
-            rows = list(csv.DictReader(io.StringIO(content.decode('utf-8-sig'))))
-    except Exception:
-        raise HTTPException(422, 'Upload UTF-8 CSV using the template headers')
+    from .lifecycle.imports import read_rows
+    rows=await read_rows(UploadFile(filename=file.filename,file=io.BytesIO(content)),max_rows=1000)
     if not 1 <= len(rows) <= 1000:
         raise HTTPException(422, 'Import must have between 1 and 1000 rows')
     errors, records, rolls, registrations = [], [], set(), set()
     for number, row in enumerate(rows, 2):
         try:
-            data = StudentInput(**row)
+            data = StudentInput(**{k:v for k,v in row.items() if v not in (None,'')})
             await validate_references(session, data.model_dump(), user)
             duplicate = await session.scalar(select(Student.id).where(Student.institution_id == user.institution_id,
                 or_(Student.roll_number == data.roll_number, Student.registration_number == data.registration_number)))
@@ -865,3 +859,19 @@ app.include_router(selection_router)
 
 from .grids.router import router as grid_router
 app.include_router(grid_router)
+
+from .discovery.router import router as discovery_router
+app.include_router(discovery_router)
+
+from .recruiters.router import router as recruiter_router
+app.include_router(recruiter_router)
+
+from .matching.router import router as matching_router
+app.include_router(matching_router)
+
+from .outreach.router import router as outreach_router
+app.include_router(outreach_router)
+from .outreach.analytics import router as outreach_analytics_router
+app.include_router(outreach_analytics_router)
+from .ruhi import router as ruhi_router
+app.include_router(ruhi_router)

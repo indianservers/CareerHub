@@ -318,6 +318,10 @@ class _CompanyDirectoryPageState extends State<CompanyDirectoryPage> {
                 icon: const Icon(Icons.download),
                 label: const Text('Export Excel'),
               ),
+              ImportTemplateButtons(
+                path: '$operationsRoot/companies/import/template',
+                filename: 'companies-template',
+              ),
               TextButton.icon(
                 onPressed: () => importCompanies(reload),
                 icon: const Icon(Icons.upload_file),
@@ -457,6 +461,57 @@ class Company360Page extends StatelessWidget {
           icon: const Icon(Icons.arrow_back),
           label: const Text('Company directory'),
         ),
+        TextButton.icon(
+          onPressed: () => context.go(
+            recruiterSearchLink(row, companyId: id, returnTo: '/companies/$id'),
+          ),
+          icon: const Icon(Icons.person_search_outlined),
+          label: const Text('Find HR Contacts'),
+        ),
+        if (api.can('companies.write'))
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              TextButton.icon(
+                onPressed: () => prepareOutreach(context, companyId: id),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Prepare Outreach'),
+              ),
+              TextButton.icon(
+                onPressed: () =>
+                    prepareOutreach(context, companyId: id, meeting: true),
+                icon: const Icon(Icons.event_outlined),
+                label: const Text('Schedule Meeting'),
+              ),
+            ],
+          ),
+        TextButton.icon(
+          onPressed: () => watchPlacementRecord(context, 'company', id),
+          icon: const Icon(Icons.visibility_outlined),
+          label: const Text('Watch Company'),
+        ),
+        if (canUseIntelligence)
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              TextButton.icon(
+                onPressed: () => context.go(intelligenceLink(companyId: id)),
+                icon: const Icon(Icons.people_outline),
+                label: const Text('Match Students'),
+              ),
+              if (api.can('companies.write'))
+                TextButton.icon(
+                  onPressed: () => hiringRequirementEditor(
+                    context,
+                    association: {'company_id': id},
+                  ),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Create Hiring Requirement'),
+                ),
+            ],
+          ),
         Heading(
           row['name'],
           '${row['industry']} · ${row['status']}',

@@ -19,4 +19,4 @@ defusedxml>=0.7,<1
 tzdata>=2026.6
 phonenumbers>=9,<10
 
-cryptography>=46,<48
+cryptography>=50,<51

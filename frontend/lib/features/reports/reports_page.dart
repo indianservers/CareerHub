@@ -231,12 +231,10 @@ class _ImportPanelState extends State<ImportPanel> {
                   : null,
               child: const Text('Import validated rows'),
             ),
-            TextButton(
-              onPressed: () => saveDownload(
-                utf8.encode('full_name,roll_number,registration_number\n'),
-                'student-import-template.csv',
-              ),
-              child: const Text('Download template'),
+            ImportTemplateButtons(
+              path: '/import/students/template',
+              filename: 'student-import-template',
+              enabled: !busy,
             ),
           ],
         ),

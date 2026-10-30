@@ -3,7 +3,7 @@ part of '../../main.dart';
 class GridColumnDefinition<T> {
   final String field, title, type, group;
   final dynamic Function(T) value;
-  final bool editable, hidden;
+  final bool editable, hidden, sortable;
   final List<dynamic>? options;
   final Widget Function(BuildContext, T)? cellBuilder;
   final Widget Function(BuildContext)? headerBuilder;
@@ -17,6 +17,7 @@ class GridColumnDefinition<T> {
     this.group = 'Record',
     this.editable = false,
     this.hidden = false,
+    this.sortable = true,
     this.options,
     this.cellBuilder,
     this.headerBuilder,
