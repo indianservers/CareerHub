@@ -121,3 +121,48 @@ async def test_company_and_contact_edits_preserve_unsupplied_fields(client):
     assert response.status_code==200,response.text
     row=response.json()
     assert row['official_email']=='crm@example.local' and row['business_phone']=='+91 90000 00001' and row['is_primary'] is True
+
+async def test_guided_company_and_hr_fields_round_trip(client):
+    await sign_in(client)
+    company = await post(client, '/api/v1/operations/companies', {
+        'name': 'Synthetic Guided Company', 'legal_name': 'Synthetic Guided Company Ltd',
+        'industry': 'Software', 'headquarters': 'Hyderabad', 'contact_email': 'careers@synthetic.invalid',
+        'contact_phone': '+91 90000 00010', 'city': 'Hyderabad', 'state': 'Telangana', 'country': 'India', 'postal_code': '500001'})
+    contact = await post(client, ROOT + '/contacts', {
+        'company_id': company['id'], 'full_name': 'Synthetic Recruiter', 'designation': 'Campus Recruiter',
+        'reporting_to': 'Head of Talent', 'availability': 'Mon–Fri, 10 AM–5 PM IST', 'department': 'Talent Acquisition',
+        'official_email': 'recruiter@synthetic.invalid', 'preferred_channel': 'email'})
+    detail = (await client.get(ROOT + '/companies/' + company['id'])).json()
+    assert detail['contact_email'] == 'careers@synthetic.invalid'
+    assert detail['postal_code'] == '500001'
+    assert detail['state'] == 'Telangana'
+    detail = (await client.get(ROOT + '/contacts/' + contact['id'])).json()
+    assert detail['reporting_to'] == 'Head of Talent'
+    assert detail['availability'] == 'Mon–Fri, 10 AM–5 PM IST'
+    changed = await client.patch(ROOT + '/contacts/' + contact['id'], json={
+        'company_id': company['id'], 'full_name': 'Synthetic Recruiter', 'expected_version': 1,
+        'reporting_to': 'Campus Hiring Director'})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()['reporting_to'] == 'Campus Hiring Director'
+    assert changed.json()['availability'] == 'Mon–Fri, 10 AM–5 PM IST'
+    invalid = await client.post('/api/v1/operations/companies', json={'name': 'Bad Email Company', 'contact_email': 'not-an-email'})
+    assert invalid.status_code == 422
+    await sign_in(client, 'otherofficer')
+    assert (await client.get(ROOT + '/contacts/' + contact['id'])).status_code == 404
+
+
+async def test_company_separates_active_vacancies_from_past_hiring(client):
+    from .test_operations_1b import recruiting_setup
+    await sign_in(client)
+    company,_,_,active,_,_=await recruiting_setup(client)
+    old=await post(client,'/api/v1/operations/jobs',{
+        'company_id':company['id'],'job_title':'Past recruitment','job_code':'PAST-CRM',
+        'description':'A completed historical recruitment opening','vacancies':2,
+        'status':'closed','application_deadline':(now()-timedelta(days=10)).isoformat(),
+    })
+    detail=(await client.get(ROOT+'/companies/'+company['id'])).json()
+    assert active['id'] in {j['id'] for j in detail['jobs']}
+    assert old['id'] not in {j['id'] for j in detail['jobs']}
+    assert [j['id'] for j in detail['hiring_history']]==[old['id']]
+    other=await post(client,'/api/v1/operations/companies',{'name':'Separate company'})
+    assert not (await client.get(ROOT+'/companies/'+other['id'])).json()['hiring_history']

@@ -20,12 +20,12 @@ Future<void> operationAction(
 
 const companyOperationFields = [
   FieldSpec('name', 'Company / trading name', required: true),
-  FieldSpec('legal_name', 'Legal name'),
-  FieldSpec('trading_name', 'Trading name'),
+  FieldSpec('legal_name', 'Legal name', required: true),
+  FieldSpec('trading_name', 'Trading name (if different)'),
   FieldSpec('website', 'Website'),
-  FieldSpec('industry', 'Industry'),
+  FieldSpec('industry', 'Industry', required: true),
   FieldSpec('sector', 'Business sector'),
-  FieldSpec('headquarters', 'Headquarters / city'),
+  FieldSpec('headquarters', 'Headquarters / city', required: true),
   FieldSpec('company_size', 'Company size'),
   FieldSpec(
     'status',
@@ -45,7 +45,7 @@ const companyOperationFields = [
 ];
 const hrOperationFields = [
   FieldSpec('full_name', 'HR contact name', required: true),
-  FieldSpec('designation', 'Designation'),
+  FieldSpec('designation', 'Designation', required: true),
   FieldSpec('department', 'Department'),
   FieldSpec('official_email', 'Business email'),
   FieldSpec('business_phone', 'Business phone'),
@@ -63,7 +63,8 @@ const hrOperationFields = [
   FieldSpec('office_location', 'Office location'),
   FieldSpec(
     'contact_status',
-    'Contact status',
+    'Relationship status',
+    required: true,
     options: {'active': 'Active', 'inactive': 'Inactive'},
   ),
   FieldSpec(
@@ -77,7 +78,7 @@ Future<bool> companyEditor(BuildContext context, dynamic initial) async {
   if (!context.mounted) {
     return false;
   }
-  return showEditor(
+  return showCRMGuidedEditor(
     context,
     initial == null ? 'Add company' : 'Edit company',
     [
@@ -103,7 +104,7 @@ Future<bool> hrEditor(
   BuildContext context,
   String companyId,
   dynamic initial,
-) async => showEditor(
+) async => showCRMGuidedEditor(
   context,
   initial == null ? 'Add HR contact' : 'Edit HR contact',
   hrOperationFields,

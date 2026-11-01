@@ -95,6 +95,46 @@ async def query(client,**values):
     assert r.status_code==200,r.text
     return r.json()
 
+async def test_current_city_combined_saved_filter_is_scoped_and_private(client):
+    await sign_in(client)
+    await post(client,BASE+'/addresses',{'address_type':'current','line1':'Synthetic street','city':' Hyderabad ','country':'India'})
+    await post(client,BASE+'/addresses',{'address_type':'permanent','line1':'Synthetic street','city':'Pune','country':'India'})
+    await post(client,BASE+'/skills',{'name':'Python','proficiency':'advanced'})
+    state={'cities':['hyderabad'],'skills':['Python'],'residence':[]}
+    result=await query(client,**state)
+    assert result['total']==1 and result['items'][0]['id']==ident('own')
+    assert (await query(client,cities=['Pune']))['total']==0
+    assert (await query(client,**{**state,'cities':['Unknown']}))['total']==0
+    saved=await post(client,ROOT+'/saved-searches',{'name':'City and skill','state':state})
+    assert saved['state']['cities']==['hyderabad']
+    options=(await client.get(ROOT+'/options')).json()
+    assert 'Hyderabad' in options['cities'] and 'Pune' not in options['cities']
+    response=await client.put('/api/v1/student-field-permissions',json={'role':'assistant','section':'addresses','field':'city','can_edit':False,'privacy':'confidential'})
+    assert response.status_code==200,response.text
+    await sign_in(client,'assistant')
+    assert (await client.get(ROOT+'/options')).json()['cities']==[]
+    assert (await client.post(ROOT+'/query',json=state)).status_code==403
+
+async def test_selected_contact_export_preserves_order_and_officer_authorization(client):
+    from openpyxl import load_workbook
+    await sign_in(client)
+    await post(client,BASE+'/contacts',{'contact_type':'email','value':'secondary@example.test','is_primary':False})
+    await post(client,BASE+'/contacts',{'contact_type':'email','value':'primary@example.test','is_primary':True})
+    await post(client,BASE+'/contacts',{'contact_type':'phone','value':'+919876543210','is_primary':True})
+    payload={'student_ids':[ident('own')],'columns':['email','roll_number','phone','cgpa']}
+    for fmt in ['csv','xlsx']:
+        response=await client.post(ROOT+'/export',json={**payload,'format':fmt})
+        assert response.status_code==200,response.text
+        if fmt=='csv':rows=list(csv.reader(io.StringIO(response.content.decode('utf-8-sig'))))
+        else:rows=list(load_workbook(io.BytesIO(response.content)).active.values)
+        assert list(rows[0])==payload['columns']
+        assert rows[1][0]=='primary@example.test' and rows[1][1]=='A1'
+        assert rows[1][2]=="'+919876543210"  # formula-safe spreadsheet text
+    default=await client.post(ROOT+'/export',json={'student_ids':[ident('own')]})
+    assert 'primary@example.test' not in default.text
+    await sign_in(client,'assistant')
+    assert (await client.post(ROOT+'/export',json=payload)).status_code==403
+
 async def test_directory_unknowns_scoping_filters_and_aggregate_boundaries(client):
     await sign_in(client)
     scheme=await grading(client); d=await degree(client,scheme);sem=await semester(client,d)

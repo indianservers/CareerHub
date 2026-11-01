@@ -233,10 +233,28 @@ async def verify_reviewed_record(session, actor, row, section, expected_version,
     history(session,request,actor,row.id if section=='master' else row.student_id,section,row,'verify',after={'verification':'verified'})
 
 
+async def check_student_identifiers(session, actor, values, exclude=None):
+    for field, label in [('roll_number', 'Roll number'), ('university_registration_number', 'Registration number'),
+                         ('student_code', 'Student ID'), ('admission_number', 'Admission number')]:
+        value = values.get(field)
+        if not value:
+            continue
+        value = str(value).strip()
+        values[field] = value
+        column = getattr(Student, ALIASES.get(field, field))
+        query = select(Student.id).where(Student.institution_id == actor.institution_id,
+            func.lower(func.trim(column)) == value.lower())
+        if exclude:
+            query = query.where(Student.id != exclude)
+        if await session.scalar(query.limit(1)):
+            raise HTTPException(409, f'{label} already exists. Use a unique {label.lower()}.')
+
+
 async def master_create(session, actor, values, request):
     if not await is_officer(session, actor):
         raise HTTPException(403, 'Only placement officers can create student master records')
     values = validate('master', values)
+    await check_student_identifiers(session, actor, values)
     await check_links(session, values, actor)
     await validate_academic_links(session, 'master', values, actor, None)
     internal = {ALIASES.get(key, key): value for key, value in values.items()}
@@ -253,6 +271,7 @@ async def master_create(session, actor, values, request):
 async def master_patch(session, actor, row, values, version, request):
     await check_edit(session, actor, 'master', values)
     parsed = validate('master', values, True, schema_values('master', row))
+    await check_student_identifiers(session, actor, parsed, row.id)
     await check_links(session, parsed, actor, row.id)
     await validate_academic_links(session, 'master', {**schema_values('master', row), **parsed}, actor, row.id)
     await optimistic(session, row, version)

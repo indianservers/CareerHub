@@ -14,55 +14,61 @@ ThemeData productivityTheme(ThemeData base, double width) {
   final mobile = width < UiLayout.phone;
   TextStyle text(double size, [FontWeight weight = FontWeight.w400]) =>
       TextStyle(fontSize: size, height: 1.3, fontWeight: weight, color: navy);
-  return base.copyWith(
-    textTheme: TextTheme(
-      displayLarge: text(mobile ? 24 : 28, FontWeight.w700),
-      displayMedium: text(mobile ? 24 : 28, FontWeight.w700),
-      displaySmall: text(mobile ? 22 : 26, FontWeight.w700),
-      headlineLarge: text(mobile ? 20 : 24, FontWeight.w700),
-      headlineMedium: text(mobile ? 20 : 24, FontWeight.w700),
-      headlineSmall: text(mobile ? 18 : 22, FontWeight.w700),
-      titleLarge: text(mobile ? 17 : 19, FontWeight.w600),
-      titleMedium: text(mobile ? 15 : 16, FontWeight.w600),
-      titleSmall: text(14, FontWeight.w600),
-      bodyLarge: text(14),
-      bodyMedium: text(14),
-      bodySmall: text(12),
-      labelLarge: text(13, FontWeight.w600),
-      labelMedium: text(12, FontWeight.w500),
-      labelSmall: text(12),
-    ).apply(fontFamily: base.textTheme.bodyMedium?.fontFamily),
-    appBarTheme: base.appBarTheme.copyWith(
-      toolbarHeight: 52,
-      titleTextStyle: text(18, FontWeight.w600),
-      centerTitle: false,
+  return CampusButtons.apply(
+    base.copyWith(
+      textTheme: TextTheme(
+        displayLarge: text(mobile ? 24 : 28, FontWeight.w700),
+        displayMedium: text(mobile ? 24 : 28, FontWeight.w700),
+        displaySmall: text(mobile ? 22 : 26, FontWeight.w700),
+        headlineLarge: text(mobile ? 20 : 24, FontWeight.w700),
+        headlineMedium: text(mobile ? 20 : 24, FontWeight.w700),
+        headlineSmall: text(mobile ? 18 : 22, FontWeight.w700),
+        titleLarge: text(mobile ? 17 : 19, FontWeight.w600),
+        titleMedium: text(mobile ? 15 : 16, FontWeight.w600),
+        titleSmall: text(14, FontWeight.w600),
+        bodyLarge: text(14),
+        bodyMedium: text(14),
+        bodySmall: text(12),
+        labelLarge: text(13, FontWeight.w600),
+        labelMedium: text(12, FontWeight.w500),
+        labelSmall: text(12),
+      ).apply(fontFamily: base.textTheme.bodyMedium?.fontFamily),
+      appBarTheme: base.appBarTheme.copyWith(
+        toolbarHeight: 52,
+        titleTextStyle: text(18, FontWeight.w600),
+        centerTitle: false,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 64,
+        labelTextStyle: WidgetStatePropertyAll(text(12, FontWeight.w500)),
+        iconTheme: const WidgetStatePropertyAll(IconThemeData(size: 21)),
+      ),
+      listTileTheme: base.listTileTheme.copyWith(
+        minTileHeight: 48,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        titleTextStyle: text(14, FontWeight.w500),
+        subtitleTextStyle: text(12),
+      ),
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        labelStyle: text(13),
+        // InputDecorator scales floating labels to 75%; keep rendered text at 12px.
+        floatingLabelStyle: text(16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+      ),
+      tabBarTheme: base.tabBarTheme.copyWith(
+        labelStyle: text(13, FontWeight.w600),
+        unselectedLabelStyle: text(13),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        labelStyle: text(12),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      ),
     ),
-    navigationBarTheme: NavigationBarThemeData(
-      height: 64,
-      labelTextStyle: WidgetStatePropertyAll(text(12, FontWeight.w500)),
-      iconTheme: const WidgetStatePropertyAll(IconThemeData(size: 21)),
-    ),
-    listTileTheme: base.listTileTheme.copyWith(
-      minTileHeight: 48,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-      titleTextStyle: text(14, FontWeight.w500),
-      subtitleTextStyle: text(12),
-    ),
-    inputDecorationTheme: base.inputDecorationTheme.copyWith(
-      labelStyle: text(13),
-      // InputDecorator scales floating labels to 75%; keep rendered text at 12px.
-      floatingLabelStyle: text(16),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-    ),
-    tabBarTheme: base.tabBarTheme.copyWith(
-      labelStyle: text(13, FontWeight.w600),
-      unselectedLabelStyle: text(13),
-      labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-    ),
-    chipTheme: base.chipTheme.copyWith(
-      labelStyle: text(12),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-    ),
+    mobile: mobile,
   );
 }
 
@@ -158,25 +164,7 @@ class MobileWorkspaceNavigation extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final entries = <(String, IconData, String)>[
-      ('Home', Icons.home_outlined, '/'),
-      if (api.can('students.read'))
-        ('Students', Icons.people_outline, '/students')
-      else if (api.user?['student_id'] != null)
-        (
-          'Profile',
-          Icons.person_outline,
-          '/students/${api.user!['student_id']}',
-        ),
-      (
-        'Drives',
-        Icons.work_outline,
-        api.can('companies.read') ? '/drives' : '/opportunities',
-      ),
-      if (api.can('companies.read'))
-        ('Forms', Icons.dynamic_form_outlined, '/forms'),
-      ('More', Icons.menu, '#more'),
-    ];
+    final entries = mobileWorkspaceDestinations();
     var selected = entries.indexWhere(
       (e) => e.$3 == '/'
           ? path == '/'

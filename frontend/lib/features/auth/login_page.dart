@@ -341,13 +341,7 @@ class _LoginPageState extends State<LoginPage> {
             ),
             child: FilledButton(
               onPressed: busy ? null : submit,
-              style: FilledButton.styleFrom(
-                backgroundColor: loginBlue,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
+              style: CampusButtons.primary(mobile: UiLayout.mobile(context)),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -400,17 +394,12 @@ class _LoginPageState extends State<LoginPage> {
               width: double.infinity,
               child: OutlinedButton(
                 onPressed: busy ? null : useResetToken,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 17,
-                  ),
-                  foregroundColor: loginInk,
-                  side: const BorderSide(color: Color(0xFFDCE3F2)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+                style: CampusButtons.secondary(mobile: UiLayout.mobile(context))
+                    .copyWith(
+                      padding: const WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: 24, vertical: 17),
+                      ),
+                    ),
                 child: const Row(
                   children: [
                     Icon(Icons.key_outlined, color: loginBlue, size: 29),

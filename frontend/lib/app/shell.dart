@@ -14,6 +14,7 @@ class _AppShellState extends State<AppShell> {
   bool collapsed = false;
   final pendingCounts = <String, int>{};
   int countGeneration = 0;
+  int unreadNotifications = 0;
   Set<String> get expandedMenus => workspaceNavigation.expandedGroups;
   @override
   void initState() {
@@ -47,8 +48,10 @@ class _AppShellState extends State<AppShell> {
     try {
       final data = await api.request('$lifecycleRoot/dashboard');
       final pending = data['pending_actions'] as Map? ?? {};
+      final inbox = await api.request('/v1/communications/inbox');
       if (!mounted || generation != countGeneration) return;
       setState(() {
+        unreadNotifications = (inbox['unread'] as num? ?? 0).toInt();
         pendingCounts['/offers'] =
             ((pending['offer_drafts'] ?? 0) as num).toInt() +
             ((pending['offers_awaiting_release'] ?? 0) as num).toInt();
@@ -138,227 +141,14 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  List<(String, IconData, String)> get destinations => [
-    if (api.can('companies.read')) ...[
-      ('Pool Campus Drives', Icons.groups_outlined, '/pool-drives'),
-      ('Forms Dashboard', Icons.dynamic_form_outlined, '/forms'),
-      if (api.can('companies.write'))
-        ('Form Builder', Icons.edit_note_outlined, '/forms/builder'),
-      ('Form Responses', Icons.fact_check_outlined, '/forms/responses'),
-      ('Registration Campaigns', Icons.campaign_outlined, '/forms/campaigns'),
-      if (api.can('reports.read'))
-        ('Forms Analytics', Icons.analytics_outlined, '/forms/analytics'),
-      ('Published Forms', Icons.public_outlined, '/forms/published'),
-      (
-        'Form Templates',
-        Icons.dashboard_customize_outlined,
-        '/forms/templates',
-      ),
-    ],
-    if (api.can('students.read')) ...[
-      (
-        'External Students',
-        Icons.person_add_alt_outlined,
-        '/external-students',
-      ),
-      ('Drive Applications', Icons.assignment_outlined, '/pool-applications'),
-      ('Selection Pipeline', Icons.view_kanban_outlined, '/pool-pipeline'),
-    ],
-    if (api.can('reports.read') && api.can('companies.read'))
-      (
-        'Pool Recruitment Analytics',
-        Icons.insights_outlined,
-        '/pool-analytics',
-      ),
-    (
-      'Mock Interviews — Coming Soon',
-      Icons.record_voice_over_outlined,
-      '/career-preparation/mock-interviews',
-    ),
-    (
-      'Aptitude Tests — Coming Soon',
-      Icons.psychology_outlined,
-      '/career-preparation/aptitude-tests',
-    ),
-    (
-      'Technical Assessments — Coming Soon',
-      Icons.code_outlined,
-      '/career-preparation/technical-assessments',
-    ),
-    (
-      'Communication Skills — Coming Soon',
-      Icons.forum_outlined,
-      '/career-preparation/communication-skills',
-    ),
-    (
-      'Resume Analyzer — Coming Soon',
-      Icons.description_outlined,
-      '/career-preparation/resume-analyzer',
-    ),
-    (
-      'AI Interview Coach — Coming Soon',
-      Icons.auto_awesome_outlined,
-      '/career-preparation/ai-interview-coach',
-    ),
-    ('Overview', Icons.grid_view_rounded, '/'),
-    if (api.can('students.read'))
-      (
-        'Search Students / Eligible Students',
-        Icons.person_search_outlined,
-        '/students',
-      ),
-    if (api.can('students.read'))
-      (
-        'Manage Students (Add, Edit, Delete)',
-        Icons.manage_accounts_outlined,
-        '/workflows/students',
-      ),
-    if (api.can('admin.write')) ...[
-      ('Add Student', Icons.person_add_outlined, '/students/add'),
-      ('Student Import / Export', Icons.import_export, '/settings/student360'),
-    ],
-    if (api.user?['student_id'] != null && !api.can('students.read'))
-      (
-        'My profile',
-        Icons.person_outline,
-        '/students/${api.user!['student_id']}',
-      ),
-    if (api.can('students.read')) ...[
-      ('Academics', Icons.menu_book_outlined, '/academics'),
-      ('Backlogs', Icons.history_edu, '/grids/backlogs'),
-      ('Skills', Icons.psychology_outlined, '/grids/skills'),
-      (
-        'Certifications',
-        Icons.workspace_premium_outlined,
-        '/grids/certifications',
-      ),
-    ],
-    if (api.can('companies.read')) ...[
-      (
-        'Outreach Workspace',
-        Icons.mark_email_read_outlined,
-        '/placement/outreach',
-      ),
-      ('Follow-up Queue', Icons.task_alt, '/placement/follow-ups'),
-      (
-        'Watchlists & Alerts',
-        Icons.visibility_outlined,
-        '/companies/watchlists',
-      ),
-    ],
-    if (api.can('companies.read') && api.can('reports.read'))
-      ('Placement Analytics', Icons.insights_outlined, '/placement/analytics'),
-    if (api.user?['ruhi_access'] == true)
-      (
-        'AI Resume Analyzer',
-        Icons.document_scanner_outlined,
-        '/placement/resumes',
-      ),
-    if (api.can('admin.write'))
-      (
-        'Communication Integrations',
-        Icons.mail_outline,
-        '/settings/integrations/communications',
-      ),
-    if (canUseIntelligence) ...[
-      (
-        'Placement Intelligence',
-        Icons.psychology_outlined,
-        '/placement/intelligence',
-      ),
-      (
-        'Hiring Requirements',
-        Icons.fact_check_outlined,
-        '/placement/requirements',
-      ),
-      ('Company Fit Explorer', Icons.travel_explore, '/companies/fit'),
-    ],
-    if (api.can('companies.read'))
-      ('Company Profiles', Icons.business_outlined, '/companies'),
-    if (api.can('companies.read'))
-      ('Discover Companies', Icons.travel_explore, '/companies/discover'),
-    if (api.can('companies.read')) ...[
-      (
-        'Discover Recruiters',
-        Icons.person_search_outlined,
-        '/companies/recruiters/discover',
-      ),
-      (
-        'Saved Recruiters',
-        Icons.people_outline,
-        '/companies/recruiters/prospects',
-      ),
-    ],
-    if (api.can('companies.read'))
-      ('Saved Prospects', Icons.bookmarks_outlined, '/companies/prospects'),
-    (
-      'Drives',
-      Icons.work_outline,
-      api.can('companies.read') ? '/drives' : '/opportunities',
-    ),
-    if (api.can('companies.read'))
-      ('Job openings', Icons.work_outline_rounded, '/jobs'),
-    if (api.can('companies.read'))
-      ('HR contacts', Icons.badge_outlined, '/contacts'),
-    if (api.can('companies.read'))
-      ('Follow-ups', Icons.task_alt_outlined, '/follow-ups'),
-    (
-      'Eligibility',
-      Icons.rule_outlined,
-      api.can('companies.write') ? '/criteria' : '/opportunities',
-    ),
-    ('Applications', Icons.assignment_outlined, '/applications'),
-    if (api.can('companies.write'))
-      ('Shortlists', Icons.checklist, '/shortlists'),
-    if (api.can('reports.read'))
-      ('Export builder', Icons.file_download_outlined, '/exports'),
-    if (api.can('companies.read'))
-      ('Rounds', Icons.format_list_numbered, '/rounds'),
-    ('Scheduled Interviews', Icons.forum_outlined, '/interviews'),
-    if (api.can('companies.write'))
-      (
-        'Schedule Interviews',
-        Icons.edit_calendar_outlined,
-        '/workflows/interviews',
-      ),
-    if (api.can('companies.write'))
-      ('Attendance', Icons.fact_check_outlined, '/attendance'),
-    ('Offers & joining', Icons.verified_outlined, '/offers'),
-    ('Joining status', Icons.task_alt, '/grids/joining'),
-    ('Interview results', Icons.score_outlined, '/grids/results'),
-    if (api.can('audit.read'))
-      ('Audit logs', Icons.manage_search, '/grids/audit'),
-    if (api.can('admin.write'))
-      ('Grid frame metrics', Icons.speed, '/grid-performance'),
-    if (api.can('users.write'))
-      ('User management', Icons.admin_panel_settings_outlined, '/grids/users'),
-    if (api.can('admin.write'))
-      ('Placement policies', Icons.policy_outlined, '/policies'),
-    if (api.user?['student_id'] != null)
-      ('My placement timeline', Icons.timeline, '/timeline'),
-    if (api.can('companies.read'))
-      ('Calendar', Icons.calendar_today_outlined, '/calendar'),
-    if (api.can('reports.read'))
-      ('Reports', Icons.bar_chart_rounded, '/reports'),
-    if (api.can('reports.read'))
-      ('Placement analytics', Icons.insights_outlined, '/analytics'),
-    if (api.can('reports.read'))
-      ('Custom report builder', Icons.table_chart_outlined, '/custom-reports'),
-    if (api.can('companies.write'))
-      ('Communication center', Icons.mail_outline, '/communications'),
-    if (api.can('companies.write'))
-      (
-        'Operational imports',
-        Icons.upload_file_outlined,
-        '/operational-imports',
-      ),
-    ('Notifications', Icons.notifications_outlined, '/notifications'),
-    ('Account security', Icons.lock_outline, '/account-security'),
-    if (api.can('admin.write'))
-      ('Settings', Icons.settings_outlined, '/settings'),
-  ];
+  List<(String, IconData, String)> get destinations => workspaceDestinations();
   List<(String, IconData, List<(String, IconData, String)>)> get menuGroups {
-    final remaining = destinations.where((d) => d.$3 != '/').toList();
+    final primaryPaths = primaryWorkspaceDestinations()
+        .map((d) => d.$3)
+        .toSet();
+    final remaining = destinations
+        .where((d) => !primaryPaths.contains(d.$3))
+        .toList();
     List<(String, IconData, String)> take(Set<String> paths) {
       final items = remaining.where((d) => paths.contains(d.$3)).toList();
       remaining.removeWhere((d) => paths.contains(d.$3));
@@ -482,247 +272,159 @@ class _AppShellState extends State<AppShell> {
           !destinations.any((d) => d.$3 == path) &&
           path.startsWith('$target/'));
 
-  Widget menuItem(BuildContext context, (String, IconData, String) item) {
-    final selected = selectedPage(item.$3);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        color: selected ? const Color(0xFFEDF2FF) : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: ListTile(
-          dense: true,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          leading: Icon(
-            item.$2,
-            size: 19,
-            color: selected ? blue : const Color(0xFF64748B),
-          ),
-          title: Text(
-            item.$1,
-            style: TextStyle(
-              color: selected ? blue : const Color(0xFF52627A),
-              fontSize: 13,
-            ),
-          ),
-          trailing: (pendingCounts[item.$3] ?? 0) == 0
-              ? null
-              : Tooltip(
-                  message: '${pendingCounts[item.$3]} pending actions',
-                  child: Semantics(
-                    label: '${pendingCounts[item.$3]} pending actions',
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEAF0FF),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+  Widget referenceHeader(BuildContext context) => Row(
+    children: [
+      IconButton(
+        tooltip: 'Toggle sidebar',
+        onPressed: () => setState(() {
+          collapsed = !collapsed;
+          workspaceNavigation.collapsed = collapsed;
+          workspaceNavigation.save();
+        }),
+        icon: const Icon(Icons.arrow_back, size: 20),
+      ),
+      const SizedBox(width: 4),
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 690),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => openWorkspaceCommands(context, destinations),
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .85),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFCDDCF5)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.search, size: 20, color: Color(0xFF506893)),
+                    SizedBox(width: 16),
+                    Expanded(
                       child: Text(
-                        '${pendingCounts[item.$3]}',
-                        style: const TextStyle(color: navy, fontSize: 11),
+                        'Search students, companies, drives, applications...',
+                        style: TextStyle(fontSize: 12, color: muted),
                       ),
                     ),
-                  ),
+                    Text(
+                      'Ctrl + K',
+                      style: TextStyle(fontSize: 11, color: muted),
+                    ),
+                  ],
                 ),
-          onTap: () {
-            if (Scaffold.maybeOf(context)?.isDrawerOpen ?? false) {
-              Scaffold.of(context).closeDrawer();
-            }
-            context.go(item.$3);
-          },
+              ),
+            ),
+          ),
         ),
       ),
-    );
-  }
+      const SizedBox(width: 20),
+      IconButton(
+        tooltip: 'Notifications',
+        onPressed: () => context.go('/notifications'),
+        icon: Badge(
+          isLabelVisible: unreadNotifications > 0,
+          label: Text('$unreadNotifications'),
+          child: const Icon(Icons.notifications_outlined, size: 22),
+        ),
+      ),
+      const SizedBox(width: 14),
+      IconButton(
+        tooltip: 'Settings',
+        onPressed: () => context.go(
+          api.can('admin.write') ? '/settings' : '/account-security',
+        ),
+        icon: const Icon(Icons.settings_outlined, size: 22),
+      ),
+      const SizedBox(width: 24),
+      CircleAvatar(
+        radius: 17,
+        backgroundColor: const Color(0xFFD7E5FF),
+        child: Text(
+          (api.user?['name'] as String? ?? 'U').characters.firstOrNull
+                  ?.toUpperCase() ??
+              'U',
+          style: const TextStyle(color: Color(0xFF21365F), fontSize: 14),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            api.can('admin.write')
+                ? 'Placement Officer'
+                : api.can('companies.read')
+                ? 'Placement Assistant'
+                : 'Student',
+            style: const TextStyle(fontSize: 12),
+          ),
+          const Text(
+            'Training & Placement Cell',
+            style: TextStyle(fontSize: 11, color: muted),
+          ),
+        ],
+      ),
+      const SizedBox(width: 16),
+      PopupMenuButton<String>(
+        tooltip: 'Account',
+        onSelected: (v) {
+          if (v == 'logout') api.logout();
+        },
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'logout', child: Text('Sign out')),
+        ],
+        icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+      ),
+    ],
+  );
 
   Widget sidebar(BuildContext context) {
-    if (collapsed && MediaQuery.sizeOf(context).width >= 1050) {
-      return Material(
-        color: workspaceSurface,
-        child: SizedBox(
-          width: 72,
-          child: SafeArea(
-            child: Column(
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Icon(Icons.school_rounded, color: navy),
-                ),
-                Expanded(
-                  child: ListView(
-                    children: [
-                      for (final item in destinations)
-                        Tooltip(
-                          message: item.$1,
-                          child: IconButton(
-                            tooltip: item.$1,
-                            onPressed: () => context.go(item.$3),
-                            icon: Icon(
-                              item.$2,
-                              color: path == item.$3
-                                  ? const Color(0xFF87ABFF)
-                                  : const Color(0xFFACBAD3),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Sign out',
-                  onPressed: () => api.logout(),
-                  icon: const Icon(Icons.logout, color: navy),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+    if (!collapsed || MediaQuery.sizeOf(context).width < 1050) {
+      return preciseSidebar(context);
     }
     return Material(
-      color: workspaceSurface,
-      child: Container(
-        width: 248,
-        padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(padding: EdgeInsets.only(left: 10), child: Brand()),
-            const SizedBox(height: 36),
-            const Padding(
-              padding: EdgeInsets.only(left: 14),
-              child: Text(
-                'PLACEMENT WORKSPACE',
-                style: TextStyle(
-                  color: Color(0xFF8495B7),
-                  fontSize: 10,
-                  letterSpacing: 1.5,
-                ),
+      color: const Color(0xFF102142),
+      child: SizedBox(
+        width: 72,
+        child: SafeArea(
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Icon(Icons.school_rounded, color: Colors.white),
               ),
-            ),
-            const SizedBox(height: 14),
-            Expanded(
-              child: ListView(
-                children: [
-                  menuItem(context, destinations.first),
-                  ExpansionTile(
-                    key: const PageStorageKey('recent-pages'),
-                    initiallyExpanded: true,
-                    iconColor: muted,
-                    collapsedIconColor: muted,
-                    leading: const Icon(
-                      Icons.history,
-                      color: Color(0xFF64748B),
-                      size: 20,
-                    ),
-                    title: const Text(
-                      'Recent Pages · Last 5',
-                      style: TextStyle(color: navy, fontSize: 13),
-                    ),
-                    children: [
-                      if (workspaceNavigation.recent.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: Text(
-                            'Your visited pages appear here.',
-                            style: TextStyle(color: muted, fontSize: 12),
+              Expanded(
+                child: ListView(
+                  children: [
+                    for (final item in destinations)
+                      Tooltip(
+                        message: item.$1,
+                        child: IconButton(
+                          tooltip: item.$1,
+                          onPressed: () => context.go(item.$3),
+                          icon: Icon(
+                            item.$2,
+                            color: path == item.$3
+                                ? const Color(0xFF87ABFF)
+                                : const Color(0xFFACBAD3),
                           ),
                         ),
-                      for (final item
-                          in workspaceNavigation.recent
-                              .where(
-                                (item) => canOpenWorkspace('${item['path']}'),
-                              )
-                              .take(5))
-                        menuItem(context, (
-                          '${item['label']}',
-                          Icons.history,
-                          '${item['path']}',
-                        )),
-                    ],
-                  ),
-                  for (final group in menuGroups)
-                    ExpansionTile(
-                      backgroundColor: group.$3.any((d) => selectedPage(d.$3))
-                          ? const Color(0xFFEEF3FF)
-                          : null,
-                      collapsedBackgroundColor:
-                          group.$3.any((d) => selectedPage(d.$3))
-                          ? const Color(0xFFEEF3FF)
-                          : null,
-                      key: ValueKey(
-                        '${group.$1}:${group.$3.any((d) => selectedPage(d.$3))}',
                       ),
-                      initiallyExpanded:
-                          expandedMenus.contains(group.$1) ||
-                          group.$3.any((d) => selectedPage(d.$3)),
-                      onExpansionChanged: (open) {
-                        if (open) {
-                          expandedMenus.add(group.$1);
-                        } else {
-                          expandedMenus.remove(group.$1);
-                        }
-                        workspaceNavigation.save();
-                      },
-                      iconColor: muted,
-                      collapsedIconColor: muted,
-                      leading: Icon(
-                        group.$2,
-                        color: const Color(0xFF64748B),
-                        size: 20,
-                      ),
-                      title: Text(
-                        group.$1,
-                        style: const TextStyle(
-                          color: navy,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      childrenPadding: const EdgeInsets.only(left: 10),
-                      children: [
-                        for (final item in group.$3) menuItem(context, item),
-                      ],
-                    ),
-                ],
-              ),
-            ),
-            const Divider(color: workspaceLine),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-              leading: CircleAvatar(
-                backgroundColor: const Color(0xFFEAF0FF),
-                child: Text(
-                  (api.user?['name'] as String? ?? 'U').substring(0, 1),
-                  style: const TextStyle(color: navy),
+                  ],
                 ),
               ),
-              title: Text(
-                api.user?['name'] ?? '',
-                maxLines: 1,
-                style: const TextStyle(color: navy, fontSize: 12),
-              ),
-              subtitle: const Text(
-                'Institution workspace',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 10),
-              ),
-              trailing: IconButton(
+              IconButton(
                 tooltip: 'Sign out',
-                icon: const Icon(Icons.logout, size: 18, color: muted),
-                onPressed: () async {
-                  try {
-                    await api.logout();
-                  } catch (e) {
-                    if (context.mounted) {
-                      toast(context, errorText(e));
-                    }
-                  }
-                },
+                onPressed: () => api.logout(),
+                icon: const Icon(Icons.logout, color: Colors.white),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -731,16 +433,6 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      if (path == '/criteria' ||
-          path.startsWith('/criteria/') ||
-          [
-            '/students',
-            '/companies',
-            '/contacts',
-            '/follow-ups',
-          ].contains(path)) {
-        return child;
-      }
       final desktop = box.maxWidth >= 1050;
       return CallbackShortcuts(
         bindings: {
@@ -750,200 +442,232 @@ class _AppShellState extends State<AppShell> {
               openWorkspaceCommands(context, destinations),
         },
         child: Scaffold(
-          floatingActionButton: desktop && api.user?['ruhi_access'] == true
-              ? FloatingActionButton.small(
-                  heroTag: 'ruhi-bot',
-                  tooltip: 'Chat with Ruhi Robo',
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => const RuhiChatDialog(),
-                  ),
-                  child: const Icon(Icons.support_agent_rounded),
-                )
-              : null,
           drawer: desktop ? null : Drawer(child: Builder(builder: sidebar)),
-          body: SafeArea(
-            bottom: false,
-            child: Row(
-              children: [
-                if (desktop) sidebar(context),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Container(
-                        height: desktop ? 60 : 52,
-                        color: Colors.white,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: desktop ? 24 : 8,
-                        ),
-                        child: Row(
-                          children: [
-                            if (desktop)
-                              IconButton(
-                                tooltip: collapsed
-                                    ? 'Expand sidebar'
-                                    : 'Collapse sidebar',
-                                onPressed: () => setState(() {
-                                  collapsed = !collapsed;
-                                  workspaceNavigation.collapsed = collapsed;
-                                  workspaceNavigation.save();
-                                }),
-                                icon: Icon(
-                                  collapsed ? Icons.menu_open : Icons.menu,
-                                ),
-                              ),
-                            if (!desktop)
-                              Builder(
-                                builder: (context) => IconButton(
-                                  tooltip: 'Open navigation menu',
-                                  icon: const Icon(Icons.menu),
-                                  onPressed: () =>
-                                      Scaffold.of(context).openDrawer(),
-                                ),
-                              ),
-                            if (desktop)
-                              const Icon(
-                                Icons.account_balance_outlined,
-                                size: 18,
-                                color: muted,
-                              ),
-                            if (desktop) const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    desktop ? breadcrumb : mobileTitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  if (desktop)
-                                    const Text(
-                                      'Training & Placement Cell',
-                                      style: TextStyle(
-                                        fontSize: 10,
+          body: RuhiLauncherLayer(
+            enabled: api.user?['ruhi_access'] == true,
+            page: path,
+            onOpen: () => showDialog<void>(
+              context: context,
+              builder: (_) => const RuhiChatDialog(),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Row(
+                children: [
+                  if (desktop) sidebar(context),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Container(
+                          height: desktop ? 56 : 52,
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Color(0xFFE1EFFF),
+                                Color(0xFFE4E4FF),
+                                Color(0xFFEAF4FF),
+                              ],
+                            ),
+                          ),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: desktop ? 12 : 8,
+                          ),
+                          child: desktop
+                              ? referenceHeader(context)
+                              : Row(
+                                  children: [
+                                    if (desktop)
+                                      IconButton(
+                                        tooltip: collapsed
+                                            ? 'Expand sidebar'
+                                            : 'Collapse sidebar',
+                                        onPressed: () => setState(() {
+                                          collapsed = !collapsed;
+                                          workspaceNavigation.collapsed =
+                                              collapsed;
+                                          workspaceNavigation.save();
+                                        }),
+                                        icon: Icon(
+                                          collapsed
+                                              ? Icons.menu_open
+                                              : Icons.menu,
+                                        ),
+                                      ),
+                                    if (!desktop)
+                                      Builder(
+                                        builder: (context) => IconButton(
+                                          tooltip: 'Open navigation menu',
+                                          icon: const Icon(Icons.menu),
+                                          onPressed: () =>
+                                              Scaffold.of(context).openDrawer(),
+                                        ),
+                                      ),
+                                    if (desktop)
+                                      const Icon(
+                                        Icons.account_balance_outlined,
+                                        size: 18,
                                         color: muted,
                                       ),
+                                    if (desktop) const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            desktop ? breadcrumb : mobileTitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          if (desktop)
+                                            const Text(
+                                              'Training & Placement Cell',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                color: muted,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              tooltip:
-                                  'Search records & commands · Ctrl+K / Cmd+K',
-                              onPressed: () =>
-                                  openWorkspaceCommands(context, destinations),
-                              icon: const Icon(Icons.search, size: 21),
-                            ),
-                            if (desktop)
-                              IconButton(
-                                tooltip: 'Favorite this page',
-                                onPressed: () => setState(() {
-                                  workspaceNavigation.favorites.contains(path)
-                                      ? workspaceNavigation.favorites.remove(
-                                          path,
-                                        )
-                                      : workspaceNavigation.favorites.add(path);
-                                  workspaceNavigation.save();
-                                }),
-                                icon: Icon(
-                                  workspaceNavigation.favorites.contains(path)
-                                      ? Icons.star
-                                      : Icons.star_outline,
-                                  size: 20,
-                                  color:
-                                      workspaceNavigation.favorites.contains(
-                                        path,
-                                      )
-                                      ? const Color(0xFFA87800)
-                                      : muted,
-                                ),
-                              ),
-                            if (desktop)
-                              PopupMenuButton<String>(
-                                tooltip: 'Pinned actions & favorites',
-                                onSelected: (value) {
-                                  if (value == 'pin') {
-                                    workspaceNavigation.pinned.contains(path)
-                                        ? workspaceNavigation.pinned.remove(
-                                            path,
-                                          )
-                                        : workspaceNavigation.pinned.add(path);
-                                    workspaceNavigation.save();
-                                  } else {
-                                    context.go(value);
-                                  }
-                                },
-                                itemBuilder: (_) => [
-                                  const PopupMenuItem(
-                                    value: 'pin',
-                                    child: Text('Pin / unpin current page'),
-                                  ),
-                                  for (final item in destinations.where(
-                                    (d) =>
-                                        workspaceNavigation.pinned.contains(
-                                          d.$3,
-                                        ) ||
-                                        workspaceNavigation.favorites.contains(
-                                          d.$3,
+                                    IconButton(
+                                      tooltip: 'Search records & commands · Ctrl+K / Cmd+K',
+                                      onPressed: () => openWorkspaceCommands(
+                                        context,
+                                        destinations,
+                                      ),
+                                      icon: const Icon(Icons.search, size: 21),
+                                    ),
+                                    if (desktop)
+                                      IconButton(
+                                        tooltip: 'Favorite this page',
+                                        onPressed: () => setState(() {
+                                          workspaceNavigation.favorites
+                                                  .contains(path)
+                                              ? workspaceNavigation.favorites
+                                                    .remove(path)
+                                              : workspaceNavigation.favorites
+                                                    .add(path);
+                                          workspaceNavigation.save();
+                                        }),
+                                        icon: Icon(
+                                          workspaceNavigation.favorites
+                                                  .contains(path)
+                                              ? Icons.star
+                                              : Icons.star_outline,
+                                          size: 20,
+                                          color:
+                                              workspaceNavigation.favorites
+                                                  .contains(path)
+                                              ? const Color(0xFFA87800)
+                                              : muted,
                                         ),
-                                  ))
-                                    PopupMenuItem(
-                                      value: item.$3,
-                                      child: Text(item.$1),
-                                    ),
-                                ],
-                                icon: const Icon(
-                                  Icons.push_pin_outlined,
-                                  size: 19,
+                                      ),
+                                    if (desktop)
+                                      PopupMenuButton<String>(
+                                        tooltip: 'Pinned actions & favorites',
+                                        onSelected: (value) {
+                                          if (value == 'pin') {
+                                            workspaceNavigation.pinned.contains(
+                                                  path,
+                                                )
+                                                ? workspaceNavigation.pinned
+                                                      .remove(path)
+                                                : workspaceNavigation.pinned
+                                                      .add(path);
+                                            workspaceNavigation.save();
+                                          } else {
+                                            context.go(value);
+                                          }
+                                        },
+                                        itemBuilder: (_) => [
+                                          const PopupMenuItem(
+                                            value: 'pin',
+                                            child: Text(
+                                              'Pin / unpin current page',
+                                            ),
+                                          ),
+                                          for (final item in destinations.where(
+                                            (d) =>
+                                                workspaceNavigation.pinned
+                                                    .contains(d.$3) ||
+                                                workspaceNavigation.favorites
+                                                    .contains(d.$3),
+                                          ))
+                                            PopupMenuItem(
+                                              value: item.$3,
+                                              child: Text(item.$1),
+                                            ),
+                                        ],
+                                        icon: const Icon(
+                                          Icons.push_pin_outlined,
+                                          size: 19,
+                                        ),
+                                      ),
+                                    if (!desktop)
+                                      IconButton(
+                                        tooltip: 'Notifications',
+                                        onPressed: () =>
+                                            context.go('/notifications'),
+                                        icon: const Icon(
+                                          Icons.notifications_outlined,
+                                          size: 21,
+                                        ),
+                                      ),
+                                    if (!desktop &&
+                                        api.user?['ruhi_access'] == true)
+                                      IconButton(
+                                        tooltip: 'Chat with Ruhi',
+                                        onPressed: () => showDialog<void>(
+                                          context: context,
+                                          builder: (_) =>
+                                              const RuhiChatDialog(),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.support_agent_outlined,
+                                          size: 21,
+                                        ),
+                                      ),
+                                    if (desktop)
+                                      const Icon(
+                                        Icons.shield_outlined,
+                                        color: Color(0xFF249B77),
+                                        size: 16,
+                                      ),
+                                    const SizedBox(width: 6),
+                                    if (desktop)
+                                      const Text(
+                                        'Secure workspace',
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                              ),
-                            if (!desktop)
-                              IconButton(
-                                tooltip: 'Notifications',
-                                onPressed: () => context.go('/notifications'),
-                                icon: const Icon(
-                                  Icons.notifications_outlined,
-                                  size: 21,
-                                ),
-                              ),
-                            if (!desktop && api.user?['ruhi_access'] == true)
-                              IconButton(
-                                tooltip: 'Chat with Ruhi',
-                                onPressed: () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) => const RuhiChatDialog(),
-                                ),
-                                icon: const Icon(
-                                  Icons.support_agent_outlined,
-                                  size: 21,
-                                ),
-                              ),
-                            if (desktop)
-                              const Icon(
-                                Icons.shield_outlined,
-                                color: Color(0xFF249B77),
-                                size: 16,
-                              ),
-                            const SizedBox(width: 6),
-                            if (desktop)
-                              const Text(
-                                'Secure workspace',
-                                style: TextStyle(color: muted, fontSize: 12),
-                              ),
-                          ],
                         ),
-                      ),
-                      Expanded(child: child),
-                    ],
+                        Expanded(
+                          child: SharedWorkspaceShell(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                WorkspaceBreadcrumbs(path: path),
+                                Expanded(child: child),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           bottomNavigationBar:
@@ -959,4 +683,343 @@ class _AppShellState extends State<AppShell> {
       );
     },
   );
+}
+
+extension _PreciseShell on _AppShellState {
+  Widget preciseSidebar(BuildContext context) {
+    Widget link(
+      String label,
+      IconData icon,
+      String route, {
+      bool nested = false,
+    }) {
+      final selected = selectedPage(route);
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+        child: Material(
+          color: selected ? const Color(0xFF1D50CD) : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(7),
+            onTap: () {
+              if (Scaffold.maybeOf(context)?.isDrawerOpen ?? false) {
+                Scaffold.of(context).closeDrawer();
+              }
+              context.go(route);
+            },
+            child: Container(
+              height: 36,
+              padding: EdgeInsets.only(left: nested ? 20 : 13, right: 12),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: selected ? Colors.white : const Color(0xFFC0CCE5),
+                  ),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Text(
+                      label.split(' — ').first,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'CampusCondensed',
+                        fontSize: 13,
+                        color: selected
+                            ? Colors.white
+                            : const Color(0xFFDFE7F7),
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                  if ((pendingCounts[route] ?? 0) > 0)
+                    Tooltip(
+                      message: '${pendingCounts[route]} pending actions',
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF294878),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${pendingCounts[route]}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      key: const ValueKey('workspace-navigation'),
+      width: 238,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0A1731), Color(0xFF102347), Color(0xFF0B1831)],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 14, 14, 23),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 43,
+                  height: 43,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: CampusButtons.blue,
+                      borderRadius: BorderRadius.all(Radius.circular(11)),
+                    ),
+                    child: Icon(
+                      Icons.school_rounded,
+                      color: Colors.white,
+                      size: 29,
+                    ),
+                  ),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'CampusHub',
+                          style: TextStyle(
+                            fontFamily: 'CampusCondensed',
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                        Text(
+                          'Placement Workspace',
+                          style: TextStyle(
+                            fontFamily: 'CampusCondensed',
+                            fontSize: 12,
+                            color: Color(0xFFB1C1DD),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                for (final item in primaryWorkspaceDestinations())
+                  link(item.$1, item.$2, item.$3),
+                Theme(
+                  data: Theme.of(context).copyWith(
+                    dividerColor: Colors.transparent,
+                    listTileTheme: const ListTileThemeData(
+                      minLeadingWidth: 18,
+                      horizontalTitleGap: 14,
+                    ),
+                  ),
+                  child: ExpansionTile(
+                    minTileHeight: 36,
+                    dense: true,
+                    visualDensity: VisualDensity.standard,
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 24),
+                    leading: const Icon(
+                      Icons.history,
+                      size: 18,
+                      color: Color(0xFFC0CCE5),
+                    ),
+                    title: const Text(
+                      'Recent Pages',
+                      style: TextStyle(fontSize: 13, color: Color(0xFFDFE7F7)),
+                    ),
+                    iconColor: const Color(0xFFAEC0DE),
+                    collapsedIconColor: const Color(0xFFAEC0DE),
+                    children: [
+                      for (final r
+                          in workspaceNavigation.recent
+                              .where((r) => canOpenWorkspace('${r['path']}'))
+                              .take(5))
+                        link(
+                          destinations
+                                  .where((d) => d.$3 == '${r['path']}')
+                                  .firstOrNull
+                                  ?.$1 ??
+                              '${r['label']}',
+                          Icons.history,
+                          '${r['path']}',
+                          nested: true,
+                        ),
+                    ],
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Divider(height: 1, color: Color(0xFF283C5D)),
+                ),
+                for (final group in menuGroups)
+                  Theme(
+                    data: Theme.of(context).copyWith(
+                      dividerColor: Colors.transparent,
+                      listTileTheme: const ListTileThemeData(
+                        minLeadingWidth: 18,
+                        horizontalTitleGap: 14,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: ExpansionTile(
+                          key: ValueKey(
+                            'precise-${group.$1}:${group.$3.any((d) => selectedPage(d.$3))}',
+                          ),
+                          minTileHeight: 36,
+                          initiallyExpanded:
+                              expandedMenus.contains(group.$1) ||
+                              group.$3.any((d) => selectedPage(d.$3)),
+                          onExpansionChanged: (open) {
+                            if (open) {
+                              expandedMenus.add(group.$1);
+                            } else {
+                              expandedMenus.remove(group.$1);
+                            }
+                            workspaceNavigation.save();
+                          },
+                          dense: true,
+                          visualDensity: VisualDensity.standard,
+                          tilePadding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                          ),
+                          childrenPadding: const EdgeInsets.only(bottom: 8),
+                          backgroundColor: const Color(0xFF182C4D),
+                          collapsedBackgroundColor: Colors.transparent,
+                          iconColor: const Color(0xFFAEC0DE),
+                          collapsedIconColor: const Color(0xFFAEC0DE),
+                          leading: Icon(
+                            group.$2,
+                            size: 18,
+                            color: const Color(0xFFC0CCE5),
+                          ),
+                          title: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              group.$1 == 'Administration & Account'
+                                  ? 'Settings'
+                                  : group.$1,
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontFamily: 'CampusCondensed',
+                                fontSize: 13,
+                                fontWeight: FontWeight.w400,
+                                color: Color(0xFFDFE7F7),
+                              ),
+                            ),
+                          ),
+                          children: [
+                            for (final d in group.$3)
+                              link(d.$1, d.$2, d.$3, nested: true),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Container(
+            margin: const EdgeInsets.all(11),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF172A4C),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: const Color(0xFF213758)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF235ACA), Color(0xFF173A94)],
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'S',
+                      style: TextStyle(color: Colors.white, fontSize: 19),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${api.user?['institution_name'] ?? 'Synthetic'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const Text(
+                        'Institution workspace',
+                        style: TextStyle(
+                          color: Color(0xFFACBEDD),
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Sign out',
+                  constraints: const BoxConstraints.tightFor(
+                    width: 24,
+                    height: 28,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => api.logout(),
+                  icon: const Icon(
+                    Icons.logout,
+                    size: 19,
+                    color: Color(0xFFB8C8E4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

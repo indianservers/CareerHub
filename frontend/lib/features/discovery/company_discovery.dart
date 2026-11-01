@@ -65,26 +65,29 @@ String discoveryLocation(Map profile) => [
   'region',
   'country',
 ].map((k) => profile[k]).where((v) => v != null && v != '').join(', ');
-Widget discoveryBreadcrumb(BuildContext context, String current) => Wrap(
-  crossAxisAlignment: WrapCrossAlignment.center,
-  children: [
-    TextButton(
-      onPressed: () => context.go('/companies'),
-      child: const Text('Companies'),
-    ),
-    const Icon(Icons.chevron_right, size: 16),
-    TextButton(
-      onPressed: () => context.go('/companies/discover'),
-      child: const Text('Discovery'),
-    ),
-    const Icon(Icons.chevron_right, size: 16),
-    TextButton(
-      onPressed: () => context.go('/companies/prospects'),
-      child: const Text('Saved Prospects'),
-    ),
-    Text(' / $current'),
-  ],
-);
+Widget discoveryBreadcrumb(BuildContext context, String current) =>
+    SharedWorkspaceShell.contains(context)
+    ? const SizedBox.shrink()
+    : Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          TextButton(
+            onPressed: () => context.go('/companies'),
+            child: const Text('Companies'),
+          ),
+          const Icon(Icons.chevron_right, size: 16),
+          TextButton(
+            onPressed: () => context.go('/companies/discover'),
+            child: const Text('Discovery'),
+          ),
+          const Icon(Icons.chevron_right, size: 16),
+          TextButton(
+            onPressed: () => context.go('/companies/prospects'),
+            child: const Text('Saved Prospects'),
+          ),
+          Text(' / $current'),
+        ],
+      );
 Future<void> discoveryOpenUrl(BuildContext c, dynamic value) async {
   final uri = Uri.tryParse('$value');
   if (uri == null ||

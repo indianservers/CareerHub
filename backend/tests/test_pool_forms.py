@@ -165,3 +165,98 @@ async def test_response_deduplication_and_campaign_identity(client, gateway):
     assert response['campaign_id'] == campaign.json()['id']
     review = await client.post(ROOT + '/forms/' + form['id'] + '/review', json={'identities': [response['id']], 'status': 'approved', 'reason': 'Response checked'})
     assert review.status_code == 200, review.text
+
+@pytest.mark.asyncio
+async def test_drive_workspace_filters_and_summary(client):
+    first = await setup_drive(client, 'FILTER-A')
+    second = await setup_drive(client, 'FILTER-B')
+    first_company = next(row['company_id'] for row in (await client.get(ROOT + '/drives')).json()['items'] if row['id'] == first['id'])
+    listed = await client.get(ROOT + '/drives', params={'company_id': first_company, 'type': 'multi'})
+    assert listed.status_code == 200, listed.text
+    data = listed.json()
+    assert data['total'] == 1
+    assert data['items'][0]['id'] == first['id']
+    assert data['items'][0]['applications'] == 0
+    assert data['items'][0]['placed'] == 0
+    assert data['partner_companies'] == 2
+    assert (await client.get(ROOT + '/drives', params={'type': 'single'})).json()['total'] == 0
+    assert (await client.get(ROOT + '/drives', params={'date_from': '2040-01-01'})).json()['total'] == 0
+    assert (await client.get(ROOT + '/drives', params={'date_from': '2030-01-01', 'date_to': '2020-01-01'})).status_code == 422
+    assert (await client.get(ROOT + '/drives', params={'company_id': ident('foreign-company')})).json()['total'] == 0
+    by_company = await client.get(ROOT + '/drives', params={'q': 'Pool Employer FILTER-B'})
+    assert [row['id'] for row in by_company.json()['items']] == [second['id']]
+    await sign_in(client, 'otherofficer')
+    assert (await client.get(ROOT + '/drives')).json()['total'] == 0
+
+
+@pytest.mark.asyncio
+async def test_staff_external_create_import_summary_and_isolation(client):
+    await sign_in(client)
+    college=(await client.post(ROOT+'/colleges',json={'name':'Demo Visiting Institute','code':'DEMO-X'})).json()
+    payload={'full_name':'External Demo','email':'external.demo@example.invalid','college_id':college['id'],'profile':{'degree':'B.Tech','graduation_year':2027}}
+    response=await client.post(ROOT+'/external-candidates',json=payload)
+    assert response.status_code==201,response.text
+    assert (await client.post(ROOT+'/external-candidates',json=payload)).status_code==409
+    result=(await client.get(ROOT+'/external-candidates')).json()
+    assert result['summary']['total']==1 and result['summary']['applied']==0
+    assert result['courses']=={'B.Tech':1}
+    assert result['items'][0]['college_name']=='Demo Visiting Institute'
+    assert result['items'][0]['applications_count']==0
+    assert (await client.get(ROOT+'/external-candidates',params={'applied':True})).json()['total']==0
+    assert (await client.get(ROOT+'/external-candidates',params={'applied':False})).json()['total']==1
+    template=await client.get(ROOT+'/external-template')
+    assert template.status_code==200 and template.content.startswith(b'PK')
+    csv='full_name,email,college_code,degree,graduation_year\nImported Student,imported@example.invalid,DEMO-X,MBA,2026\n'
+    imported=await client.post(ROOT+'/external-import',files={'file':('students.csv',csv,'text/csv')})
+    assert imported.status_code==201 and imported.json()['created']==1,imported.text
+    assert (await client.post(ROOT+'/external-import',files={'file':('students.csv',csv,'text/csv')})).status_code==409
+    bad=await client.post(ROOT+'/external-import',files={'file':('bad.xlsx',b'invalid workbook','application/octet-stream')})
+    assert bad.status_code==422,bad.text
+    assert (await client.get(ROOT+'/external-candidates')).json()['summary']['total']==2
+    await sign_in(client,'student')
+    assert (await client.post(ROOT+'/external-candidates',json={**payload,'email':'denied@example.invalid'})).status_code==403
+    assert (await client.get(ROOT+'/external-candidates')).status_code==403
+
+
+@pytest.mark.asyncio
+async def test_application_dashboard_filters_exports_and_atomic_import(client,gateway):
+    drive=await setup_drive(client,'APP-DASH')
+    college=(await client.post(ROOT+'/colleges',json={'name':'Applications College','code':'APP-COL'})).json()
+    people=[]
+    for n in range(3):
+        value=(await client.post(ROOT+'/external-candidates',json={'full_name':f'Dashboard Candidate {n}','email':f'app{n}@example.invalid','college_id':college['id'],'profile':{'cgpa':8.2,'active_backlogs':0}})).json()
+        people.append(value)
+    override=app.dependency_overrides[db]
+    async for session in override():
+        for value in people:
+            row=await session.get(ExternalCandidate,value['id']);row.verified_at=now()
+        await session.commit()
+    result=await client.post(ROOT+'/applications',json={'drive_id':drive['id'],'external_id':people[0]['id']})
+    assert result.status_code==201,result.text
+    assert result.json()['stage']=='verification_pending'
+    assert (await client.post(ROOT+'/applications',json={'drive_id':drive['id'],'external_id':people[0]['id']})).status_code==409
+    listing=await client.get(ROOT+'/applications',params={'q':'Candidate 0','drive_id':drive['id'],'college_id':college['id'],'source':'external'})
+    assert listing.status_code==200,listing.text
+    value=listing.json()
+    assert value['summary']['total']==value['summary']['pending']==1
+    assert value['summary']['colleges']==1
+    assert value['sources']=={'external':1,'internal':0}
+    assert value['items'][0]['company_name'] and value['items'][0]['drive_title']
+    assert value['trend'][0]['count']==1
+    assert (await client.get(ROOT+'/applications',params={'q':'unmatched'})).json()['total']==0
+    csv=await client.get(ROOT+'/applications',params={'format':'csv'})
+    assert csv.status_code==200 and 'Dashboard Candidate 0' in csv.text
+    excel=await client.get(ROOT+'/applications',params={'format':'xlsx'})
+    assert excel.status_code==200 and excel.content.startswith(b'PK')
+    assert (await client.get(ROOT+'/application-template')).content.startswith(b'PK')
+    csv='drive_code,source,candidate_reference\nAPP-DASH,external,app1@example.invalid\nAPP-DASH,external,missing@example.invalid\n'
+    bad=await client.post(ROOT+'/application-import',files={'file':('apps.csv',csv,'text/csv')})
+    assert bad.status_code==422,bad.text
+    assert (await client.get(ROOT+'/applications')).json()['total']==1
+    csv='drive_code,source,candidate_reference\nAPP-DASH,external,app1@example.invalid\n'
+    imported=await client.post(ROOT+'/application-import',files={'file':('apps.csv',csv,'text/csv')})
+    assert imported.status_code==201 and imported.json()['created']==1,imported.text
+    assert (await client.get(ROOT+'/applications')).json()['total']==2
+    await sign_in(client,'student')
+    assert (await client.get(ROOT+'/applications')).status_code==403
+    assert (await client.post(ROOT+'/applications',json={'drive_id':drive['id'],'external_id':people[2]['id']})).status_code==403

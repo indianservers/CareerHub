@@ -498,6 +498,7 @@ class _OutreachPageState extends State<OutreachPage> {
         case 'integrations':
           result = await api.request('$outreachRoot/integrations');
         default:
+          await getCatalog();
           result = await api.request(
             '$outreachRoot/opportunities',
             query: {
@@ -808,6 +809,7 @@ class _OutreachPageState extends State<OutreachPage> {
       'analytics': 'Placement Analytics',
       'integrations': 'Communication Integrations',
     }[widget.mode]!;
+    if (widget.mode == 'workspace') return outreachReference(context);
     return PageContent(
       children: [
         Heading(

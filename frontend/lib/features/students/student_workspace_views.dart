@@ -608,7 +608,7 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
   }
 
   Future<Map<String, dynamic>?> directoryExportOptions(bool all) async {
-    const allowed = [
+    final allowed = [
       'student_code',
       'name',
       'roll_number',
@@ -624,12 +624,15 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
       'historical_backlogs',
       'skills',
       'placement_status',
+      if (api.can('admin.write')) 'email',
+      if (api.can('admin.write')) 'phone',
     ];
     var format = state['export_layout']?['format'] ?? 'xlsx';
     bool fullProfile = false;
     final ordered = List<String>.from(
-      state['export_layout']?['columns'] ?? allowed,
-    );
+      state['export_layout']?['columns'] ??
+          allowed.where((key) => key != 'email' && key != 'phone').toList(),
+    )..removeWhere((key) => !allowed.contains(key));
     final chosen = ordered.toSet();
     for (final key in allowed) {
       if (!ordered.contains(key)) ordered.add(key);
@@ -680,7 +683,7 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 10),
                       child: Text(
-                        'Choose and reorder authorized columns. Save this search to reuse the export layout. Contact and family information are excluded.',
+                        'Choose and reorder authorized columns. Save this search to reuse the export layout. Officers can explicitly include email and phone; primary contacts are used when available.',
                       ),
                     ),
                   if (!fullProfile)

@@ -285,7 +285,11 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
     }
   }
 
-  Future<void> act({bool next = false, bool submit = false}) async {
+  Future<void> act({
+    bool next = false,
+    bool submit = false,
+    bool close = false,
+  }) async {
     String? destination;
     setState(() => busy = true);
     try {
@@ -305,7 +309,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
       }
       if (submit && studentId != null) {
         dirty = false;
-        destination = '/students/$studentId';
+        destination = close ? '/students' : '/students/$studentId';
       } else if (next && mounted) {
         setState(() => tab = math.min(tab + 1, 14));
       }
@@ -2559,25 +2563,6 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
           ),
           labelStyle: TextStyle(color: navy, fontSize: 13),
         ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF3135EE),
-            side: const BorderSide(color: Color(0xFF6265FF)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(5),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF3236EF),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(5),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-          ),
-        ),
       ),
       child: Form(
         key: entryForm,
@@ -2824,8 +2809,15 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                                     }
                                   }
                                 },
-                          child: const Text('Save & close'),
+                          child: const Text('Save draft & close'),
                         ),
+                        if (tab < 14 && studentId == null)
+                          FilledButton(
+                            onPressed: busy
+                                ? null
+                                : () => act(submit: true, close: true),
+                            child: const Text('Create & close'),
+                          ),
                         if (tab > 0)
                           TextButton(
                             onPressed: busy

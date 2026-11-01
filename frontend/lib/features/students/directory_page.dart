@@ -20,6 +20,144 @@ class _DirectoryPageState extends State<DirectoryPage> {
     super.dispose();
   }
 
+  final busyRows = <String>{};
+
+  Future<void> studentAction(
+    dynamic row,
+    String action,
+    dynamic catalog,
+    VoidCallback reload,
+  ) async {
+    final id = '${row['id']}';
+    if (busyRows.contains(id)) return;
+    setState(() => busyRows.add(id));
+    try {
+      if (action == 'edit') {
+        final current = await api.request('/v1/students/$id');
+        if (!mounted) return;
+        final saved = await showEditor(
+          context,
+          'Edit ${row['full_name']}',
+          [
+            const FieldSpec('first_name', 'First name', required: true),
+            const FieldSpec('middle_name', 'Middle name'),
+            const FieldSpec('last_name', 'Last name'),
+            const FieldSpec('roll_number', 'Roll number', required: true),
+            const FieldSpec(
+              'university_registration_number',
+              'Registration number',
+              required: true,
+            ),
+            ...studentFields(catalog)
+                .skip(3)
+                .map(
+                  (field) => FieldSpec(
+                    field.key == 'batch_id' ? 'academic_batch_id' : field.key,
+                    field.label,
+                    options: field.options,
+                  ),
+                ),
+          ],
+          {
+            ...current,
+            'university_registration_number':
+                current['university_registration_number'] ??
+                current['registration_number'],
+            'academic_batch_id':
+                current['academic_batch_id'] ?? current['batch_id'],
+          },
+          (values) => api.request(
+            '/v1/students/$id',
+            query: {'expected_version': current['record_version']},
+            method: 'PATCH',
+            data: values,
+          ),
+        );
+        if (saved && mounted) reload();
+      } else if (action == 'message') {
+        final templates = await api.request('$communicationRoot/templates');
+        if (!mounted) return;
+        await composeStudentMessage(
+          context,
+          templates,
+          studentId: id,
+          studentName: row['full_name'],
+        );
+      } else if (action == 'export') {
+        final bytes = await api.request(
+          '/export/students',
+          query: {'ids': id, 'format': 'xlsx'},
+          responseType: ResponseType.bytes,
+        );
+        await saveDownload(List<int>.from(bytes), 'student-$id.xlsx');
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => busyRows.remove(id));
+    }
+  }
+
+  Widget studentActions(dynamic row, dynamic catalog, VoidCallback reload) {
+    final busy = busyRows.contains('${row['id']}');
+    Widget button(String label, IconData icon, VoidCallback run, Color color) =>
+        IconButton(
+          tooltip: '$label ${row['full_name']}',
+          onPressed: busy ? null : run,
+          icon: Icon(icon, size: 16),
+          style: IconButton.styleFrom(
+            foregroundColor: color,
+            backgroundColor: color.withValues(alpha: 0.07),
+            minimumSize: const Size(32, 32),
+            maximumSize: const Size(32, 32),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        );
+    return Wrap(
+      spacing: 5,
+      runSpacing: 5,
+      children: [
+        button(
+          'View',
+          Icons.visibility_outlined,
+          () => context.go('$root/${row['id']}'),
+          blue,
+        ),
+        if (api.can('students.write'))
+          button(
+            'Edit',
+            Icons.edit_outlined,
+            () => studentAction(row, 'edit', catalog, reload),
+            const Color(0xFF5865C5),
+          ),
+        if (api.can('companies.read') && api.can('companies.write'))
+          button(
+            'Message',
+            Icons.chat_bubble_outline,
+            () => studentAction(row, 'message', catalog, reload),
+            const Color(0xFF087F8C),
+          ),
+        button(
+          'Documents for',
+          Icons.folder_open_outlined,
+          () => context.go('$root/${row['id']}?section=documents'),
+          const Color(0xFF956516),
+        ),
+        if (api.can('reports.read'))
+          button(
+            'Export',
+            Icons.download_outlined,
+            () => studentAction(row, 'export', catalog, reload),
+            const Color(0xFF52647A),
+          ),
+      ],
+    );
+  }
+
   String get root => widget.student ? '/students' : '/companies';
   @override
   Widget build(BuildContext context) => Remote(
@@ -418,10 +556,28 @@ class _DirectoryPageState extends State<DirectoryPage> {
                                             ? 'full_name'
                                             : 'name'],
                                       ),
-                                      subtitle: Text(
-                                        r[widget.student
-                                            ? 'roll_number'
-                                            : 'industry'],
+                                      subtitle: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            r[widget.student
+                                                ? 'roll_number'
+                                                : 'industry'],
+                                          ),
+                                          if (widget.student)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 10,
+                                                bottom: 8,
+                                              ),
+                                              child: studentActions(
+                                                r,
+                                                catalog,
+                                                reload,
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                       trailing: const Icon(Icons.chevron_right),
                                       onTap: () =>
@@ -431,118 +587,132 @@ class _DirectoryPageState extends State<DirectoryPage> {
                                   .toList(),
                             );
                           }
-                          return SizedBox(
-                            width: double.infinity,
-                            child: DataTable(
-                              dataRowMinHeight: 64,
-                              dataRowMaxHeight: 76,
-                              headingRowColor: const WidgetStatePropertyAll(
-                                Color(0xFFF5F7FC),
-                              ),
-                              horizontalMargin: 16,
-                              columnSpacing: 24,
-                              sortColumnIndex: widget.student
-                                  ? (sort.contains('roll_number') ? 1 : 0)
-                                  : null,
-                              sortAscending: !sort.startsWith('-'),
-                              columns: widget.student
-                                  ? [
-                                      DataColumn(
-                                        label: const Text('Student'),
-                                        onSort: (_, ascending) => setState(
-                                          () => sort = ascending
-                                              ? 'full_name'
-                                              : '-full_name',
+                          return SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: SizedBox(
+                              width: box.maxWidth < 1050 ? 1050 : box.maxWidth,
+                              child: DataTable(
+                                dataRowMinHeight: 64,
+                                dataRowMaxHeight: 76,
+                                headingRowColor: const WidgetStatePropertyAll(
+                                  Color(0xFFF5F7FC),
+                                ),
+                                horizontalMargin: 16,
+                                columnSpacing: 24,
+                                sortColumnIndex: widget.student
+                                    ? (sort.contains('roll_number') ? 1 : 0)
+                                    : null,
+                                sortAscending: !sort.startsWith('-'),
+                                columns: widget.student
+                                    ? [
+                                        DataColumn(
+                                          label: const Text('Student'),
+                                          onSort: (_, ascending) => setState(
+                                            () => sort = ascending
+                                                ? 'full_name'
+                                                : '-full_name',
+                                          ),
                                         ),
-                                      ),
-                                      DataColumn(
-                                        label: const Text('Roll number'),
-                                        onSort: (_, ascending) => setState(
-                                          () => sort = ascending
-                                              ? 'roll_number'
-                                              : '-roll_number',
+                                        DataColumn(
+                                          label: const Text('Roll number'),
+                                          onSort: (_, ascending) => setState(
+                                            () => sort = ascending
+                                                ? 'roll_number'
+                                                : '-roll_number',
+                                          ),
                                         ),
-                                      ),
-                                      if (showDepartment)
+                                        if (showDepartment)
+                                          const DataColumn(
+                                            label: Text('Department'),
+                                          ),
+                                        if (showStatus)
+                                          const DataColumn(
+                                            label: Text('Status'),
+                                          ),
                                         const DataColumn(
-                                          label: Text('Department'),
+                                          label: Text('Actions'),
                                         ),
-                                      if (showStatus)
-                                        const DataColumn(label: Text('Status')),
-                                      const DataColumn(label: Text('')),
-                                    ]
-                                  : const [
-                                      DataColumn(label: Text('Company')),
-                                      DataColumn(label: Text('Industry')),
-                                      DataColumn(label: Text('Relationship')),
-                                      DataColumn(label: Text('')),
-                                    ],
-                              rows: rows
-                                  .map<DataRow>(
-                                    (r) => DataRow(
-                                      selected: selected.contains(r['id']),
-                                      onSelectChanged: widget.student
-                                          ? (value) => setState(() {
-                                              value == true
-                                                  ? selected.add(r['id'])
-                                                  : selected.remove(r['id']);
-                                            })
-                                          : null,
-                                      cells: [
-                                        DataCell(
-                                          SizedBox(
-                                            width: 170,
-                                            child: Text(
-                                              r[widget.student
-                                                  ? 'full_name'
-                                                  : 'name'],
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ),
-                                        if (widget.student)
-                                          DataCell(Text(r['roll_number'])),
-                                        if (!widget.student || showDepartment)
-                                          DataCell(
-                                            Text(
-                                              widget.student
-                                                  ? ((catalog['departments']
-                                                                as List)
-                                                            .where(
-                                                              (x) =>
-                                                                  x['id'] ==
-                                                                  r['department_id'],
-                                                            )
-                                                            .firstOrNull?['code'] ??
-                                                        'Unassigned')
-                                                  : (r['industry'].isEmpty
-                                                        ? '—'
-                                                        : r['industry']),
-                                            ),
-                                          ),
-                                        if (!widget.student || showStatus)
-                                          DataCell(
-                                            Status(
-                                              r['student_status'] ??
-                                                  r['status'] ??
-                                                  'active',
-                                            ),
-                                          ),
-                                        DataCell(
-                                          TextButton(
-                                            onPressed: () =>
-                                                context.go('$root/${r['id']}'),
-                                            child: const Text('View →'),
-                                          ),
-                                        ),
+                                      ]
+                                    : const [
+                                        DataColumn(label: Text('Company')),
+                                        DataColumn(label: Text('Industry')),
+                                        DataColumn(label: Text('Relationship')),
+                                        DataColumn(label: Text('')),
                                       ],
-                                    ),
-                                  )
-                                  .toList(),
+                                rows: rows
+                                    .map<DataRow>(
+                                      (r) => DataRow(
+                                        selected: selected.contains(r['id']),
+                                        onSelectChanged: widget.student
+                                            ? (value) => setState(() {
+                                                value == true
+                                                    ? selected.add(r['id'])
+                                                    : selected.remove(r['id']);
+                                              })
+                                            : null,
+                                        cells: [
+                                          DataCell(
+                                            SizedBox(
+                                              width: 170,
+                                              child: Text(
+                                                r[widget.student
+                                                    ? 'full_name'
+                                                    : 'name'],
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ),
+                                          if (widget.student)
+                                            DataCell(Text(r['roll_number'])),
+                                          if (!widget.student || showDepartment)
+                                            DataCell(
+                                              Text(
+                                                widget.student
+                                                    ? ((catalog['departments']
+                                                                  as List)
+                                                              .where(
+                                                                (x) =>
+                                                                    x['id'] ==
+                                                                    r['department_id'],
+                                                              )
+                                                              .firstOrNull?['code'] ??
+                                                          'Unassigned')
+                                                    : (r['industry'].isEmpty
+                                                          ? '—'
+                                                          : r['industry']),
+                                              ),
+                                            ),
+                                          if (!widget.student || showStatus)
+                                            DataCell(
+                                              Status(
+                                                r['student_status'] ??
+                                                    r['status'] ??
+                                                    'active',
+                                              ),
+                                            ),
+                                          DataCell(
+                                            widget.student
+                                                ? studentActions(
+                                                    r,
+                                                    catalog,
+                                                    reload,
+                                                  )
+                                                : TextButton(
+                                                    onPressed: () => context.go(
+                                                      '$root/${r['id']}',
+                                                    ),
+                                                    child: const Text('View →'),
+                                                  ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
                             ),
                           );
                         },

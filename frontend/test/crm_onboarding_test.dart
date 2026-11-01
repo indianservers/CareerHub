@@ -99,6 +99,15 @@ void main() {
         for (final name in ['First HR', 'Second HR']) {
           await tap('Add HR contact');
           await t.enterText(find.byType(TextFormField).first, name);
+          await t.enterText(
+            find.byType(TextFormField).at(1),
+            'Campus Recruiter',
+          );
+          while (find.textContaining('Next:').evaluate().isNotEmpty) {
+            await t.ensureVisible(find.textContaining('Next:'));
+            await tap(t.widget<Text>(find.textContaining('Next:')).data!);
+          }
+          await t.ensureVisible(find.text('Save changes'));
           await tap('Save changes');
         }
         await tap('Save company & contacts');

@@ -30,6 +30,7 @@ class CRMQuery(Strict):
     owner_id:UUID|None=None
     designation:str=''
     contact_status:str='active'
+    verified_only:bool=False
     follow_status:Literal['','today','upcoming','overdue','completed']=''
     sort:Literal['name','-name','last_activity','-last_activity','next_follow_up','-next_follow_up','contacts','-contacts']='name'
     page:int=Field(default=1,ge=1,le=100000)
@@ -93,6 +94,7 @@ async def directory_query(session,actor,data,kind):
     if kind=='companies':query=query.add_columns(count.label('contacts'))
     else:query=query.add_columns(Company.name.label('company_name')).join(Company,Company.id==HR.company_id)
     query=query.where(scope(model,actor),model.archived_at.is_(None))
+    if kind=='contacts' and data.verified_only:query=query.where(HR.verified_at.is_not(None),HR.contact_status=='active')
     if kind=='companies':query=query.where(Company.status!='archived')
     if kind!='companies':query=query.where(scope(Company,actor),Company.status!='archived')
     if data.q:
@@ -156,13 +158,14 @@ async def company_detail(id:UUID,actor=Depends(require('companies.read')),sessio
     contacts=(await session.scalars(select(HR).where(scope(HR,actor),HR.company_id==row.id,HR.archived_at.is_(None)).order_by(HR.is_primary.desc(),HR.full_name))).all()
     active_role=select(JobRole.id).join(Drive,Drive.id==JobRole.drive_id).where(scope(JobRole,actor),scope(Drive,actor),JobRole.job_opening_id==JobOpening.id,Drive.company_id==row.id,Drive.status.in_(['published','applications_open','applications_closed','in_progress'])).exists()
     jobs=(await session.scalars(select(JobOpening).where(scope(JobOpening,actor),JobOpening.company_id==row.id,or_(JobOpening.status=='published',active_role),JobOpening.application_deadline>=now()).limit(50))).all()
+    past_jobs=(await session.scalars(select(JobOpening).where(scope(JobOpening,actor),JobOpening.company_id==row.id,or_(JobOpening.status.in_(['closed','archived']),JobOpening.application_deadline<now()),JobOpening.id.not_in([j.id for j in jobs])).order_by(JobOpening.application_deadline.desc()).limit(50))).all()
     drives=(await session.scalars(select(Drive).where(scope(Drive,actor),Drive.company_id==row.id,Drive.scheduled_at>=now(),Drive.status.not_in(['cancelled','draft','completed'])).limit(50))).all()
     upcoming=await session.scalar(select(FollowUp).where(scope(FollowUp,actor),FollowUp.company_id==row.id,FollowUp.status=='pending').order_by(FollowUp.due_at).limit(1))
     primary=next((c for c in contacts if c.is_primary and c.contact_status=='active'),None)
     next_follow={**svc.raw(upcoming),'company_name':row.name,'contact_name':next((c.full_name for c in contacts if c.id==upcoming.contact_id),None),
         'overdue':upcoming.due_at.replace(tzinfo=timezone.utc)<now()} if upcoming else None
     return await present(session,actor,{**svc.raw(row),'contacts':[svc.raw(c) for c in contacts],'primary_contact':svc.raw(primary) if primary else None,'jobs':[svc.raw(j) for j in jobs],
-        'drives':[svc.raw(d) for d in drives],'activity':await timeline(session,actor,company_id=row.id),'next_follow_up':next_follow})
+        'hiring_history':[svc.raw(j) for j in past_jobs],'drives':[svc.raw(d) for d in drives],'activity':await timeline(session,actor,company_id=row.id),'next_follow_up':next_follow})
 
 @router.get('/contacts/{id}')
 async def contact_detail(id:UUID,actor=Depends(require('companies.read')),session=Depends(db)):
@@ -170,7 +173,13 @@ async def contact_detail(id:UUID,actor=Depends(require('companies.read')),sessio
     company=await svc.get(session,Company,row.company_id,actor)
     from ..recruiters.models import Prospect as RecruiterProspect
     prospects=(await session.scalars(select(RecruiterProspect.id).where(scope(RecruiterProspect,actor),RecruiterProspect.contact_id==row.id))).all()
-    return await present(session,actor,{**svc.raw(row),'recruiter_prospects':list(prospects),'company':svc.raw(company),'activity':await timeline(session,actor,contact_id=row.id)})
+    root=row.person_id or row.id
+    relationships=(await session.execute(select(HR,Company.name).join(Company,Company.id==HR.company_id).where(scope(HR,actor),scope(Company,actor),or_(HR.id==root,HR.person_id==root)).order_by(HR.created_at))).all()
+    contact_ids=[contact.id for contact,_ in relationships]
+    history=(await session.execute(select(Event,User.name).join(User,User.id==Event.actor_id).where(scope(Event,actor),scope(User,actor),Event.contact_id.in_(contact_ids)).order_by(event_time().desc()).limit(200))).all()
+    return await present(session,actor,{**svc.raw(row),'recruiter_prospects':list(prospects),'company':svc.raw(company),
+        'relationships':[{**svc.raw(contact),'company_name':name} for contact,name in relationships],
+        'activity':[{**svc.raw(event),'actor_name':name} for event,name in history]})
 
 class FollowInput(Strict):
     company_id:UUID
@@ -345,12 +354,21 @@ async def duplicate_contacts(session,actor,data,exclude=None):
 
 class ContactSave(HRInput):
     company_id:UUID
+    existing_person_id:UUID|None=None
     expected_version:int|None=Field(default=None,ge=1)
     acknowledge_duplicates:bool=False
 
 async def save_contact(session,actor,request,data,row=None):
     await check_company_contact(session,actor,data.company_id,None)
     if row and row.company_id!=str(data.company_id):raise HTTPException(422,'Move contacts through a reviewed company correction')
+    identity=None
+    if data.existing_person_id:
+        if row:raise HTTPException(422,'Use the reviewed relationship workflow to change identity mappings')
+        if 'admin.write' not in await permissions(session,actor):raise HTTPException(403,'Only officers link an existing person during import')
+        person=await svc.get(session,HR,str(data.existing_person_id),actor,True)
+        identity=person.person_id or person.id
+        mapped=await session.scalar(select(HR.id).where(scope(HR,actor),or_(HR.id==identity,HR.person_id==identity),HR.company_id==str(data.company_id),HR.contact_status=='active',HR.archived_at.is_(None)).limit(1))
+        if mapped:raise HTTPException(409,'This person already has an active association with this company')
     for email in [data.official_email,data.alternate_email]:
         if email and ('@' not in email or any(c.isspace() for c in email)):raise HTTPException(422,'Enter a valid work email')
     if data.linkedin_url and not data.linkedin_url.startswith('https://'):raise HTTPException(422,'LinkedIn URL must use HTTPS')
@@ -362,11 +380,16 @@ async def save_contact(session,actor,request,data,row=None):
     matches=await duplicate_contacts(session,actor,data,row.id if row else None) if changed else []
     if matches and not data.acknowledge_duplicates:raise HTTPException(409,{'message':'Likely duplicate email/mobile. Shared company numbers are allowed after review.','duplicates':matches})
     editing=row is not None
+    previous={key:getattr(row,key,None) for key in ['designation','department','official_email','business_phone','reporting_to','contact_status']} if row else {}
     if row:await svc.version(session,row,data.expected_version)
     else:row=HR(institution_id=actor.institution_id,company_id=str(data.company_id),record_version=1);session.add(row)
     if data.is_primary:await session.execute(update(HR).where(scope(HR,actor),HR.company_id==str(data.company_id)).values(is_primary=False))
-    for key,value in svc.values(data.model_dump(exclude_unset=editing,exclude={'company_id','expected_version','acknowledge_duplicates'})).items():setattr(row,key,value)
-    await session.flush();add_event(session,actor,row.company_id,row.id,'contact_updated' if data.expected_version else 'contact_created','HR contact saved')
+    for key,value in svc.values(data.model_dump(exclude_unset=editing,exclude={'company_id','existing_person_id','expected_version','acknowledge_duplicates'})).items():setattr(row,key,value)
+    if identity:row.person_id=identity
+    if editing and any(key in data.model_fields_set and previous.get(key)!=getattr(row,key) for key in ['official_email','business_phone']):
+        row.verified_at=None;row.verified_by=None
+    if editing and row.contact_status=='inactive':row.is_primary=False
+    await session.flush();add_event(session,actor,row.company_id,row.id,'contact_updated' if data.expected_version else 'contact_created','HR contact saved',{'previous':previous,'current':{key:getattr(row,key,None) for key in previous}})
     svc.audit(session,request,actor,'crm.contact.save',row);return row
 
 @router.post('/contacts',status_code=201)
@@ -446,6 +469,7 @@ class CRMExport(Strict):
     query:CRMQuery=Field(default_factory=CRMQuery)
     ids:list[UUID]|None=Field(default=None,max_length=5000)
     format:Literal['csv','xlsx']='xlsx'
+    columns:list[str]|None=Field(default=None,min_length=1,max_length=20)
 
 @router.post('/{kind}/export')
 async def export(kind:Literal['companies','contacts'],data:CRMExport,request:Request,actor=Depends(require('reports.read')),session=Depends(db)):
@@ -454,13 +478,17 @@ async def export(kind:Literal['companies','contacts'],data:CRMExport,request:Req
     model=Company if kind=='companies' else HR
     if data.ids is not None:
         if not data.ids:raise HTTPException(422,'Select at least one record')
-        statement,sort=await directory_query(session,actor,CRMQuery(contact_status=''),kind)
+        statement,sort=await directory_query(session,actor,CRMQuery(contact_status='',verified_only=data.query.verified_only),kind)
         statement=statement.where(model.id.in_([str(id) for id in data.ids]))
     rows=(await session.execute(statement.order_by(sort).limit(10001))).all()
     if data.ids is not None and len(rows)!=len(set(map(str,data.ids))):raise HTTPException(404,'One or more selected records are unavailable in this college')
     if len(rows)>10000:raise HTTPException(422,'Export up to 10,000 records; refine filters')
     if kind=='contacts' and any((r[0].data or {}).get('discovery_provider')=='apollo' for r in rows):raise HTTPException(403,'Apollo-sourced contact export is disabled under the configured license policy')
     columns=['name','website','industry','headquarters','status','hiring_status','company_size','tags'] if kind=='companies' else ['full_name','company_name','designation','department','official_email','alternate_email','business_phone','office_phone','extension','office_location','contact_status','preferred_channel','tags']
+    allowed=set(columns)|({'verified_at','person_id','responsibilities'} if kind=='contacts' else set())
+    if data.columns is not None:
+        if set(data.columns)-allowed or len(set(data.columns))!=len(data.columns):raise HTTPException(422,'Choose unique authorized export columns')
+        columns=data.columns
     values=[]
     for row in rows:
         record=svc.raw(row[0])
@@ -479,7 +507,7 @@ async def export(kind:Literal['companies','contacts'],data:CRMExport,request:Req
         for col in page.columns:page.column_dimensions[col[0].column_letter].width=28
         output=io.BytesIO();book.save(output);content=output.getvalue();mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     from ..models import Audit
-    session.add(Audit(institution_id=actor.institution_id,actor_id=actor.id,action='crm.export',entity=kind,entity_id=str(__import__('uuid').uuid4()),correlation_id=request.state.correlation_id,summary={'count':len(rows),'fields':columns}))
+    session.add(Audit(institution_id=actor.institution_id,actor_id=actor.id,action='crm.export',entity=kind,entity_id=str(__import__('uuid').uuid4()),correlation_id=request.state.correlation_id,summary={'count':len(rows),'fields':columns,'verified_only':data.query.verified_only,'query':data.query.model_dump(mode='json')}))
     await session.commit();return Response(content,media_type=mime,headers={'Content-Disposition':f'attachment; filename="career-hub-{kind}.{data.format}"'})
 
 @router.get('/{kind}/import/template')
@@ -487,7 +515,7 @@ async def import_template(kind:Literal['companies','contacts'],format:Literal['c
     from ..import_templates import template_response,field_guide
     model=CompanyInput if kind=='companies' else HRInput
     fields=list(model.model_fields)
-    if kind=='contacts':fields=['company_id',*fields]
+    if kind=='contacts':fields=['company_id','existing_person_id',*fields]
     guide=field_guide(model,fields)
     if kind=='contacts':guide[0]=['company_id','Required','Company ID or exact name','Use an existing company ID or its unique exact company name.']
     return template_response(kind+'-template',fields,format,sheet_name=kind.title(),guide=guide,notes=['Maximum 500 rows and 2 MB. Download a new template when changing the import module.'])
@@ -523,7 +551,7 @@ async def import_preview(kind:Literal['companies','contacts'],request:Request,fi
     source=await read_rows(file)
     try:
         mapped=json.loads(mapping)
-        allowed=set((CompanyInput if kind=='companies' else HRInput).model_fields)|({'company_id'} if kind=='contacts' else set())
+        allowed=set((CompanyInput if kind=='companies' else HRInput).model_fields)|({'company_id','existing_person_id'} if kind=='contacts' else set())
         if not isinstance(mapped,dict) or any(not isinstance(k,str) or (v not in allowed and v!='') for k,v in mapped.items()):raise ValueError()
         columns=list(dict.fromkeys(k for row in source for k in row))
         aliases={'company_name':'name' if kind=='companies' else 'company_id','company':'company_id','hr_name':'full_name','hr_contact_name':'full_name','work_email':'official_email','email':'official_email','mobile':'business_phone','city':'headquarters' if kind=='companies' else 'office_location'}

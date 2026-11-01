@@ -216,3 +216,28 @@ async def test_drive_handoff_freezes_sources_and_reuses_drive(client):
     detail=await client.get('/api/v1/operations/drives/'+result['drive_id']);assert detail.status_code==200,detail.text
     assert detail.json()['outreach_context']['opportunity_id']==op['id'] and detail.json()['status']=='draft'
     assert (await post(client,'/opportunities/'+op['id']+'/drive',body))['reused'] is True
+
+
+async def test_workspace_filters_and_summary_use_full_filtered_population(client):
+    company, _, first = await setup(client)
+    async def configure(session):
+        from backend.app.models import Company
+        row=await session.get(Company,company['id'])
+        row.industry='Software';row.sector='Product';row.headquarters='Hyderabad'
+        await session.commit()
+    await session_action(configure)
+    await post(client,'/opportunities/'+first['id']+'/stage',{'stage':'replied','reason':'Interested','expected_version':1})
+    second=await post(client,'/opportunities',{'company_id':company['id'],'title':'Second discussion','acknowledge_duplicate':True})
+    await post(client,'/opportunities/'+second['id']+'/stage',{'stage':'replied','reason':'Interested','expected_version':1})
+    result=await client.get(ROOT+'/opportunities',params={'industry':'Software','company_type':'Product','location':'Hyderabad','size':1})
+    assert result.status_code==200,result.text
+    body=result.json()
+    assert len(body['items'])==1
+    assert body['total']==2
+    assert body['metrics']=={'total':2,'active':2,'interested':1,'expected':0}
+    assert body['filter_options']['industry']==['Software']
+    assert (await client.get(ROOT+'/opportunities',params={'location':'Missing'})).json()['total']==0
+    await sign_in(client,'otherofficer')
+    foreign=(await client.get(ROOT+'/opportunities')).json()
+    assert foreign['metrics']['total']==0
+    assert 'Software' not in foreign['filter_options']['industry']

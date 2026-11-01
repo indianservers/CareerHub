@@ -14,6 +14,10 @@ Index('uq_company_website',Company.institution_id,Company.website,unique=True,po
 HR = COMPANY_MODELS['hr_contacts']
 add_columns(HR, {key: String(length) for key,length in {'full_name':160,'designation':120,'department':120,'official_email':254,'business_phone':30,'whatsapp_number':30,'preferred_channel':30,'office_location':180,'contact_status':30}.items()})
 add_columns(HR, {'record_version':__import__('sqlalchemy').Integer,'is_primary':Boolean,'archived_at':DateTime(timezone=True)})
+setattr(HR,'person_id',fk('company_hr_contacts.id'))
+setattr(HR,'verified_by',fk('users.id'))
+add_columns(HR,{'verified_at':DateTime(timezone=True),'association_ended_at':DateTime(timezone=True),'responsibilities':Text})
+setattr(Drive,'backup_hr_contact_id',fk('company_hr_contacts.id'))
 
 
 class RelationshipEvent(Scoped, Base):
@@ -262,3 +266,7 @@ class ShortlistEvent(Scoped, Base):
 add_columns(Application, {'submission_key': String(128)})
 Index('uq_application_submission_key',Application.student_id,Application.submission_key,unique=True)
 add_columns(ExportJob, {'progress_count': __import__('sqlalchemy').Integer})
+
+# Guided company/contact entry fields.
+add_columns(Company, {'contact_email': String(254), 'contact_phone': String(30), 'city': String(100), 'state': String(100), 'country': String(100), 'postal_code': String(20)})
+add_columns(HR, {'reporting_to': String(160), 'availability': String(500)})

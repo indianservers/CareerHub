@@ -8,6 +8,20 @@ from ..contact_validation import phone
 
 
 class CompanyInput(Strict):
+    contact_email:str|None=Field(default=None,max_length=254)
+    contact_phone:str|None=Field(default=None,max_length=30)
+    city:str|None=Field(default=None,max_length=100)
+    state:str|None=Field(default=None,max_length=100)
+    country:str|None=Field(default=None,max_length=100)
+    postal_code:str|None=Field(default=None,max_length=20)
+
+    @model_validator(mode='after')
+    def contact_details(self):
+        if self.contact_email and ('@' not in self.contact_email or any(c.isspace() for c in self.contact_email)):
+            raise ValueError('Enter a valid company email')
+        if self.contact_phone: phone(self.contact_phone)
+        return self
+
     description:str|None=Field(default=None,max_length=5000)
     address:str|None=Field(default=None,max_length=2000)
     notes:str|None=Field(default=None,max_length=5000)
@@ -27,6 +41,10 @@ class CompanyInput(Strict):
 
 
 class HRInput(Strict):
+    responsibilities:str|None=Field(default=None,max_length=5000)
+    reporting_to:str|None=Field(default=None,max_length=160)
+    availability:str|None=Field(default=None,max_length=500)
+
     alternate_email:str|None=Field(default=None,max_length=254)
     office_phone:str|None=Field(default=None,max_length=30)
     extension:str|None=Field(default=None,max_length=15)
@@ -53,6 +71,10 @@ class HRInput(Strict):
 
 
 class JobInput(Strict):
+    hr_contact_ids:list[UUID]=Field(default_factory=list,max_length=30)
+    internship_duration_months:int|None=Field(default=None,ge=1,le=60)
+    monthly_stipend:Decimal|None=Field(default=None,ge=0,max_digits=14,decimal_places=2)
+    conversion_conditions:str|None=Field(default=None,max_length=5000)
     company_id:UUID
     job_title:str=Field(min_length=2,max_length=200)
     job_code:str=Field(min_length=1,max_length=60)
@@ -86,6 +108,10 @@ class JobInput(Strict):
     @model_validator(mode='after')
     def timezone(self):
         if self.application_deadline.tzinfo is None: raise ValueError('Application deadline needs a timezone offset')
+        if self.employment_type in {'internship','internship_to_full_time'} and (self.internship_duration_months is None or self.monthly_stipend is None):
+            raise ValueError('Internships require duration and monthly stipend (zero for unpaid)')
+        if self.employment_type=='internship_to_full_time' and not (self.conversion_conditions or '').strip():
+            raise ValueError('Record internship conversion conditions')
         return self
 
 
@@ -99,6 +125,7 @@ class DriveInput(Strict):
     internal_notes:str|None=Field(default=None,max_length=5000)
     assistant_id:UUID|None=None
     hr_contact_id:UUID|None=None
+    backup_hr_contact_id:UUID|None=None
     relationship_owner_id:UUID|None=None
     coordinator_id:UUID|None=None
     campus_id:UUID|None=None
@@ -110,6 +137,7 @@ class DriveInput(Strict):
 
     @model_validator(mode='after')
     def dates(self):
+        if self.backup_hr_contact_id and self.backup_hr_contact_id==self.hr_contact_id:raise ValueError('Primary and backup HR contacts must differ')
         if self.meeting_url and not self.meeting_url.startswith('https://'):raise ValueError('Meeting links require HTTPS')
         if any(value.tzinfo is None for value in [self.application_start,self.application_end,self.scheduled_at]):
             raise ValueError('Drive timestamps require timezone offsets')

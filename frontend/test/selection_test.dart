@@ -45,7 +45,88 @@ class SelectionAdapter implements HttpClientAdapter {
   }
 }
 
+class RefreshAdapter implements HttpClientAdapter {
+  int saves = 0;
+  @override
+  void close({bool force = false}) {}
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? stream,
+    Future<void>? cancel,
+  ) async {
+    if (options.path.endsWith('/shortlists')) {
+      saves++;
+      expect(options.data['student_ids'], ['new-student']);
+      expect(options.data['rule_version_id'], 'latest-rule');
+      expect(options.data['finalized'], false);
+    }
+    return ResponseBody.fromString(
+      jsonEncode({
+        'job_role_id': 'role',
+        'rule_version_id': 'latest-rule',
+        'rule_version': 2,
+        'scope': 'All currently eligible students for this role.',
+        'student_ids': ['new-student'],
+        'retained': 0,
+        'additions': ['new-student'],
+        'removals': [
+          {'student_id': 'old-student', 'outcome': 'pending'},
+        ],
+        'student_labels': {
+          'new-student': 'New Candidate',
+          'old-student': 'Previous Candidate',
+        },
+      }),
+      200,
+      headers: {
+        'content-type': ['application/json'],
+      },
+    );
+  }
+}
+
 void main() {
+  testWidgets('Shortlist refresh requires review before saving a new draft', (
+    tester,
+  ) async {
+    app.api = SessionController();
+    app.api.dio.interceptors.clear();
+    final adapter = RefreshAdapter();
+    app.api.dio.httpClientAdapter = adapter;
+    int reloads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: app.ShortlistControls(
+            row: {
+              'id': 'original',
+              'name': 'Original',
+              'finalized': true,
+              'record_version': 2,
+            },
+            choices: const [],
+            reload: () => reloads++,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Recheck / refresh'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('New Candidate'), findsOneWidget);
+    expect(find.textContaining('Previous Candidate · pending'), findsOneWidget);
+    expect(adapter.saves, 0);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(adapter.saves, 0);
+    await tester.tap(find.text('Recheck / refresh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save refreshed draft'));
+    await tester.pumpAndSettle();
+    expect(adapter.saves, 1);
+    expect(reloads, 1);
+    expect(tester.takeException(), isNull);
+  });
   for (final width in [390.0, 768.0, 1440.0]) {
     testWidgets('Selection studio and resizable grid fit $width', (
       tester,

@@ -154,6 +154,28 @@ void main() {
     expect(adapter.calls.where((c) => c.path.contains('/students')), isEmpty);
     expect(t.takeException(), isNull);
   });
+  for (final width in [900.0, 1672.0]) {
+    testWidgets('reference outreach at $width with enlarged text', (t) async {
+      t.view.physicalSize = Size(width, 1000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: const Scaffold(body: app.OutreachPage()),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Total Opportunities'), findsOneWidget);
+      expect(find.text('Expected Hiring Year'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
   testWidgets(
     'narrow composer keeps validation errors and never sends implicitly',
     (t) async {

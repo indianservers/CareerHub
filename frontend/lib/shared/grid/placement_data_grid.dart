@@ -9,6 +9,7 @@ class PlacementDataGrid<T> extends StatefulWidget {
   final Map<String, dynamic> initialQuery;
   final bool embedded;
   final bool showColumnGroups;
+  final bool reportPresentation;
   final GridPermissionPolicy? permissions;
   final GridExportConfiguration? exportConfiguration;
   final GridSelectionController? selectionController;
@@ -29,6 +30,7 @@ class PlacementDataGrid<T> extends StatefulWidget {
     this.initialQuery = const {},
     this.embedded = false,
     this.showColumnGroups = true,
+    this.reportPresentation = false,
     this.permissions,
     this.exportConfiguration,
     this.selectionController,
@@ -92,6 +94,10 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
           .toList();
       loading = false;
       order.addAll(columns.map((c) => c.field));
+      final saved = gridSessionViews[sessionKey];
+      if (saved != null) {
+        restore({...saved}..remove('query'), load: false);
+      }
     } else {
       initialize();
     }
@@ -328,6 +334,15 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
   };
   Future<void> saveView({bool named = false}) async {
     captureLayout();
+    if (widget.controlledPage != null) {
+      // These records are loaded by their page, not a registered grid API.
+      // Keep presentation preferences without sending unsupported grid commands.
+      gridSessionViews[sessionKey] = Map<String, dynamic>.from(
+        jsonDecode(jsonEncode(layout())),
+      );
+      if (mounted) toast(context, 'Layout saved for this session.');
+      return;
+    }
     String name = 'Default layout';
     bool shared = false;
     if (named) {
@@ -1475,6 +1490,162 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
     ),
   );
 
+  Widget reportToolbar(bool mobile) => Wrap(
+    alignment: WrapAlignment.end,
+    spacing: 8,
+    runSpacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      SizedBox(
+        width: mobile ? double.infinity : 260,
+        child: TextField(
+          controller: search,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search, size: 17),
+            hintText: 'Search company or group...',
+            isDense: true,
+          ),
+          onChanged: (value) {
+            debounce?.cancel();
+            cancellation?.cancel();
+            debounce = Timer(
+              const Duration(milliseconds: 350),
+              () => change(() => query['q'] = value),
+            );
+          },
+        ),
+      ),
+      OutlinedButton.icon(
+        onPressed: () async {
+          final value = await gridAdvancedFilters(
+            context,
+            columns,
+            query['filters'],
+            count: (expression, cancellation) async =>
+                (await widget.adapter.fetch({
+                  ...query,
+                  'filters': expression,
+                  'page': 1,
+                  'size': 1,
+                }, cancellation)).total,
+          );
+          if (value != null) change(() => query['filters'] = value);
+        },
+        icon: const Icon(Icons.filter_alt_outlined, size: 16),
+        label: Text(query['filters'] == null ? 'Filters' : 'Filters •'),
+      ),
+      OutlinedButton.icon(
+        onPressed: () =>
+            gridColumnSettings(
+              context,
+              columns,
+              hidden,
+              widths,
+              pins,
+              order,
+            ).then((changed) {
+              if (changed == true) setState(() => revision++);
+            }),
+        icon: const Icon(Icons.view_column_outlined, size: 16),
+        label: const Text('Columns'),
+      ),
+      OutlinedButton.icon(
+        onPressed: () => saveView(named: true),
+        icon: const Icon(Icons.bookmark_outline, size: 16),
+        label: const Text('Save view'),
+      ),
+    ],
+  );
+  Widget reportFooter() {
+    final current = query['page'] as int,
+        size = query['size'] as int,
+        total = data!.total;
+    final pages = math.max(1, (total / size).ceil());
+    final start = math.max(1, math.min(current - 2, pages - 4));
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            'Showing ${total == 0 ? 0 : (current - 1) * size + 1}–${math.min(current * size, total)} of $total records',
+            style: const TextStyle(fontSize: 12, color: muted),
+          ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              SizedBox(
+                width: 116,
+                child: DropdownButtonFormField<int>(
+                  initialValue: size,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                  ),
+                  items: [
+                    for (final value in [10, 25, 50])
+                      DropdownMenuItem(
+                        value: value,
+                        child: Text(
+                          '$value per page',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) change(() => query['size'] = value);
+                  },
+                ),
+              ),
+              IconButton(
+                tooltip: 'Previous page',
+                onPressed: current > 1
+                    ? () => change(() => query['page']--, resetPage: false)
+                    : null,
+                icon: const Icon(Icons.chevron_left, size: 18),
+              ),
+              for (var p = start; p <= math.min(start + 4, pages); p++)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(30, 32),
+                    padding: EdgeInsets.zero,
+                    backgroundColor: p == current
+                        ? const Color(0xFFE8F0FF)
+                        : null,
+                  ),
+                  onPressed: () =>
+                      change(() => query['page'] = p, resetPage: false),
+                  child: Text('$p'),
+                ),
+              if (start + 4 < pages) ...[
+                const Text('…'),
+                TextButton(
+                  onPressed: () =>
+                      change(() => query['page'] = pages, resetPage: false),
+                  child: Text('$pages'),
+                ),
+              ],
+              IconButton(
+                tooltip: 'Next page',
+                onPressed: current < pages
+                    ? () => change(() => query['page']++, resetPage: false)
+                    : null,
+                icon: const Icon(Icons.chevron_right, size: 18),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final mobile =
@@ -1533,248 +1704,257 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: mobile ? double.infinity : 300,
-                      child: TextField(
-                        controller: search,
-                        decoration: InputDecoration(
-                          labelText: 'Search records',
-                          isDense: true,
-                          hintText:
-                              'Search ${data?.title.toLowerCase() ?? 'records'}',
-                          prefixIcon: const Icon(Icons.search, size: 18),
-                          suffixIcon: IconButton(
-                            tooltip: 'Clear search',
-                            onPressed: () {
-                              search.clear();
-                              change(() => query.remove('q'));
-                            },
-                            icon: const Icon(Icons.close, size: 16),
+                if (widget.reportPresentation)
+                  reportToolbar(mobile)
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: mobile ? double.infinity : 300,
+                        child: TextField(
+                          controller: search,
+                          decoration: InputDecoration(
+                            labelText: 'Search records',
+                            isDense: true,
+                            hintText:
+                                'Search ${data?.title.toLowerCase() ?? 'records'}',
+                            prefixIcon: const Icon(Icons.search, size: 18),
+                            suffixIcon: IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () {
+                                search.clear();
+                                change(() => query.remove('q'));
+                              },
+                              icon: const Icon(Icons.close, size: 16),
+                            ),
                           ),
+                          onChanged: (value) {
+                            debounce?.cancel();
+                            cancellation?.cancel();
+                            debounce = Timer(
+                              const Duration(milliseconds: 350),
+                              () {
+                                change(() {
+                                  query['q'] = value;
+                                  if (value.isNotEmpty) {
+                                    recent.remove(value);
+                                    recent.insert(0, value);
+                                    if (recent.length > 8) recent.removeLast();
+                                  }
+                                });
+                              },
+                            );
+                          },
                         ),
-                        onChanged: (value) {
-                          debounce?.cancel();
-                          cancellation?.cancel();
-                          debounce = Timer(
-                            const Duration(milliseconds: 350),
-                            () {
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            gridSortBuilder(
+                              context,
+                              columns,
+                              List<dynamic>.from(query['sorts'] ?? []),
+                            ).then((sorts) {
+                              if (sorts != null) {
+                                change(() => query['sorts'] = sorts);
+                              }
+                            }),
+                        icon: const Icon(Icons.sort, size: 16),
+                        label: const Text('Sort'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final value = await gridAdvancedFilters(
+                            context,
+                            columns,
+                            query['filters'],
+                            count: (expression, cancellation) async =>
+                                (await widget.adapter.fetch({
+                                  ...query,
+                                  'filters': expression,
+                                  'page': 1,
+                                  'size': 1,
+                                }, cancellation)).total,
+                          );
+                          if (value != null) {
+                            change(() => query['filters'] = value);
+                          }
+                        },
+                        icon: const Icon(Icons.filter_alt_outlined, size: 16),
+                        label: const Text('Filters'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            gridColumnSettings(
+                              context,
+                              columns,
+                              hidden,
+                              widths,
+                              pins,
+                              order,
+                            ).then((changed) {
+                              if (changed == true) setState(() => revision++);
+                            }),
+                        icon: const Icon(Icons.view_column_outlined, size: 16),
+                        label: const Text('Columns'),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Row density',
+                        onSelected: (v) => setState(() => density = v),
+                        itemBuilder: (_) => [
+                          for (final d in [
+                            'compact',
+                            'comfortable',
+                            'spacious',
+                          ])
+                            PopupMenuItem(value: d, child: Text(fieldLabel(d))),
+                        ],
+                        child: const Padding(
+                          padding: EdgeInsets.all(10),
+                          child: Icon(Icons.density_small, size: 18),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Approved aggregate',
+                        icon: const Icon(Icons.functions, size: 18),
+                        onPressed: () async {
+                          await showEditor(
+                            context,
+                            'Add aggregate',
+                            [
+                              FieldSpec(
+                                'field',
+                                'Field',
+                                required: true,
+                                options: {
+                                  for (final c in columns) c.field: c.title,
+                                },
+                              ),
+                              const FieldSpec(
+                                'function',
+                                'Function',
+                                required: true,
+                                options: {
+                                  'count': 'Recorded count',
+                                  'distinct': 'Distinct count',
+                                  'sum': 'Sum',
+                                  'average': 'Average',
+                                  'minimum': 'Minimum',
+                                  'maximum': 'Maximum',
+                                },
+                              ),
+                            ],
+                            {'function': 'count'},
+                            (values) async {
                               change(() {
-                                query['q'] = value;
-                                if (value.isNotEmpty) {
-                                  recent.remove(value);
-                                  recent.insert(0, value);
-                                  if (recent.length > 8) recent.removeLast();
-                                }
+                                query['aggregates'] = [
+                                  ...List<Map<String, dynamic>>.from(
+                                    query['aggregates'] ?? [],
+                                  ),
+                                  values,
+                                ];
                               });
+                              return {};
                             },
                           );
                         },
                       ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          gridSortBuilder(
-                            context,
-                            columns,
-                            List<dynamic>.from(query['sorts'] ?? []),
-                          ).then((sorts) {
-                            if (sorts != null) {
-                              change(() => query['sorts'] = sorts);
-                            }
-                          }),
-                      icon: const Icon(Icons.sort, size: 16),
-                      label: const Text('Sort'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final value = await gridAdvancedFilters(
-                          context,
-                          columns,
-                          query['filters'],
-                          count: (expression, cancellation) async =>
-                              (await widget.adapter.fetch({
-                                ...query,
-                                'filters': expression,
-                                'page': 1,
-                                'size': 1,
-                              }, cancellation)).total,
-                        );
-                        if (value != null) {
-                          change(() => query['filters'] = value);
-                        }
-                      },
-                      icon: const Icon(Icons.filter_alt_outlined, size: 16),
-                      label: const Text('Filters'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          gridColumnSettings(
-                            context,
-                            columns,
-                            hidden,
-                            widths,
-                            pins,
-                            order,
-                          ).then((changed) {
-                            if (changed == true) setState(() => revision++);
-                          }),
-                      icon: const Icon(Icons.view_column_outlined, size: 16),
-                      label: const Text('Columns'),
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Row density',
-                      onSelected: (v) => setState(() => density = v),
-                      itemBuilder: (_) => [
-                        for (final d in ['compact', 'comfortable', 'spacious'])
-                          PopupMenuItem(value: d, child: Text(fieldLabel(d))),
-                      ],
-                      child: const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: Icon(Icons.density_small, size: 18),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Approved aggregate',
-                      icon: const Icon(Icons.functions, size: 18),
-                      onPressed: () async {
-                        await showEditor(
-                          context,
-                          'Add aggregate',
-                          [
-                            FieldSpec(
-                              'field',
-                              'Field',
-                              required: true,
-                              options: {
-                                for (final c in columns) c.field: c.title,
-                              },
-                            ),
-                            const FieldSpec(
-                              'function',
-                              'Function',
-                              required: true,
-                              options: {
-                                'count': 'Recorded count',
-                                'distinct': 'Distinct count',
-                                'sum': 'Sum',
-                                'average': 'Average',
-                                'minimum': 'Minimum',
-                                'maximum': 'Maximum',
-                              },
-                            ),
-                          ],
-                          {'function': 'count'},
-                          (values) async {
-                            change(() {
-                              query['aggregates'] = [
-                                ...List<Map<String, dynamic>>.from(
-                                  query['aggregates'] ?? [],
-                                ),
-                                values,
-                              ];
-                            });
-                            return {};
-                          },
-                        );
-                      },
-                    ),
-                    if ((query['aggregates'] as List? ?? []).isNotEmpty)
-                      TextButton(
-                        onPressed: () =>
-                            change(() => query.remove('aggregates')),
-                        child: const Text('Clear aggregates'),
-                      ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Group entire result set',
-                      onSelected: (v) => change(() {
-                        query['group'] = v.isEmpty ? null : v;
-                        query.remove('group_value');
-                      }),
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          value: '',
-                          child: Text('No grouping'),
+                      if ((query['aggregates'] as List? ?? []).isNotEmpty)
+                        TextButton(
+                          onPressed: () =>
+                              change(() => query.remove('aggregates')),
+                          child: const Text('Clear aggregates'),
                         ),
-                        for (final c in columns.where(
-                          (c) => [
-                            'department',
-                            'batch',
-                            'company',
-                            'currency',
-                            'drive',
-                            'status',
-                            'verification',
-                            'result',
-                          ].contains(c.field),
-                        ))
-                          PopupMenuItem(
-                            value: c.field,
-                            child: Text('Group by ${c.title}'),
+                      PopupMenuButton<String>(
+                        tooltip: 'Group entire result set',
+                        onSelected: (v) => change(() {
+                          query['group'] = v.isEmpty ? null : v;
+                          query.remove('group_value');
+                        }),
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: '',
+                            child: Text('No grouping'),
                           ),
-                      ],
-                      child: const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: Icon(Icons.account_tree_outlined, size: 18),
-                      ),
-                    ),
-                    PopupMenuButton<dynamic>(
-                      tooltip: 'Saved views and recent searches',
-                      onSelected: (value) {
-                        if (value is Map) {
-                          restore(Map<String, dynamic>.from(value['layout']));
-                        } else {
-                          search.text = '$value';
-                          change(() => query['q'] = '$value');
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        for (final v in views?['items'] ?? [])
-                          PopupMenuItem(
-                            value: v,
-                            child: Text(
-                              '${v['name']}${v['shared'] == true ? ' · shared' : ''}',
+                          for (final c in columns.where(
+                            (c) => [
+                              'department',
+                              'batch',
+                              'company',
+                              'currency',
+                              'drive',
+                              'status',
+                              'verification',
+                              'result',
+                            ].contains(c.field),
+                          ))
+                            PopupMenuItem(
+                              value: c.field,
+                              child: Text('Group by ${c.title}'),
                             ),
-                          ),
-                        for (final s in recent)
-                          PopupMenuItem(value: s, child: Text('Search: $s')),
-                      ],
-                      child: const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: Icon(Icons.bookmarks_outlined, size: 18),
+                        ],
+                        child: const Padding(
+                          padding: EdgeInsets.all(10),
+                          child: Icon(Icons.account_tree_outlined, size: 18),
+                        ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => saveView(),
-                      child: const Text('Save layout'),
-                    ),
-                    TextButton(
-                      onPressed: () => saveView(named: true),
-                      child: const Text('Save view'),
-                    ),
-                    IconButton(
-                      tooltip: 'Restore defaults',
-                      onPressed: () => setState(() {
-                        manager = null;
-                        order.clear();
-                        widths.clear();
-                        pins.clear();
-                        hidden
-                          ..clear()
-                          ..addAll(
-                            columns.where((c) => c.hidden).map((c) => c.field),
-                          );
-                        density = 'compact';
-                        revision++;
-                      }),
-                      icon: const Icon(Icons.restart_alt, size: 18),
-                    ),
-                  ],
-                ),
+                      PopupMenuButton<dynamic>(
+                        tooltip: 'Saved views and recent searches',
+                        onSelected: (value) {
+                          if (value is Map) {
+                            restore(Map<String, dynamic>.from(value['layout']));
+                          } else {
+                            search.text = '$value';
+                            change(() => query['q'] = '$value');
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          for (final v in views?['items'] ?? [])
+                            PopupMenuItem(
+                              value: v,
+                              child: Text(
+                                '${v['name']}${v['shared'] == true ? ' · shared' : ''}',
+                              ),
+                            ),
+                          for (final s in recent)
+                            PopupMenuItem(value: s, child: Text('Search: $s')),
+                        ],
+                        child: const Padding(
+                          padding: EdgeInsets.all(10),
+                          child: Icon(Icons.bookmarks_outlined, size: 18),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => saveView(),
+                        child: const Text('Save layout'),
+                      ),
+                      TextButton(
+                        onPressed: () => saveView(named: true),
+                        child: const Text('Save view'),
+                      ),
+                      IconButton(
+                        tooltip: 'Restore defaults',
+                        onPressed: () => setState(() {
+                          manager = null;
+                          order.clear();
+                          widths.clear();
+                          pins.clear();
+                          hidden
+                            ..clear()
+                            ..addAll(
+                              columns
+                                  .where((c) => c.hidden)
+                                  .map((c) => c.field),
+                            );
+                          density = 'compact';
+                          revision++;
+                        }),
+                        icon: const Icon(Icons.restart_alt, size: 18),
+                      ),
+                    ],
+                  ),
                 if (query['filters'] != null ||
                     query['top'] != null ||
                     query['q'] != null)
@@ -1907,44 +2087,48 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                     ),
                   ),
                 if (data != null) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Wrap(
-                      spacing: 12,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          '${data!.total} matching records${query['group_value'] != null ? ' · selected group' : ''}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            final ids = data!.rows
-                                .map(widget.adapter.rowId)
-                                .toList();
-                            for (int i = 0; i < ids.length; i++) {
-                              selection.toggle(ids[i], true, i, ids);
-                            }
-                          },
-                          child: const Text('Select visible page'),
-                        ),
-                        TextButton(
-                          onPressed: selectAllMatching,
-                          child: Text('Select all ${data!.total} matching'),
-                        ),
-                        if ((query['sorts'] as List? ?? []).isNotEmpty)
+                  if (!widget.reportPresentation)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Wrap(
+                        spacing: 12,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
                           Text(
-                            (query['sorts'] as List)
-                                .map((s) => '${s['field']} ${s['direction']}')
-                                .join(' · '),
-                            style: const TextStyle(fontSize: 11, color: muted),
+                            '${data!.total} matching records${query['group_value'] != null ? ' · selected group' : ''}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                            ),
                           ),
-                      ],
+                          TextButton(
+                            onPressed: () {
+                              final ids = data!.rows
+                                  .map(widget.adapter.rowId)
+                                  .toList();
+                              for (int i = 0; i < ids.length; i++) {
+                                selection.toggle(ids[i], true, i, ids);
+                              }
+                            },
+                            child: const Text('Select visible page'),
+                          ),
+                          TextButton(
+                            onPressed: selectAllMatching,
+                            child: Text('Select all ${data!.total} matching'),
+                          ),
+                          if ((query['sorts'] as List? ?? []).isNotEmpty)
+                            Text(
+                              (query['sorts'] as List)
+                                  .map((s) => '${s['field']} ${s['direction']}')
+                                  .join(' · '),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: muted,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
                   if (data!.groups.isNotEmpty)
                     Wrap(
                       spacing: 6,
@@ -1979,36 +2163,39 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                     )
                   else
                     IgnorePointer(ignoring: loading, child: table(mobile)),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Page ${query['page']} · ${data!.total} records',
-                          style: const TextStyle(fontSize: 12, color: muted),
+                  if (widget.reportPresentation)
+                    reportFooter()
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Page ${query['page']} · ${data!.total} records',
+                            style: const TextStyle(fontSize: 12, color: muted),
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Previous page',
-                        onPressed: query['page'] > 1
-                            ? () => change(
-                                () => query['page']--,
-                                resetPage: false,
-                              )
-                            : null,
-                        icon: const Icon(Icons.chevron_left),
-                      ),
-                      IconButton(
-                        tooltip: 'Next page',
-                        onPressed: query['page'] * query['size'] < data!.total
-                            ? () => change(
-                                () => query['page']++,
-                                resetPage: false,
-                              )
-                            : null,
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                    ],
-                  ),
+                        IconButton(
+                          tooltip: 'Previous page',
+                          onPressed: query['page'] > 1
+                              ? () => change(
+                                  () => query['page']--,
+                                  resetPage: false,
+                                )
+                              : null,
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        IconButton(
+                          tooltip: 'Next page',
+                          onPressed: query['page'] * query['size'] < data!.total
+                              ? () => change(
+                                  () => query['page']++,
+                                  resetPage: false,
+                                )
+                              : null,
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ],
+                    ),
                 ],
               ],
             ),

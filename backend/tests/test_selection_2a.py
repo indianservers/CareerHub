@@ -11,6 +11,21 @@ async def setup(client):
     company,h1,h2,job,drive,role=await recruiting_setup(client)
     return role,role['rule']
 
+async def test_recheck_previews_latest_criteria_without_mutating_approved_list(client):
+    role,rule=await setup(client)
+    original=await post(client,ROOT+'/shortlists',{'name':'Original cohort','job_role_id':role['id'],'rule_version_id':rule['id'],'student_ids':[OWN]})
+    await post(client,ROOT+'/shortlists/'+original['id']+'/action',{'expected_version':1,'action':'approve'})
+    latest=await post(client,ROOT+'/rule-sets/'+rule['rule_set_id']+'/versions',{'expression':{'field':'degree_cgpa','operator':'gte','value':10},'draft':False})
+    preview=await post(client,ROOT+'/shortlists/'+original['id']+'/recheck',{})
+    assert preview['rule_version_id']==latest['id'] and preview['student_ids']==[]
+    assert preview['removals']==[{'student_id':OWN,'outcome':'ineligible'}]
+    detail=(await client.get(ROOT+'/shortlists/'+original['id'])).json()
+    assert detail['finalized'] and detail['approved_at'] and detail['rule_version_id']==rule['id']
+    assert len(detail['members'])==1 and not detail['members'][0]['removed']
+    assert (await client.post(ROOT+'/shortlists/'+ident('foreign-shortlist')+'/recheck',json={})).status_code==404
+    await sign_in(client,'student')
+    assert (await client.post(ROOT+'/shortlists/'+original['id']+'/recheck',json={})).status_code==403
+
 async def test_preview_pages_safe_matching_students_without_persisting(client):
     role,rule=await setup(client)
     payload={'baseline_version_id':rule['id'],'expression':rule['expression'],'size':1,'page':1}

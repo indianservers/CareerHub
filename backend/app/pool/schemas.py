@@ -234,3 +234,24 @@ class AssessmentContract(Strict):
     status: Literal['pending', 'in_progress', 'completed', 'cancelled']
     score: float | None = None
     evaluation: dict = Field(default_factory=dict)
+
+
+class StaffCandidate(Strict):
+    full_name: str = Field(min_length=2, max_length=200)
+    email: str = Field(max_length=254, pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+    mobile: str = Field(default='', max_length=30)
+    college_id: UUID
+    profile: AcademicProfile = Field(default_factory=AcademicProfile)
+
+class StaffCandidateBatch(Strict):
+    items: list[StaffCandidate] = Field(min_length=1, max_length=500)
+
+
+class StaffApplication(Strict):
+    drive_id: UUID
+    external_id: UUID | None = None
+    student_id: UUID | None = None
+    @model_validator(mode='after')
+    def candidate(self):
+        if (self.external_id is None)==(self.student_id is None):raise ValueError('Choose exactly one internal or external candidate')
+        return self

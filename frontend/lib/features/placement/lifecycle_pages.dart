@@ -1183,6 +1183,22 @@ class _OperationalReportsPageState extends State<OperationalReportsPage> {
       from = '',
       to = '';
   int page = 1;
+  int presentation = 0;
+  int generation = 0;
+  int reportTrendMonths = 6;
+  GlobalKey<_PlacementDataGridState<Map<String, dynamic>>> reportGridKey =
+      GlobalKey();
+  Map<String, dynamic>? reportLoadedLayout;
+  void updateReport(VoidCallback change) {
+    final before = '$report:$parameters:$generation';
+    setState(() {
+      change();
+      if (before != '$report:$parameters:$generation') {
+        reportGridKey = GlobalKey();
+      }
+    });
+  }
+
   final reports = {
     'company': 'Company-wise recruitment',
     'department': 'Department-wise placement',
@@ -1221,147 +1237,12 @@ class _OperationalReportsPageState extends State<OperationalReportsPage> {
     builder: (catalog, _) => Remote(
       path: '$operationsRoot/catalog',
       builder: (operations, _) => Remote(
-        key: ValueKey('$report:$parameters'),
+        key: ValueKey('$report:$parameters:$generation'),
         path: '$lifecycleRoot/reports/$report?$parameters',
-        builder: (data, _) => PageContent(
-          children: [
-            Heading(
-              'Placement reports',
-              'Operational reports from persisted applications, attendance, results and offers.',
-            ),
-            Panel(
-              'Report & filters',
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  SizedBox(
-                    width: 300,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: report,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Report'),
-                      items: reports.entries
-                          .map(
-                            (entry) => DropdownMenuItem(
-                              value: entry.key,
-                              child: Text(entry.value),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setState(() {
-                        report = value!;
-                        page = 1;
-                      }),
-                    ),
-                  ),
-                  for (final entry in {
-                    'Company': operations['companies'],
-                    'Department': catalog['departments'],
-                    'Batch': catalog['batches'],
-                  }.entries)
-                    SizedBox(
-                      width: 220,
-                      child: DropdownButtonFormField<String>(
-                        initialValue: entry.key == 'Company'
-                            ? company
-                            : entry.key == 'Department'
-                            ? department
-                            : batch,
-                        isExpanded: true,
-                        decoration: InputDecoration(labelText: entry.key),
-                        items: [
-                          const DropdownMenuItem(value: '', child: Text('All')),
-                          ...(entry.value as List).map(
-                            (row) => DropdownMenuItem(
-                              value: row['id'] as String,
-                              child: Text(row['name']),
-                            ),
-                          ),
-                        ],
-                        onChanged: (value) => setState(() {
-                          if (entry.key == 'Company') {
-                            company = value!;
-                          } else if (entry.key == 'Department') {
-                            department = value!;
-                          } else {
-                            batch = value!;
-                          }
-                          page = 1;
-                        }),
-                      ),
-                    ),
-                  SizedBox(
-                    width: 170,
-                    child: TextField(
-                      decoration: const InputDecoration(
-                        labelText: 'Academic year',
-                      ),
-                      onSubmitted: (value) => setState(() {
-                        year = value;
-                        page = 1;
-                      }),
-                    ),
-                  ),
-                  OutlinedButton(
-                    onPressed: () async {
-                      final date = await pickRecruitmentTime(
-                        context,
-                        DateTime.now().subtract(const Duration(days: 365)),
-                      );
-                      if (date != null) {
-                        setState(() => from = date.toUtc().toIso8601String());
-                      }
-                    },
-                    child: Text(from.isEmpty ? 'From date' : localTime(from)),
-                  ),
-                  OutlinedButton(
-                    onPressed: () async {
-                      final date = await pickRecruitmentTime(
-                        context,
-                        DateTime.now(),
-                      );
-                      if (date != null) {
-                        setState(() => to = date.toUtc().toIso8601String());
-                      }
-                    },
-                    child: Text(to.isEmpty ? 'To date' : localTime(to)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            Panel(
-              '${reports[report]} · ${data['total']}',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    data['definition'] ?? '',
-                    style: const TextStyle(color: muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 16),
-                  if ((data['items'] as List).isEmpty)
-                    const Empty(
-                      'No matching report rows',
-                      'Adjust the reporting filters or complete recruitment operations.',
-                    ),
-                  PlacementDataGrid<Map<String, dynamic>>(
-                    key: ValueKey('$report:$parameters'),
-                    embedded: true,
-                    adapter: HttpGridDataSourceAdapter(
-                      'report_$report',
-                      scope: {
-                        'report_filters': Uri.splitQueryString(parameters)
-                          ..remove('page')
-                          ..removeWhere((key, value) => value.isEmpty),
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        builder: (data, _) => Remote(
+          path: '$lifecycleRoot/report-insights?$parameters',
+          builder: (insights, _) =>
+              reportReference(context, catalog, operations, data, insights),
         ),
       ),
     ),

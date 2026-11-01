@@ -30,10 +30,31 @@ class PoolWorkspace extends StatefulWidget {
 }
 
 class _PoolWorkspaceState extends State<PoolWorkspace> {
+  void updatePool(VoidCallback change) => setState(change);
   Map<String, dynamic>? data;
   Map<String, dynamic> catalog = {};
   String? error;
-  String search = '', view = 'cards';
+  String search = '', view = 'list';
+  final externalSearchController = TextEditingController();
+  final applicationSearchController = TextEditingController();
+  String applicationView = 'cards';
+  int applicationTrendMonths = 6;
+  String externalGroup = 'college';
+  final externalCollapsed = <String>{};
+  bool externalTip = true;
+  final externalSelection = <String>{};
+  bool poolDescending = false;
+  bool poolCompact = true;
+  String poolSort = 'scheduled_at';
+  final poolSelection = <String>{};
+  final poolColumns = <String>{
+    'company',
+    'applications',
+    'placed',
+    'package',
+    'status',
+    'date',
+  };
   int page = 1, generation = 0;
   Timer? debounce;
   bool busy = false;
@@ -60,6 +81,8 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
     if (old.mode != widget.mode) {
       page = 1;
       search = '';
+      externalSearchController.clear();
+      applicationSearchController.clear();
       filters.clear();
       metrics = null;
       data = null;
@@ -70,6 +93,8 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
   @override
   void dispose() {
     debounce?.cancel();
+    externalSearchController.dispose();
+    applicationSearchController.dispose();
     generation++;
     super.dispose();
   }
@@ -88,7 +113,11 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
                   ...filters,
                   if (widget.mode == 'published') 'published': true,
                   if (search.isNotEmpty &&
-                      ['drives', 'external-candidates'].contains(endpoint))
+                      [
+                        'drives',
+                        'external-candidates',
+                        'applications',
+                      ].contains(endpoint))
                     'q': search,
                 },
         ),
@@ -445,7 +474,7 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
             ],
           ),
         ),
-      if (['drives', 'external-candidates'].contains(endpoint))
+      if (['drives', 'external-candidates', 'applications'].contains(endpoint))
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
@@ -914,7 +943,11 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
             '$poolRoot/views',
             method: 'POST',
             data: {
-              'module': 'external',
+              'module': widget.mode == 'drives'
+                  ? 'drives'
+                  : widget.mode == 'applications'
+                  ? 'applications'
+                  : 'external',
               'name': name.trim(),
               'filters': {...filters, if (search.isNotEmpty) 'q': search},
             },
@@ -925,13 +958,25 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
       await action(() async {
         final views = await api.request(
           '$poolRoot/views',
-          query: {'module': 'external'},
+          query: {
+            'module': widget.mode == 'drives'
+                ? 'drives'
+                : widget.mode == 'applications'
+                ? 'applications'
+                : 'external',
+          },
         ) as List;
         if (!mounted) return;
         final chosen = await showDialog<Map>(
           context: context,
           builder: (context) => SimpleDialog(
-            title: const Text('Saved external student views'),
+            title: Text(
+              widget.mode == 'drives'
+                  ? 'Saved drive views'
+                  : widget.mode == 'applications'
+                  ? 'Saved application views'
+                  : 'Saved external student views',
+            ),
             children: [
               if (views.isEmpty)
                 const Padding(
@@ -951,6 +996,12 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
             ..clear()
             ..addAll(Map<String, dynamic>.from(chosen['filters']));
           search = '${filters.remove('q') ?? ''}';
+          if (widget.mode == 'applications') {
+            applicationSearchController.text = search;
+          }
+          if (widget.mode == 'external') {
+            externalSearchController.text = search;
+          }
           page = 1;
         }
       });
@@ -1193,6 +1244,13 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
     if (widget.mode == 'published') {
       items = items.where((r) => r['published_version'] != null).toList();
     }
+    if (widget.mode == 'external') return referenceExternal(context, items);
+    if (widget.mode == 'applications') {
+      return referenceApplications(context, items);
+    }
+    if (widget.mode == 'drives' && MediaQuery.sizeOf(context).width >= 1050) {
+      return referencePool(context, items);
+    }
     final forms = [
       'forms',
       'templates',
@@ -1356,7 +1414,11 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
                 runSpacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (['drives', 'external-candidates'].contains(endpoint))
+                  if ([
+                    'drives',
+                    'external-candidates',
+                    'applications',
+                  ].contains(endpoint))
                     SizedBox(
                       width: 320,
                       child: TextField(

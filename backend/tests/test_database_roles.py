@@ -18,14 +18,18 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
     url=make_url(os.environ.get('TEST_DATABASE_URL','sqlite+aiosqlite:///:memory:'))
     if url.get_backend_name()!='postgresql':pytest.skip('Actual PostgreSQL privilege verification requires validate_security.py')
     admin=await asyncpg.connect(user=url.username,password=url.password,host=url.host,port=url.port,database=url.database)
+    # Service-role provisioning changes cluster-wide credentials. Verify isolation
+    # before touching any role, even when the database itself is disposable.
+    directory=Path(await admin.fetchval('SHOW data_directory')).resolve()
+    workspace=(Path(__file__).resolve().parents[2]/'.runtime').resolve()
+    if not (directory.is_relative_to(workspace) and directory.parent.name.startswith(('security-validation-','release-validation-'))):
+        await admin.close()
+        pytest.skip('Run scripts/validate_security.py for isolated cluster-wide role verification')
     passwords={key:secrets.token_urlsafe(36)for key in ROLES}
     override=app.dependency_overrides.pop(db)
     try:
         report=await provision(admin,passwords)
         # Real password authentication, not trust authentication, for service roles.
-        directory=Path(await admin.fetchval('SHOW data_directory')).resolve()
-        workspace=(Path(__file__).resolve().parents[2]/'.runtime').resolve()
-        assert directory.is_relative_to(workspace) and directory.parent.name.startswith(('security-validation-','release-validation-'))
         hba=directory/'pg_hba.conf'
         original=hba.read_text(encoding='utf-8')
         hba.write_text(''.join(f'host placement_test {name} 127.0.0.1/32 scram-sha-256\n'for name in ROLES.values())+original,encoding='utf-8')

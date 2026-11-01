@@ -213,146 +213,11 @@ class _CommunicationCenterState extends State<CommunicationCenter> {
       ],
     ),
   );
-  Future<void> compose(dynamic templates) async {
-    final rows = templates['items'] as List;
-    if (rows.isEmpty) {
-      toast(context, 'Initialize or create a template first.');
-      return;
-    }
-    final key = 'local-${DateTime.now().microsecondsSinceEpoch}';
-    await showEditor(
-      context,
-      'Compose and preview',
-      [
-        FieldSpec(
-          'template_id',
-          'Template',
-          required: true,
-          options: {
-            for (final r in rows) r['id']: '${r['name']} · ${r['channel']}',
-          },
-        ),
-        const FieldSpec(
-          'kind',
-          'Audience',
-          required: true,
-          options: {
-            'individual': 'Selected student IDs',
-            'department': 'Department',
-            'batch': 'Batch',
-            'applicants': 'Drive applicants',
-            'company': 'Company applicants',
-            'eligible': 'Saved eligible results',
-            'shortlist': 'Finalized shortlist',
-            'interview': 'Interview candidates',
-            'selected': 'Selected candidates',
-          },
-        ),
-        const FieldSpec(
-          'audience_id',
-          'Student IDs (comma separated), department, batch, drive or shortlist ID',
-          required: true,
-        ),
-        const FieldSpec('company', 'Company'),
-        const FieldSpec('job_role', 'Job role'),
-        const FieldSpec('drive_date', 'Drive / interview date'),
-        const FieldSpec('venue', 'Venue'),
-        const FieldSpec('application_deadline', 'Application deadline'),
-      ],
-      {'kind': 'individual'},
-      (values) async {
-        final template = rows.firstWhere(
-          (r) => r['id'] == values['template_id'],
-        );
-        final kind = values['kind'];
-        final id = '${values['audience_id']}'.trim();
-        final audience = <String, dynamic>{'kind': kind};
-        if (kind == 'individual') {
-          audience['student_ids'] = id
-              .split(',')
-              .map((s) => s.trim())
-              .where((s) => s.isNotEmpty)
-              .toList();
-        } else {
-          audience[{
-                    'department': 'department_id',
-                    'batch': 'batch_id',
-                    'shortlist': 'shortlist_id',
-                    'company': 'company_id',
-                  }[kind] ??
-                  'drive_id'] =
-              id;
-        }
-        final payload = {
-          'template_id': template['id'],
-          'channel': template['channel'],
-          'audience': audience,
-          'variables': {
-            for (final k in [
-              'company',
-              'job_role',
-              'drive_date',
-              'venue',
-              'application_deadline',
-            ])
-              if ('${values[k] ?? ''}'.isNotEmpty) k: '${values[k]}',
-          },
-          'idempotency_key': key,
-        };
-        final preview = await api.request(
-          '$communicationRoot/audience-preview',
-          method: 'POST',
-          data: payload,
-        );
-        if (!mounted) return;
-        final approved = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: Text('Review ${preview['count']} recipients'),
-            content: SizedBox(
-              width: 560,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Local processing only. Email/WhatsApp consent is checked again by the worker.',
-                    ),
-                    for (final row in preview['items'])
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: SelectableText(
-                          '${row['student_name']}\n${row['subject']}\n${row['body']}',
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('Queue reviewed messages'),
-              ),
-            ],
-          ),
-        );
-        if (approved != true) throw Exception('Message was not queued.');
-        final result = await api.request(
-          '$communicationRoot/batches',
-          method: 'POST',
-          data: payload,
-        );
-        if (mounted) setState(() => revision++);
-        return result;
-      },
-    );
-  }
+  Future<void> compose(dynamic templates) => composeStudentMessage(
+    context,
+    templates,
+    onQueued: () => setState(() => revision++),
+  );
 
   Future<void> configure() async {
     final data = await api.request('$communicationRoot/configuration');
@@ -777,4 +642,151 @@ Future<void> manageMfa(
     await api.logout().catchError((_) {});
     if (context.mounted) GoRouter.maybeOf(context)?.go('/login');
   }
+}
+
+Future<void> composeStudentMessage(
+  BuildContext context,
+  dynamic templates, {
+  String? studentId,
+  String? studentName,
+  VoidCallback? onQueued,
+}) async {
+  final rows = templates['items'] as List;
+  if (rows.isEmpty) {
+    toast(context, 'Initialize or create a template first.');
+    return;
+  }
+  final key = 'local-${DateTime.now().microsecondsSinceEpoch}';
+  await showEditor(
+    context,
+    studentId == null ? 'Compose and preview' : 'Message $studentName',
+    [
+      FieldSpec(
+        'template_id',
+        'Template',
+        required: true,
+        options: {
+          for (final r in rows) r['id']: '${r['name']} · ${r['channel']}',
+        },
+      ),
+      if (studentId == null)
+        const FieldSpec(
+          'kind',
+          'Audience',
+          required: true,
+          options: {
+            'individual': 'Selected student IDs',
+            'department': 'Department',
+            'batch': 'Batch',
+            'applicants': 'Drive applicants',
+            'company': 'Company applicants',
+            'eligible': 'Saved eligible results',
+            'shortlist': 'Finalized shortlist',
+            'interview': 'Interview candidates',
+            'selected': 'Selected candidates',
+          },
+        ),
+      if (studentId == null)
+        const FieldSpec(
+          'audience_id',
+          'Student IDs (comma separated), department, batch, drive or shortlist ID',
+          required: true,
+        ),
+      const FieldSpec('company', 'Company'),
+      const FieldSpec('job_role', 'Job role'),
+      const FieldSpec('drive_date', 'Drive / interview date'),
+      const FieldSpec('venue', 'Venue'),
+      const FieldSpec('application_deadline', 'Application deadline'),
+    ],
+    {'kind': 'individual'},
+    (values) async {
+      final template = rows.firstWhere((r) => r['id'] == values['template_id']);
+      final kind = studentId == null ? values['kind'] : 'individual';
+      final id = studentId ?? '${values['audience_id']}'.trim();
+      final audience = <String, dynamic>{'kind': kind};
+      if (kind == 'individual') {
+        audience['student_ids'] = id
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+      } else {
+        audience[{
+                  'department': 'department_id',
+                  'batch': 'batch_id',
+                  'shortlist': 'shortlist_id',
+                  'company': 'company_id',
+                }[kind] ??
+                'drive_id'] =
+            id;
+      }
+      final payload = {
+        'template_id': template['id'],
+        'channel': template['channel'],
+        'audience': audience,
+        'variables': {
+          for (final k in [
+            'company',
+            'job_role',
+            'drive_date',
+            'venue',
+            'application_deadline',
+          ])
+            if ('${values[k] ?? ''}'.isNotEmpty) k: '${values[k]}',
+        },
+        'idempotency_key': key,
+      };
+      final preview = await api.request(
+        '$communicationRoot/audience-preview',
+        method: 'POST',
+        data: payload,
+      );
+      if (!context.mounted) return;
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text('Review ${preview['count']} recipients'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Local processing only. Email/WhatsApp consent is checked again by the worker.',
+                  ),
+                  for (final row in preview['items'])
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: SelectableText(
+                        '${row['student_name']}\n${row['subject']}\n${row['body']}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Queue reviewed messages'),
+            ),
+          ],
+        ),
+      );
+      if (approved != true) throw Exception('Message was not queued.');
+      final result = await api.request(
+        '$communicationRoot/batches',
+        method: 'POST',
+        data: payload,
+      );
+      if (context.mounted) onQueued?.call();
+      return result;
+    },
+  );
 }

@@ -1,0 +1,19 @@
+{
+  "scope": "Synthetic institution only",
+  "contact_export_rows": {
+    "csv": 1,
+    "xlsx": 1
+  },
+  "contact_column_order_verified": [
+    "name",
+    "roll_number",
+    "email",
+    "phone",
+    "cgpa"
+  ],
+  "six_filter_search_persisted": true,
+  "external_messages_sent": 0,
+  "postgres_tests_passed": 75,
+  "flutter_tests_passed": 42,
+  "all_29_live_certified": false
+}

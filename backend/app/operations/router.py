@@ -71,7 +71,8 @@ async def catalog(actor=Depends(require('companies.write')),session=Depends(db))
     return {'eligibility_fields':FIELDS,'operators':sorted(OPERATORS),'companies':[svc.raw(r) for r in (await session.scalars(select(Company).where(Company.institution_id==actor.institution_id,Company.status!='archived').order_by(Company.name))).all()],
         'users':[{'id':r.id,'name':r.name} for r in (await session.scalars(select(User).where(User.institution_id==actor.institution_id,User.active==True,User.id.in_(staff)))).all()],
         'batches':[svc.raw(row)for row in(await session.scalars(select(Batch).where(Batch.institution_id==actor.institution_id))).all()],
-        'resources':[svc.raw(r) for r in (await session.scalars(select(CalendarResource).where(CalendarResource.institution_id==actor.institution_id))).all()]}
+        'resources':[svc.raw(r) for r in (await session.scalars(select(CalendarResource).where(CalendarResource.institution_id==actor.institution_id))).all()],
+        'contacts':[svc.raw(r) for r in (await session.scalars(select(HR).where(HR.institution_id==actor.institution_id,HR.archived_at.is_(None),HR.contact_status=='active'))).all()]}
 
 @router.get('/companies')
 
@@ -174,15 +175,11 @@ async def add_contact(id:UUID,data:HRInput,request:Request,actor=Depends(require
 @router.patch('/companies/{id}/contacts/{contact_id}')
 
 async def edit_contact(id:UUID,contact_id:UUID,data:HRInput,request:Request,expected_version:int=Query(...,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
-    await svc.get(session,Company,str(id),actor,True);row=await svc.get(session,HR,str(contact_id),actor)
-    if data.assigned_owner_id and str(data.assigned_owner_id)!=row.assigned_owner_id and str(data.assigned_owner_id)!=actor.id and 'admin.write' not in await permissions(session,actor):raise HTTPException(403,'Only officers can assign another owner')
+    await svc.get(session,Company,str(id),actor,True);row=await svc.get(session,HR,str(contact_id),actor,True)
     if row.company_id!=str(id):raise HTTPException(404,'Contact not found')
-    await svc.version(session,row,expected_version)
-    if data.is_primary:await session.execute(update(HR).where(HR.company_id==str(id),HR.id!=row.id).values(is_primary=False))
-    if data.assigned_owner_id:await svc.links(session,actor,{'relationship_owner_id':str(data.assigned_owner_id)})
-    for key,value in svc.values(data.model_dump(exclude_unset=True)).items():setattr(row,key,value)
-    session.add(RelationshipEvent(institution_id=actor.institution_id,company_id=str(id),contact_id=row.id,actor_id=actor.id,event_type='contact_updated',notes='HR contact updated'))
-    svc.audit(session,request,actor,'contact.update',row);await session.commit();return svc.raw(row)
+    from .crm import ContactSave,save_contact
+    row=await save_contact(session,actor,request,ContactSave.model_validate({**data.model_dump(exclude_unset=True),'company_id':id,'expected_version':expected_version}),row)
+    await session.commit();return svc.raw(row)
 
 @router.post('/companies/{id}/activity',status_code=201)
 
@@ -218,6 +215,9 @@ async def jobs(company_id:str|None=None,q:str='',page:int=Query(1,ge=1),size:int
 async def save_job(session,actor,data,request,row=None,expected=None):
     values=svc.values(data.model_dump());company=await svc.get(session,Company,values['company_id'],actor)
     if company.status=='archived':raise HTTPException(409,'Archived companies cannot recruit')
+    for contact_id in values['hr_contact_ids']:
+        from .crm import check_company_contact
+        await check_company_contact(session,actor,company.id,contact_id)
     for course_id in values['eligible_degree_programs']:await students.get(session,__import__('backend.app.models',fromlist=['Course']).Course,course_id,actor)
     from ..student360.documents import DOCUMENT_TYPES
     if set(values['required_documents'])-set(DOCUMENT_TYPES):raise HTTPException(422,'Unknown required document type')

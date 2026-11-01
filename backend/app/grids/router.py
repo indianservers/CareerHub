@@ -86,7 +86,7 @@ async def private_columns(session,actor,module,d,query,editable):
         from dataclasses import replace
         role_names=await students.role_names(session,actor)
         private={rule.field for rule in await students.policies(session,actor)if rule.privacy=='confidential'or 'student'in role_names and rule.mask_for_student}
-        aliases={'name':{'first_name','middle_name','last_name','full_name'},'student':{'first_name','middle_name','last_name','full_name'},'registration_number':{'university_registration_number'},'department':{'department_id'},'batch':{'academic_batch_id'},'cgpa':{'degree_cgpa','cgpa'},'skill':{'name'}}
+        aliases={'name':{'first_name','middle_name','last_name','full_name'},'student':{'first_name','middle_name','last_name','full_name'},'registration_number':{'university_registration_number'},'department':{'department_id'},'batch':{'academic_batch_id'},'cgpa':{'degree_cgpa','cgpa'},'skill':{'name'},'average_package':{'annual_ctc','fixed_compensation','variable_compensation','joining_bonus'}}
         blocked={key for key in d.columns if key in private or aliases.get(key,set())&private}
         if blocked:
             columns={key:column for key,column in d.columns.items()if key not in blocked}

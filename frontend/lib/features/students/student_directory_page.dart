@@ -77,6 +77,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     'placement_status': 'Placement status',
     'preferred_roles': 'Preferred role',
     'preferred_locations': 'Preferred location',
+    'cities': 'Current city',
     'relocation': 'Relocation',
     'internship': 'Internship',
     'min_completion': 'Completion min %',
@@ -170,17 +171,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       initialScrollOffset: directoryScrollPositions[scrollKey] ?? 0,
     );
     load();
-  }
-
-  @override
-  void didUpdateWidget(StudentDirectoryPage old) {
-    super.didUpdateWidget(old);
-    if (widget.urlState != old.urlState &&
-        (widget.urlState == null || widget.urlState != lastUrl)) {
-      restore(widget.urlState);
-      clearSelection();
-      fetch();
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => writeUrl());
   }
 
   @override
@@ -288,12 +279,10 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   }
 
   void writeUrl() {
-    final encoded = jsonEncode(state);
-    lastUrl = encoded;
-    if (mounted) {
-      GoRouter.maybeOf(
-        context,
-      )?.replace('/students?${Uri(queryParameters: {'state': encoded}).query}');
+    if (!mounted) return;
+    final router = GoRouter.maybeOf(context);
+    if (router != null && router.routeInformationProvider.value.uri.hasQuery) {
+      router.replace('/students');
     }
   }
 
@@ -1268,7 +1257,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
               style: TextStyle(fontSize: 11, color: muted),
             ),
           ]),
-          filterGroup('Personal', [multi('residence')]),
+          filterGroup('Personal', [multi('cities'), multi('residence')]),
           filterGroup('Verification', [
             numeric('min_completion'),
             numeric('max_completion'),
@@ -2801,6 +2790,18 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           ],
         ),
         const SizedBox(height: 14),
+        if (loading) ...[
+          Semantics(
+            label: 'Searching students',
+            child: const LinearProgressIndicator(minHeight: 3),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Searching students…',
+            style: TextStyle(color: directoryAccent, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+        ],
         if (error != null)
           Container(
             padding: const EdgeInsets.all(24),
@@ -2847,7 +2848,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             if (state['view'] == 'analytics') directoryBreakdowns(width),
           ],
           const SizedBox(height: 14),
-          if (loading) const LinearProgressIndicator(minHeight: 2),
+
           if (state['view'] == 'board')
             DirectoryRecruitmentBoard(
               query: Map<String, dynamic>.from(state),
@@ -2980,27 +2981,6 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           ),
           contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: directoryAccent,
-            side: const BorderSide(color: Color(0xFF7D9FFF)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            textStyle: const TextStyle(fontSize: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: directoryAccent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(6),
-            ),
-            textStyle: const TextStyle(fontSize: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          ),
-        ),
       ),
       child: CallbackShortcuts(
         bindings: {
@@ -3014,9 +2994,13 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             final desktop = box.maxWidth >= 1100;
             return Scaffold(
               key: scaffold,
-              drawer: desktop ? null : Drawer(child: sidebar()),
+              drawer: desktop || SharedWorkspaceShell.contains(context)
+                  ? null
+                  : Drawer(child: sidebar()),
               bottomNavigationBar:
-                  desktop || MediaQuery.viewInsetsOf(context).bottom > 0
+                  desktop ||
+                      SharedWorkspaceShell.contains(context) ||
+                      MediaQuery.viewInsetsOf(context).bottom > 0
                   ? null
                   : MobileWorkspaceNavigation(
                       path: '/students',
@@ -3031,7 +3015,8 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
               body: SafeArea(
                 child: Row(
                   children: [
-                    if (desktop) sidebar(),
+                    if (desktop && !SharedWorkspaceShell.contains(context))
+                      sidebar(),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.all(box.maxWidth < 600 ? 14 : 24),
@@ -3052,7 +3037,10 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                       Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          if (!desktop)
+                                          if (!desktop &&
+                                              !SharedWorkspaceShell.contains(
+                                                context,
+                                              ))
                                             IconButton(
                                               tooltip: 'Open navigation',
                                               onPressed: () => scaffold

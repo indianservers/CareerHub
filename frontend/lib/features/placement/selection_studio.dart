@@ -484,6 +484,76 @@ class ShortlistControls extends StatelessWidget {
     spacing: 8,
     runSpacing: 8,
     children: [
+      TextButton(
+        onPressed: () async {
+          try {
+            final preview = await api.request(
+              '$operationsRoot/shortlists/${row['id']}/recheck',
+              method: 'POST',
+            );
+            if (!context.mounted) return;
+            final approved = await showDialog<bool>(
+              context: context,
+              builder: (c) => AlertDialog(
+                title: const Text('Review refreshed shortlist'),
+                content: SizedBox(
+                  width: 600,
+                  child: SingleChildScrollView(
+                    child: Text(
+                      'Published criteria v${preview['rule_version']}\n'
+                      '${preview['scope']}\n\n'
+                      'Retained: ${preview['retained']}\n'
+                      'Added: ${(preview['additions'] as List).length}\n'
+                      'Removed: ${(preview['removals'] as List).length}\n\n'
+                      'Additions:\n${(preview['additions'] as List).map((id) => preview['student_labels'][id] ?? 'Unavailable student').join('\n')}\n\n'
+                      'Removals:\n'
+                      '${(preview['removals'] as List).map((r) => '${preview['student_labels'][r['student_id']] ?? 'Unavailable student'} · ${r['outcome']}').join('\n')}\n\n'
+                      'Saving creates a new draft for approval. The original list is retained.',
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed: (preview['student_ids'] as List).isEmpty
+                        ? null
+                        : () => Navigator.pop(c, true),
+                    child: const Text('Save refreshed draft'),
+                  ),
+                ],
+              ),
+            );
+            if (approved != true || !context.mounted) return;
+            await api.request(
+              '$operationsRoot/shortlists',
+              method: 'POST',
+              data: {
+                'name': '${row['name']} · refreshed'.substring(
+                  0,
+                  math.min(160, '${row['name']} · refreshed'.length),
+                ),
+                'job_role_id': preview['job_role_id'],
+                'rule_version_id': preview['rule_version_id'],
+                'student_ids': preview['student_ids'],
+                'finalized': false,
+              },
+            );
+            reload();
+            if (context.mounted) {
+              toast(
+                context,
+                'Refreshed draft saved. Review and approve before submission.',
+              );
+            }
+          } catch (e) {
+            if (context.mounted) toast(context, errorText(e));
+          }
+        },
+        child: const Text('Recheck / refresh'),
+      ),
       for (final action
           in row['finalized'] == true ? ['reopen'] : ['finalize', 'approve'])
         OutlinedButton(

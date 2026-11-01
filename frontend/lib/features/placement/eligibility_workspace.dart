@@ -1860,28 +1860,6 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
       colorScheme: ColorScheme.fromSeed(seedColor: matchBlue),
       textTheme: Theme.of(context).textTheme
           .apply(bodyColor: matchInk, displayColor: matchInk),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: matchBlue,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          textStyle: const TextStyle(
-            fontFamily: 'Segoe UI',
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: matchInk,
-          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
-          side: const BorderSide(color: Color(0xFFD9E1F2)),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          textStyle: const TextStyle(fontFamily: 'Segoe UI', fontSize: 13),
-        ),
-      ),
     ),
     child: LayoutBuilder(
       builder: (context, screen) {
@@ -1889,107 +1867,114 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
         return Scaffold(
           key: scaffold,
           bottomNavigationBar:
-              UiLayout.mobile(context) &&
+              !SharedWorkspaceShell.contains(context) &&
+                  UiLayout.mobile(context) &&
                   MediaQuery.viewInsetsOf(context).bottom == 0
               ? MobileWorkspaceNavigation(
                   path: '/criteria',
                   onMore: () => scaffold.currentState?.openDrawer(),
                 )
               : null,
-          drawer: desktop ? null : Drawer(child: sidebar()),
+          drawer: desktop || SharedWorkspaceShell.contains(context)
+              ? null
+              : Drawer(child: sidebar()),
           body: SafeArea(
             child: Row(
               children: [
-                if (desktop) sidebar(),
+                if (desktop && !SharedWorkspaceShell.contains(context))
+                  sidebar(),
                 Expanded(
                   child: Column(
                     children: [
-                      Container(
-                        height: 56,
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          border: Border(bottom: BorderSide(color: matchLine)),
-                        ),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              tooltip: desktop
-                                  ? 'Eligibility workspace'
-                                  : 'Open navigation',
-                              onPressed: desktop
-                                  ? null
-                                  : () => scaffold.currentState?.openDrawer(),
-                              icon: const Icon(
-                                Icons.menu,
-                                size: 20,
-                                color: Color(0xFF98AFF6),
-                              ),
+                      if (!SharedWorkspaceShell.contains(context))
+                        Container(
+                          height: 56,
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            border: Border(
+                              bottom: BorderSide(color: matchLine),
                             ),
-                            if (screen.maxWidth > 900)
+                          ),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: desktop
+                                    ? 'Eligibility workspace'
+                                    : 'Open navigation',
+                                onPressed: desktop
+                                    ? null
+                                    : () => scaffold.currentState?.openDrawer(),
+                                icon: const Icon(
+                                  Icons.menu,
+                                  size: 20,
+                                  color: Color(0xFF98AFF6),
+                                ),
+                              ),
+                              if (screen.maxWidth > 900)
+                                const Text(
+                                  'Placement drives  /  ',
+                                  style: TextStyle(
+                                    fontFamily: 'Segoe UI',
+                                    color: matchMuted,
+                                    fontSize: 13,
+                                  ),
+                                ),
                               const Text(
-                                'Placement drives  /  ',
+                                'Eligibility',
                                 style: TextStyle(
                                   fontFamily: 'Segoe UI',
-                                  color: matchMuted,
                                   fontSize: 13,
                                 ),
                               ),
-                            const Text(
-                              'Eligibility',
-                              style: TextStyle(
-                                fontFamily: 'Segoe UI',
-                                fontSize: 13,
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              tooltip: 'Notifications',
-                              onPressed: () => context.go('/notifications'),
-                              icon: const Icon(
-                                Icons.notifications_none,
-                                size: 22,
-                                color: matchMuted,
-                              ),
-                            ),
-                            if (desktop) ...[
-                              const VerticalDivider(
-                                width: 30,
-                                indent: 17,
-                                endIndent: 17,
-                              ),
-                              CircleAvatar(
-                                radius: 18,
-                                backgroundColor: const Color(0xFFE9EFFF),
-                                child: Text(
-                                  initials(name),
-                                  style: const TextStyle(
-                                    fontFamily: 'Segoe UI',
-                                    fontSize: 13,
-                                    color: matchBlue,
-                                  ),
+                              const Spacer(),
+                              IconButton(
+                                tooltip: 'Notifications',
+                                onPressed: () => context.go('/notifications'),
+                                icon: const Icon(
+                                  Icons.notifications_none,
+                                  size: 22,
+                                  color: matchMuted,
                                 ),
                               ),
-                              const SizedBox(width: 11),
-                              Flexible(
-                                child: Tooltip(
-                                  message: name,
+                              if (desktop) ...[
+                                const VerticalDivider(
+                                  width: 30,
+                                  indent: 17,
+                                  endIndent: 17,
+                                ),
+                                CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: const Color(0xFFE9EFFF),
                                   child: Text(
-                                    name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    initials(name),
                                     style: const TextStyle(
                                       fontFamily: 'Segoe UI',
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                      color: matchBlue,
                                     ),
                                   ),
                                 ),
-                              ),
+                                const SizedBox(width: 11),
+                                Flexible(
+                                  child: Tooltip(
+                                    message: name,
+                                    child: Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'Segoe UI',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
                       Expanded(
                         child: loading
                             ? const Center(child: CircularProgressIndicator())

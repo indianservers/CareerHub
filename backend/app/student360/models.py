@@ -51,6 +51,11 @@ for name, target in {'campus_id': 'campuses.id', 'specialization_id': 'specializ
     setattr(Student, name, fk(target))
 Student.__table__.append_constraint(UniqueConstraint('institution_id', 'student_code', name='uq_students_code'))
 Student.__table__.append_constraint(UniqueConstraint('institution_id', 'admission_number', name='uq_students_admission'))
+# Enforce identifier uniqueness even for simultaneous requests and casing variants.
+for field in ['roll_number', 'registration_number', 'student_code', 'admission_number']:
+    Index(f'uq_students_normalized_{field}', Student.institution_id,
+          __import__('sqlalchemy').func.lower(__import__('sqlalchemy').func.trim(getattr(Student, field))), unique=True)
+
 
 COMMON = {'verified_by': Uuid(as_uuid=False), 'verified_at': DateTime(timezone=True), 'record_version': Integer, 'archived_at': DateTime(timezone=True)}
 FIELDS = {

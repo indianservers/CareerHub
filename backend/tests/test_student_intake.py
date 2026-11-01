@@ -104,3 +104,31 @@ async def test_school_diploma_filters_are_independent_and_marks_derive_percentag
     assert (await client.get('/api/v1/student-intake/search?min_class12_percentage=75')).json()['total'] == 0
     assert (await client.get('/api/v1/student-intake/search?max_class10_percentage=75')).json()['total'] == 0
     assert (await client.get('/api/v1/student-intake/search?min_diploma_percentage=95')).json()['total'] == 0
+
+
+async def test_new_student_is_visible_and_identifiers_are_unique(client):
+    await sign_in(client)
+    before = (await client.post('/api/v1/student-directory/query', json={})).json()
+    data = payload()
+    data['master']['student_code'] = 'NEW-STUDENT-1'
+    draft_id = await draft(client, data)
+    created = await client.post(f'/api/v1/student-intake/drafts/{draft_id}/submit?expected_version=1')
+    assert created.status_code == 201, created.text
+    result = await client.post('/api/v1/student-directory/query', json={'q': 'INT1'})
+    assert result.status_code == 200, result.text
+    assert created.json()['student_id'] in [row['id'] for row in result.json()['items']]
+    after = (await client.post('/api/v1/student-directory/query', json={})).json()
+    assert after['total'] == before['total'] + 1
+    for field, value, label in [('roll_number', ' int1 ', 'Roll number'),
+                              ('student_code', ' new-student-1 ', 'Student ID'),
+                              ('university_registration_number', ' intreg1 ', 'Registration number')]:
+        duplicate = {'first_name': 'Duplicate', 'roll_number': 'UNIQUE-ROLL',
+                     'student_code': 'UNIQUE-ID', 'university_registration_number': 'UNIQUE-REG', field: value}
+        response = await client.post('/api/v1/students', json=duplicate)
+        assert response.status_code == 409, response.text
+        assert label in response.json()['detail']
+    student_id = created.json()['student_id']
+    current = (await client.get(f'/api/v1/students/{student_id}')).json()
+    response = await client.patch(f'/api/v1/students/{student_id}?expected_version={current["record_version"]}',
+                                  json={'roll_number': ' a1 '})
+    assert response.status_code == 409, response.text

@@ -40,6 +40,7 @@ from .operations.calendar import router as calendar_router
 from .operations.exports import router as operations_export_router
 from .operations.company_files import router as company_files_router
 from .operations.crm import router as crm_router, reminder_worker
+from .operations.crm_lifecycle import router as crm_lifecycle_router
 from .operations.exports import resume_exports
 from .lifecycle.router import router as lifecycle_router
 from .lifecycle.offers import router as lifecycle_offer_router
@@ -109,6 +110,7 @@ app.include_router(data_entry_router)
 app.include_router(master_hub_router)
 app.include_router(company_files_router)
 app.include_router(crm_router)
+app.include_router(crm_lifecycle_router)
 app.include_router(operations_router)
 app.include_router(calendar_router)
 app.include_router(operations_export_router)
@@ -851,9 +853,9 @@ async def upload_document(id: str, request: Request, file: UploadFile = File(...
 
 
 @app.get('/api/documents/{id}')
-async def download_document(id: str, request: Request, user=Depends(require('documents.read')), session=Depends(db)):
+async def download_document(id: uuid.UUID, request: Request, user=Depends(require('documents.read')), session=Depends(db)):
     from .student360.documents import download
-    return await download(id=uuid.UUID(id), request=request, version=None, actor=user, session=session)
+    return await download(id=id, request=request, version=None, actor=user, session=session)
 
 from .operations.selection import router as selection_router
 app.include_router(selection_router)

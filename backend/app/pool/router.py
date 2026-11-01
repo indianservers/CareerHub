@@ -4,16 +4,18 @@ import hashlib
 import io
 import json
 import secrets
-from datetime import timedelta, timezone
+from zipfile import BadZipFile
+from openpyxl.utils.exceptions import InvalidFileException
+from datetime import timedelta, timezone, date
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 from fastapi.responses import StreamingResponse
 from starlette.responses import Response
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, cast, String, case
 from sqlalchemy.exc import IntegrityError
 from pydantic import ValidationError
 from ..core import db, settings, Session
-from ..models import Company, Student, User, now
+from ..models import Company, Student, User, Department, Batch, now
 from ..operations.models import Drive
 from ..operations.service import raw, jsonable
 from ..security import require, current, permissions
@@ -95,15 +97,51 @@ async def college_create(data: CollegeInput, actor=Depends(writer), session=Depe
 
 
 @router.get('/drives')
-async def drives(q: str = Query('', max_length=200), status: str = '', page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100), actor=Depends(reader), session=Depends(db)):
+async def drives(q: str = Query('', max_length=200), status: str = '', company_id: UUID | None = None,
+                 college_id: UUID | None = None, department: str = '', batch: str = '', type: str = '',
+                 academic_year: str = '', date_from: date | None = None, date_to: date | None = None,
+                 page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100), actor=Depends(reader), session=Depends(db)):
     query = select(PoolDrive, Drive).join(Drive, Drive.id == PoolDrive.drive_id).where(scope(PoolDrive, actor), scope(Drive, actor))
     if q:
-        query = query.where(or_(Drive.title.ilike('%' + q + '%'), PoolDrive.code.ilike('%' + q + '%')))
+        company_matches = select(Company.id).where(scope(Company, actor), Company.name.ilike('%' + q + '%'))
+        query = query.where(or_(Drive.title.ilike('%' + q + '%'), PoolDrive.code.ilike('%' + q + '%'), PoolDrive.job_title.ilike('%' + q + '%'), Drive.venue.ilike('%' + q + '%'), Drive.company_id.in_(company_matches)))
     if status:
         query = query.where(Drive.status == status)
+    if company_id:
+        query = query.where(Drive.company_id == str(company_id))
+    if college_id:
+        query = query.where(PoolDrive.id.in_(select(Participation.drive_id).where(scope(Participation, actor), Participation.college_id == str(college_id))))
+    if department:
+        query = query.where(cast(PoolDrive.eligibility['branches'], String).ilike('%' + department + '%'))
+    if batch:
+        query = query.where(cast(PoolDrive.eligibility['graduation_years'], String).ilike('%' + batch + '%'))
+    if type in {'multi', 'single'}:
+        participants = select(func.count()).select_from(Participation).where(Participation.drive_id == PoolDrive.id, scope(Participation, actor)).scalar_subquery()
+        query = query.where(or_(PoolDrive.open_colleges == True, participants > 1) if type == 'multi' else (PoolDrive.open_colleges == False) & (participants <= 1))
+    if academic_year:
+        query = query.where(Drive.academic_year == academic_year)
+    if date_from:
+        query = query.where(func.date(Drive.scheduled_at) >= date_from)
+    if date_to:
+        query = query.where(func.date(Drive.scheduled_at) <= date_to)
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(422, 'Start date must precede end date')
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (await session.execute(query.order_by(Drive.scheduled_at, PoolDrive.id).offset((page - 1) * size).limit(size))).all()
-    return {'items': [{**public(p), 'title': d.title, 'status': d.status, 'scheduled_at': d.scheduled_at, 'application_start': d.application_start, 'application_end': d.application_end, 'venue': d.venue, 'company_id': d.company_id, 'record_version': d.record_version} for p, d in rows], 'total': total, 'page': page}
+    ids = [p.id for p, d in rows]
+    counts = (await session.execute(select(PoolApplication.drive_id, PoolApplication.stage, func.count()).where(scope(PoolApplication, actor), PoolApplication.drive_id.in_(ids)).group_by(PoolApplication.drive_id, PoolApplication.stage))).all()
+    applications, placed = {}, {}
+    for drive_id, stage, count in counts:
+        applications[drive_id] = applications.get(drive_id, 0) + count
+        if stage in {'offered', 'joined'}:
+            placed[drive_id] = placed.get(drive_id, 0) + count
+    from ..student360.placement_models import JobRole
+    packages = dict((await session.execute(select(JobRole.drive_id, func.max(JobRole.annual_ctc)).where(scope(JobRole, actor), JobRole.drive_id.in_([d.id for p, d in rows])).group_by(JobRole.drive_id))).all())
+    all_eligibility = (await session.scalars(select(PoolDrive.eligibility).where(scope(PoolDrive, actor)))).all()
+    partner_count = await session.scalar(select(func.count(func.distinct(Drive.company_id))).join(PoolDrive, PoolDrive.drive_id == Drive.id).where(scope(PoolDrive, actor), scope(Drive, actor)))
+    return {'items': [{**public(p), 'title': d.title, 'status': d.status, 'scheduled_at': d.scheduled_at, 'application_start': d.application_start, 'application_end': d.application_end, 'venue': d.venue, 'company_id': d.company_id, 'record_version': d.record_version, 'applications': applications.get(p.id, 0), 'placed': placed.get(p.id, 0), 'annual_ctc': packages.get(d.id)} for p, d in rows], 'total': total, 'page': page,
+            'partner_companies': partner_count, 'departments': sorted({str(branch) for rules in all_eligibility for branch in (rules or {}).get('branches', [])}),
+            'batches': sorted({str(year) for rules in all_eligibility for year in (rules or {}).get('graduation_years', [])})}
 
 
 async def save_drive(data, actor, session, row=None):
@@ -184,7 +222,7 @@ async def participate(identity: UUID, data: ParticipationInput, actor=Depends(pu
 
 
 @router.get('/external-candidates')
-async def external_candidates(q: str = Query('', max_length=200), college_id: UUID | None = None, degree: str = '', branch: str = '', graduation_year: int | None = None, verified: bool | None = None, review_status: str = '', filters: DirectoryFilters = Depends(), page: int = Query(1, ge=1), size: int = Query(25, ge=1, le=100), actor=Depends(require('students.read')), session=Depends(db)):
+async def external_candidates(q: str = Query('', max_length=200), college_id: UUID | None = None, degree: str = '', branch: str = '', graduation_year: int | None = None, verified: bool | None = None, review_status: str = '', applied: bool | None = None, placed: bool | None = None, filters: DirectoryFilters = Depends(), page: int = Query(1, ge=1), size: int = Query(25, ge=1, le=100), actor=Depends(require('students.read')), session=Depends(db)):
     validate_directory_dates(filters)
     query = select(ExternalCandidate).where(scope(ExternalCandidate, actor))
     if q:
@@ -225,9 +263,91 @@ async def external_candidates(q: str = Query('', max_length=200), college_id: UU
         if filters.eligibility:
             conditions.append(PoolApplication.eligibility['outcome'].as_string() == filters.eligibility)
         query = query.where(select(PoolApplication.id).where(*conditions).exists())
+    if applied is not None:
+        exists = select(PoolApplication.id).where(scope(PoolApplication, actor), PoolApplication.external_id == ExternalCandidate.id).exists()
+        query = query.where(exists if applied else ~exists)
+    if placed is not None:
+        exists = select(PoolApplication.id).where(scope(PoolApplication,actor),PoolApplication.external_id==ExternalCandidate.id,PoolApplication.stage.in_(['offered','joined'])).exists()
+        query=query.where(exists if placed else ~exists)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (await session.scalars(query.order_by(ExternalCandidate.created_at.desc(), ExternalCandidate.id).offset((page - 1) * size).limit(size))).all()
-    return {'items': [{**public(x), 'source': 'external'} for x in rows], 'total': total, 'page': page}
+    all_rows = (await session.scalars(select(ExternalCandidate).where(scope(ExternalCandidate, actor)))).all()
+    colleges = {r.id:r.name for r in (await session.scalars(select(College).where(scope(College,actor)))).all()}
+    stats = (await session.execute(select(PoolApplication.external_id,func.count(PoolApplication.id),func.max(case((PoolApplication.eligibility['outcome'].as_string()=='eligible',1),else_=0)),func.max(case((PoolApplication.eligibility['outcome'].as_string()=='ineligible',1),else_=0)),func.max(case((PoolApplication.stage.in_(['offered','joined']),1),else_=0))).where(scope(PoolApplication,actor),PoolApplication.external_id.is_not(None)).group_by(PoolApplication.external_id))).all()
+    stats = {r[0]:r[1:] for r in stats}
+    def enriched(row):
+        count,eligible,ineligible,placed = stats.get(row.id,(0,0,0,0))
+        return {**public(row),'source':'external','college_name':colleges.get(row.college_id,''),'applications_count':count,'eligibility_status':'eligible' if eligible else 'ineligible' if ineligible else 'pending','placed':bool(placed)}
+    courses = {}
+    for row in all_rows:
+        degree=row.profile.get('degree') or 'Not specified'
+        courses[degree]=courses.get(degree,0)+1
+    return {'items':[enriched(x) for x in rows],'total':total,'page':page,
+        'summary':{'total':len(all_rows),'eligible':sum(bool(stats.get(r.id,(0,0,0,0))[1]) for r in all_rows),'ineligible':sum(bool(stats.get(r.id,(0,0,0,0))[2]) and not bool(stats.get(r.id,(0,0,0,0))[1]) for r in all_rows),'applied':sum(bool(stats.get(r.id,(0,0,0,0))[0]) for r in all_rows),'placed':sum(bool(stats.get(r.id,(0,0,0,0))[3]) for r in all_rows)},
+        'courses':courses,'years':sorted({r.profile['graduation_year'] for r in all_rows if r.profile.get('graduation_year')})}
+
+
+@router.post('/external-candidates',status_code=201)
+async def create_staff_candidate(data: StaffCandidate,actor=Depends(require('students.write')),session=Depends(db)):
+    await get(session,College,data.college_id,actor.institution_id)
+    if await session.scalar(select(ExternalCandidate.id).where(scope(ExternalCandidate,actor),ExternalCandidate.email==data.email.lower()).limit(1)):raise HTTPException(409,'This email already exists in the external registry')
+    row=ExternalCandidate(institution_id=actor.institution_id,full_name=data.full_name,email=data.email.lower(),mobile=data.mobile,college_id=str(data.college_id),profile=data.profile.model_dump())
+    session.add(row)
+    await session.flush()
+    audit(session,actor.institution_id,actor,'candidate.created',{'candidate_id':row.id,'source':'staff'})
+    await commit(session)
+    return public(row)
+
+
+@router.post('/external-candidates/import',status_code=201)
+async def import_staff_candidates(data: StaffCandidateBatch,actor=Depends(require('students.write')),session=Depends(db)):
+    emails=[r.email.lower() for r in data.items]
+    if len(emails)!=len(set(emails)):raise HTTPException(422,'Duplicate email addresses in the import')
+    if await session.scalar(select(ExternalCandidate.id).where(scope(ExternalCandidate,actor),ExternalCandidate.email.in_(emails)).limit(1)):raise HTTPException(409,'An email address already exists in the external registry')
+    for college_id in {r.college_id for r in data.items}:await get(session,College,college_id,actor.institution_id)
+    for entry in data.items:session.add(ExternalCandidate(institution_id=actor.institution_id,full_name=entry.full_name,email=entry.email.lower(),mobile=entry.mobile,college_id=str(entry.college_id),profile=entry.profile.model_dump()))
+    audit(session,actor.institution_id,actor,'candidate.imported',{'count':len(data.items)})
+    await commit(session)
+    return {'created':len(data.items)}
+
+
+
+@router.get('/external-template')
+async def external_template(actor=Depends(require('students.write'))):
+    from openpyxl import Workbook
+    workbook=Workbook();sheet=workbook.active;sheet.title='External Students'
+    sheet.append(['full_name','email','mobile','college_code','degree','branch','graduation_year','cgpa'])
+    output=io.BytesIO();workbook.save(output)
+    return Response(output.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="external-students-template.xlsx"'})
+
+
+@router.post('/external-import',status_code=201)
+async def external_import(file:UploadFile=File(...),actor=Depends(require('students.write')),session=Depends(db)):
+    content=await file.read(2000001)
+    if len(content)>2000000:raise HTTPException(413,'Choose a file no larger than 2 MB')
+    try:
+        if (file.filename or '').lower().endswith('.xlsx'):
+            from openpyxl import load_workbook
+            book=load_workbook(io.BytesIO(content),read_only=True,data_only=True)
+            values=book.active.iter_rows(values_only=True);headers=[str(x or '').strip() for x in next(values)]
+            rows=[]
+            for values_row in values:
+                if any(v is not None for v in values_row):rows.append(dict(zip(headers,values_row)))
+                if len(rows)>500:raise HTTPException(422,'Import at most 500 rows')
+            book.close()
+        elif (file.filename or '').lower().endswith('.csv'):
+            rows=list(csv.DictReader(io.StringIO(content.decode('utf-8-sig'))))
+        else:raise HTTPException(422,'Choose an Excel (.xlsx) or CSV file')
+        colleges={c.code:c.id for c in (await session.scalars(select(College).where(scope(College,actor)))).all()}
+        parsed=[]
+        for index,row in enumerate(rows,2):
+            if str(row.get('college_code','')).strip() not in colleges:raise HTTPException(422,f'Row {index}: choose an existing college code')
+            profile={k:row[k] for k in ['degree','branch','graduation_year','cgpa'] if row.get(k) not in [None,'']}
+            parsed.append(StaffCandidate(full_name=row.get('full_name') or '',email=row.get('email') or '',mobile=str(row.get('mobile') or ''),college_id=colleges[str(row['college_code']).strip()],profile=profile))
+        batch=StaffCandidateBatch(items=parsed)
+    except HTTPException:raise
+    except (ValueError,KeyError,StopIteration,TypeError,BadZipFile,InvalidFileException):raise HTTPException(422,'Check the template headers, email addresses and academic values')
+    return await import_staff_candidates(batch,actor,session)
 
 
 @router.get('/external-candidates/{identity}')
@@ -239,22 +359,136 @@ async def external_detail(identity: UUID, actor=Depends(require('students.read')
 
 
 @router.get('/applications')
-async def applications(drive_id: UUID | None = None, stage: str = '', source: Literal['internal', 'external'] | None = None, page: int = Query(1, ge=1), size: int = Query(25, ge=1, le=100), actor=Depends(require('students.read')), session=Depends(db)):
-    query = select(PoolApplication).where(scope(PoolApplication, actor))
-    if drive_id:
-        query = query.where(PoolApplication.drive_id == str(drive_id))
-    if stage:
-        query = query.where(PoolApplication.stage == stage)
-    if source:
-        query = query.where(PoolApplication.external_id.is_not(None) if source == 'external' else PoolApplication.student_id.is_not(None))
-    total = await session.scalar(select(func.count()).select_from(query.subquery()))
-    rows = (await session.scalars(query.order_by(PoolApplication.created_at.desc(), PoolApplication.id).offset((page - 1) * size).limit(size))).all()
-    items = []
-    for row in rows:
-        candidate = await get(session, ExternalCandidate if row.external_id else Student, row.external_id or row.student_id, actor.institution_id)
-        college_name = (await get(session, College, candidate.college_id, actor.institution_id)).name if row.external_id else 'Host institution'
-        items.append({**public(row), 'full_name': candidate.full_name, 'source': 'external' if row.external_id else 'internal', 'college_name': college_name})
-    return {'items': items, 'total': total, 'page': page}
+async def applications(drive_id: UUID | None = None, stage: str = '', source: Literal['internal', 'external'] | None = None,
+                       q:str=Query('',max_length=200),eligibility:Literal['','eligible','ineligible']='',company_id:UUID|None=None,college_id:UUID|None=None,department_id:UUID|None=None,batch_id:UUID|None=None,
+                       date_from:date|None=None,date_to:date|None=None,format:Literal['','csv','xlsx']='',page: int = Query(1, ge=1), size: int = Query(25, ge=1, le=100), actor=Depends(require('students.read')), session=Depends(db)):
+    query=select(PoolApplication,ExternalCandidate,Student,College,PoolDrive,Drive,Company).select_from(PoolApplication).join(PoolDrive,(PoolDrive.id==PoolApplication.drive_id)&scope(PoolDrive,actor)).join(Drive,(Drive.id==PoolDrive.drive_id)&scope(Drive,actor)).join(Company,(Company.id==Drive.company_id)&scope(Company,actor)).outerjoin(ExternalCandidate,(ExternalCandidate.id==PoolApplication.external_id)&scope(ExternalCandidate,actor)).outerjoin(Student,(Student.id==PoolApplication.student_id)&scope(Student,actor)).outerjoin(College,(College.id==ExternalCandidate.college_id)&scope(College,actor)).where(scope(PoolApplication,actor))
+    if eligibility:query=query.where(PoolApplication.eligibility['outcome'].as_string()==eligibility)
+    if drive_id:query=query.where(PoolApplication.drive_id==str(drive_id))
+    if stage:query=query.where(PoolApplication.stage==stage)
+    if source:query=query.where(PoolApplication.external_id.is_not(None) if source=='external' else PoolApplication.student_id.is_not(None))
+    if company_id:query=query.where(Company.id==str(company_id))
+    if college_id:query=query.where(College.id==str(college_id))
+    if department_id:query=query.where(Student.department_id==str(department_id))
+    if batch_id:query=query.where(Student.batch_id==str(batch_id))
+    if date_from and date_to and date_from>date_to:raise HTTPException(422,'Start date must precede end date')
+    if date_from:query=query.where(func.date(PoolApplication.created_at)>=date_from)
+    if date_to:query=query.where(func.date(PoolApplication.created_at)<=date_to)
+    if q.strip():
+        value='%'+q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+        query=query.where(or_(ExternalCandidate.full_name.ilike(value,escape='\\'),ExternalCandidate.email.ilike(value,escape='\\'),ExternalCandidate.mobile.ilike(value,escape='\\'),Student.full_name.ilike(value,escape='\\'),Student.roll_number.ilike(value,escape='\\')))
+    scoped=query.with_only_columns(PoolApplication.id).order_by(None).subquery()
+    total=await session.scalar(select(func.count()).select_from(scoped))
+    if format:
+        if 'reports.read' not in await permissions(session,actor):raise HTTPException(403,'Report export permission required')
+        if total>10000:raise HTTPException(422,'Narrow the export to at most 10000 applications')
+    rows=(await session.execute(query.order_by(PoolApplication.created_at.desc(),PoolApplication.id).offset(0 if format else (page-1)*size).limit(10000 if format else size))).all()
+    items=[]
+    for row,candidate,student,college,pool,drive,company in rows:
+        items.append({**public(row),'full_name':candidate.full_name if candidate else student.full_name,'email':candidate.email if candidate else '', 'roll_number':student.roll_number if student else candidate.profile.get('roll_number',''), 'source':'external' if candidate else 'internal','college_name':college.name if college else 'Host institution','college_id':college.id if college else None,'drive_title':drive.title,'drive_code':pool.code,'company_name':company.name,'company_id':company.id,'profile':candidate.profile if candidate else {},'stages':pool.stages})
+    if format:
+        headers=['full_name','email','roll_number','college_name','drive_title','company_name','source','stage','created_at']
+        values=[[safe_cell(item.get(k,'')) for k in headers] for item in items]
+        if format=='csv':
+            output=io.StringIO();writer=csv.writer(output);writer.writerow(headers);writer.writerows(values)
+            return Response(output.getvalue(),media_type='text/csv',headers={'Content-Disposition':'attachment; filename="drive-applications.csv"'})
+        from openpyxl import Workbook
+        book=Workbook();sheet=book.active;sheet.title='Drive Applications';sheet.append(headers)
+        for row in values:sheet.append(row)
+        output=io.BytesIO();book.save(output)
+        return Response(output.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="drive-applications.xlsx"'})
+    stages=dict((await session.execute(select(PoolApplication.stage,func.count()).where(PoolApplication.id.in_(select(scoped.c.id))).group_by(PoolApplication.stage))).all())
+    sources=dict((await session.execute(select(PoolApplication.external_id.is_not(None),func.count()).where(PoolApplication.id.in_(select(scoped.c.id))).group_by(PoolApplication.external_id.is_not(None)))).all())
+    trend=(await session.execute(select(func.date(PoolApplication.created_at),func.count()).where(PoolApplication.id.in_(select(scoped.c.id))).group_by(func.date(PoolApplication.created_at)).order_by(func.date(PoolApplication.created_at)).limit(366))).all()
+    colleges_count=await session.scalar(select(func.count(func.distinct(ExternalCandidate.college_id))).select_from(PoolApplication).join(ExternalCandidate,ExternalCandidate.id==PoolApplication.external_id).where(PoolApplication.id.in_(select(scoped.c.id)),scope(ExternalCandidate,actor)))
+    drives=(await session.execute(select(PoolDrive.id,Drive.title,PoolDrive.code).join(Drive,(Drive.id==PoolDrive.drive_id)&scope(Drive,actor)).where(scope(PoolDrive,actor)).order_by(Drive.title).limit(2000))).all()
+    departments=(await session.scalars(select(Department).where(scope(Department,actor)).order_by(Department.name))).all()
+    batches=(await session.scalars(select(Batch).where(scope(Batch,actor)).order_by(Batch.name))).all()
+    return {'items':items,'total':total,'page':page,'summary':{'total':total,'pending':stages.get('verification_pending',0)+stages.get('registered',0),'shortlisted':stages.get('shortlisted',0),'rejected':stages.get('rejected',0)+stages.get('ineligible',0),'interview':stages.get('interview',0),'selected':sum(stages.get(k,0) for k in ['selected','offered','joined']),'colleges':colleges_count},'application_stages':stages,'sources':{'external':sources.get(True,0),'internal':sources.get(False,0)},'trend':[{'date':str(day),'count':count} for day,count in trend],'options':{'drives':[{'id':id,'title':title,'code':code} for id,title,code in drives],'departments':[{'id':r.id,'name':r.name} for r in departments],'batches':[{'id':r.id,'name':r.name} for r in batches]}}
+
+
+async def add_staff_application(data,actor,session):
+    if 'students.read' not in await permissions(session,actor):raise HTTPException(403,'Student registry access required')
+    pool=await get(session,PoolDrive,data.drive_id,actor.institution_id)
+    drive=await get(session,Drive,pool.drive_id,actor.institution_id)
+    if drive.status in {'cancelled','completed','archived'}:raise HTTPException(409,'This drive no longer accepts applications')
+    if data.external_id:
+        person=await get(session,ExternalCandidate,data.external_id,actor.institution_id)
+        if not person.verified_at:raise HTTPException(409,'Verify the external candidate email before adding an application')
+        facts=person.profile
+    else:
+        person=await get(session,Student,data.student_id,actor.institution_id)
+        from ..operations.eligibility import bulk_facts
+        from ..models import Course
+        raw_facts=(await bulk_facts(session,actor.institution_id,[person.id]))[person.id]
+        course=await session.get(Course,person.course_id) if person.course_id else None
+        facts={'degree':course.name if course else '', 'branch':raw_facts.get('department'),'graduation_year':raw_facts.get('graduation_year'),'skills':raw_facts.get('skills') or [],'certifications':raw_facts.get('certifications') or []}
+        for target,key in [('tenth','class10_percentage'),('twelfth','class12_percentage'),('cgpa','degree_cgpa'),('active_backlogs','active_backlogs'),('historical_backlogs','historical_backlogs')]:facts[target]=float(raw_facts[key]) if raw_facts.get(key) is not None else None
+    if data.external_id and not pool.open_colleges:
+        approved=await session.scalar(select(Participation.id).where(scope(Participation,actor),Participation.drive_id==pool.id,Participation.college_id==person.college_id,Participation.status=='approved'))
+        if not approved:raise HTTPException(409,'Approve this college for the drive first')
+    duplicate=await session.scalar(select(PoolApplication.id).where(scope(PoolApplication,actor),PoolApplication.drive_id==pool.id,PoolApplication.external_id==str(data.external_id) if data.external_id else PoolApplication.student_id==str(data.student_id)))
+    if duplicate:raise HTTPException(409,'This candidate already applied to this drive')
+    row=PoolApplication(institution_id=actor.institution_id,drive_id=pool.id,external_id=str(data.external_id) if data.external_id else None,student_id=str(data.student_id) if data.student_id else None,stage='verification_pending',eligibility=evaluate(pool.eligibility,facts))
+    session.add(row);await session.flush()
+    audit(session,actor.institution_id,actor,'application.staff_created',{'source':'external' if data.external_id else 'internal','drive_id':pool.id},row.id)
+    return row
+
+
+@router.post('/applications',status_code=201)
+async def staff_application(data:StaffApplication,actor=Depends(writer),session=Depends(db)):
+    try:
+        row=await add_staff_application(data,actor,session);await commit(session);return public(row)
+    except IntegrityError:
+        await session.rollback();raise HTTPException(409,'This candidate already applied to this drive')
+
+
+@router.get('/application-template')
+async def application_template(actor=Depends(writer)):
+    from openpyxl import Workbook
+    book=Workbook();sheet=book.active;sheet.title='Drive Applications';sheet.append(['drive_code','source','candidate_reference'])
+    notes=book.create_sheet('Instructions');notes.append(['source: external or internal']);notes.append(['candidate_reference: verified external email or internal roll number']);notes.append(['drive_code: the pool drive code; maximum 500 rows'])
+    output=io.BytesIO();book.save(output)
+    return Response(output.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="drive-applications-template.xlsx"'})
+
+
+@router.post('/application-import',status_code=201)
+async def application_import(file:UploadFile=File(...),actor=Depends(writer),session=Depends(db)):
+    if 'students.read' not in await permissions(session,actor):raise HTTPException(403,'Student registry access required')
+    content=await file.read(2000001)
+    if len(content)>2000000:raise HTTPException(413,'Choose a file no larger than 2 MB')
+    try:
+        if (file.filename or '').lower().endswith('.xlsx'):
+            from openpyxl import load_workbook
+            book=load_workbook(io.BytesIO(content),read_only=True,data_only=True);values=book.active.iter_rows(values_only=True)
+            headers=[str(x or '').strip() for x in next(values)];rows=[]
+            for values_row in values:
+                if any(v is not None for v in values_row):rows.append(dict(zip(headers,values_row)))
+                if len(rows)>500:raise HTTPException(422,'Import at most 500 applications')
+            book.close()
+        elif (file.filename or '').lower().endswith('.csv'):rows=list(csv.DictReader(io.StringIO(content.decode('utf-8-sig'))))
+        else:raise HTTPException(422,'Choose an Excel (.xlsx) or CSV file')
+        if not 1<=len(rows)<=500:raise HTTPException(422,'Import between 1 and 500 applications')
+    except HTTPException:raise
+    except (ValueError,KeyError,StopIteration,TypeError,BadZipFile,InvalidFileException):raise HTTPException(422,'Use the application import template')
+    seen=set()
+    try:
+        for index,entry in enumerate(rows,2):
+            pool=await session.scalar(select(PoolDrive).where(scope(PoolDrive,actor),PoolDrive.code==str(entry.get('drive_code','')).strip()))
+            source=str(entry.get('source','')).strip().lower();reference=str(entry.get('candidate_reference','')).strip()
+            if not pool or source not in {'external','internal'}:raise HTTPException(422,f'Row {index}: check drive code and source')
+            model=ExternalCandidate if source=='external' else Student
+            condition=ExternalCandidate.email==reference.lower() if source=='external' else Student.roll_number==reference
+            person=await session.scalar(select(model).where(scope(model,actor),condition))
+            if not person:raise HTTPException(422,f'Row {index}: candidate was not found')
+            identity=(pool.id,source,person.id)
+            if identity in seen:raise HTTPException(422,f'Row {index}: duplicate application in file')
+            seen.add(identity)
+            await add_staff_application(StaffApplication(drive_id=pool.id,external_id=person.id if source=='external' else None,student_id=person.id if source=='internal' else None),actor,session)
+        await commit(session)
+    except IntegrityError:
+        await session.rollback();raise HTTPException(409,'An application already exists; no rows imported')
+    return {'created':len(rows)}
 
 
 @router.post('/applications/{identity}/stage')

@@ -19,17 +19,26 @@ import 'core/api/platform.dart';
 part 'core/widgets/widgets.dart';
 part 'features/auth/login_page.dart';
 part 'app/shell.dart';
+part 'shared/ruhi_launcher.dart';
 part 'features/placement/pool_workspace.dart';
+part 'features/placement/pool_reference.dart';
 part 'features/placement/pool_form_builder.dart';
 part 'features/placement/pool_drive_wizard.dart';
 part 'features/placement/pool_public.dart';
 part 'app/workspace_navigation.dart';
+part 'app/workspace_breadcrumbs.dart';
+part 'features/placement/external_reference.dart';
+part 'features/placement/applications_reference.dart';
 part 'shared/design_tokens.dart';
+part 'shared/button_styles.dart';
 part 'shared/mobile_productivity.dart';
 part 'shared/workspace_chrome.dart';
+part 'features/placement/reference_workspaces.dart';
+part 'features/placement/reports_reference.dart';
 part 'shared/grid/grid_performance.dart';
 part 'shared/grid/grid_shortcuts.dart';
 part 'features/dashboard/dashboard.dart';
+part 'features/dashboard/reference_dashboard.dart';
 part 'features/students/directory_page.dart';
 part 'shared/editor.dart';
 part 'shared/detail_tabs.dart';
@@ -53,11 +62,15 @@ part 'features/reports/final_reports.dart';
 part 'features/placement/upcoming_page.dart';
 part 'features/placement/company_operations.dart';
 part 'features/placement/crm_workspace.dart';
+part 'features/placement/company_hr_contact_card.dart';
+part 'features/placement/crm_relationships.dart';
+part 'features/placement/crm_guided_entry.dart';
 part 'features/placement/drive_operations.dart';
 part 'features/placement/eligibility_builder.dart';
 part 'features/placement/eligibility_workspace.dart';
 part 'features/placement/placement_intelligence.dart';
 part 'features/placement/connected_outreach.dart';
+part 'features/placement/outreach_reference.dart';
 part 'features/placement/ruhi.dart';
 part 'features/placement/calendar_page.dart';
 part 'features/placement/calendar_layout.dart';
@@ -116,16 +129,22 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
       routes: [
         GoRoute(
           path: '/public/calendar/:token',
-          builder: (_, s) =>
-              CalendarPublicBooking(token: s.pathParameters['token']!),
+          builder: (_, s) => CalendarPublicBooking(
+            key: ValueKey(s.uri.path),
+            token: s.pathParameters['token']!,
+          ),
         ),
         GoRoute(
           path: '/public/pool/:token',
-          builder: (_, s) => PoolPublicPage(token: s.pathParameters['token']!),
+          builder: (_, s) => PoolPublicPage(
+            key: ValueKey(s.uri.path),
+            token: s.pathParameters['token']!,
+          ),
         ),
         GoRoute(
           path: '/public/forms/:token',
           builder: (_, s) => PoolPublicPage(
+            key: ValueKey(s.uri.path),
             token: s.pathParameters['token']!,
             isForm: true,
             campaign: s.uri.queryParameters['campaign'],
@@ -205,8 +224,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/career-preparation/:module',
-              builder: (_, s) =>
-                  CareerPreparationPage(module: s.pathParameters['module']!),
+              builder: (_, s) => CareerPreparationPage(
+                key: ValueKey(s.uri.path),
+                module: s.pathParameters['module']!,
+              ),
             ),
             GoRoute(path: '/', builder: (_, _) => const Dashboard()),
             GoRoute(
@@ -218,6 +239,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               onExit: confirmWorkspaceExit,
               path: '/grids/:module',
               builder: (_, s) => EnterpriseModulePage(
+                key: ValueKey(s.uri.path),
                 module: s.pathParameters['module']!,
                 initialQuery: {
                   if (s.uri.queryParameters['record'] != null)
@@ -292,8 +314,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/workflows/eligibility/:id',
-              builder: (_, s) =>
-                  EligibleStudentsPage(id: s.pathParameters['id']!),
+              builder: (_, s) => EligibleStudentsPage(
+                key: ValueKey(s.uri.path),
+                id: s.pathParameters['id']!,
+              ),
             ),
 
             GoRoute(
@@ -319,6 +343,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               onExit: confirmWorkspaceExit,
               path: '/students/:id',
               builder: (_, state) => Student360Page(
+                key: ValueKey(state.uri.path),
                 id: state.pathParameters['id']!,
                 returnTo: state.uri.queryParameters['returnTo'],
                 initialSection: studentInitialSection(state.uri),
@@ -350,6 +375,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               onExit: confirmWorkspaceExit,
               path: '/companies/prospects/:id',
               builder: (_, state) => ProspectDetailsPage(
+                key: ValueKey(state.uri.path),
                 id: state.pathParameters['id']!,
                 returnTo: state.uri.queryParameters['returnTo'],
               ),
@@ -377,8 +403,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               path: '/companies/recruiters/prospects/:id',
               onExit: confirmWorkspaceExit,
-              builder: (_, state) =>
-                  RecruiterProspectPage(id: state.pathParameters['id']!),
+              builder: (_, state) => RecruiterProspectPage(
+                key: ValueKey(state.uri.path),
+                id: state.pathParameters['id']!,
+              ),
             ),
             GoRoute(
               path: '/settings/integrations/contact-discovery',
@@ -394,6 +422,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               path: '/placement/outreach/:id',
               onExit: confirmWorkspaceExit,
               builder: (_, s) => OutreachDetailPage(
+                key: ValueKey(s.uri.path),
                 id: s.pathParameters['id']!,
                 tab: s.uri.queryParameters['tab'],
               ),
@@ -443,8 +472,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               path: '/placement/requirements/:id',
               onExit: confirmWorkspaceExit,
-              builder: (_, s) =>
-                  RequirementMatchingPage(id: s.pathParameters['id']!),
+              builder: (_, s) => RequirementMatchingPage(
+                key: ValueKey(s.uri.path),
+                id: s.pathParameters['id']!,
+              ),
             ),
             GoRoute(
               path: '/companies/fit',
@@ -463,8 +494,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/companies/:id',
-              builder: (_, state) =>
-                  Company360Page(id: state.pathParameters['id']!),
+              builder: (_, state) => Company360Page(
+                key: ValueKey(state.uri.path),
+                id: state.pathParameters['id']!,
+              ),
             ),
             GoRoute(
               onExit: confirmWorkspaceExit,
@@ -615,19 +648,25 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/drives/:id',
-              builder: (_, s) =>
-                  DriveOperationsPage(id: s.pathParameters['id']!),
+              builder: (_, s) => DriveOperationsPage(
+                key: ValueKey(s.uri.path),
+                id: s.pathParameters['id']!,
+              ),
             ),
             GoRoute(path: '/criteria', builder: (_, _) => const CriteriaPage()),
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/criteria/:id',
-              builder: (_, s) => CriteriaPage(id: s.pathParameters['id']!),
+              builder: (_, s) => CriteriaPage(
+                key: ValueKey(s.uri.path),
+                id: s.pathParameters['id']!,
+              ),
             ),
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/eligibility/:id',
               builder: (_, s) => EnterpriseModulePage(
+                key: ValueKey(s.uri.path),
                 module: 'eligible',
                 initialQuery: {'rule_version_id': s.pathParameters['id']},
               ),
@@ -684,8 +723,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/upcoming/:module',
-              builder: (_, state) =>
-                  UpcomingPage(module: state.pathParameters['module']!),
+              builder: (_, state) => UpcomingPage(
+                key: ValueKey(state.uri.path),
+                module: state.pathParameters['module']!,
+              ),
             ),
           ],
         ),
@@ -715,7 +756,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             error: const Color(0xFFC63D4E),
           ),
       scaffoldBackgroundColor: const Color(0xFFF4F6FB),
-      fontFamily: 'Segoe UI',
+      fontFamily: 'CampusCondensed',
       textTheme: const TextTheme(
         headlineMedium: TextStyle(
           fontSize: 23,
@@ -745,30 +786,15 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
           borderSide: const BorderSide(color: Color(0xFFDEE5EF)),
         ),
       ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: blue,
-          minimumSize: const Size(44, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-        ),
+      filledButtonTheme: FilledButtonThemeData(style: CampusButtons.primary()),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: CampusButtons.primary(),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(44, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-        ),
+        style: CampusButtons.secondary(),
       ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(44, 44),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-        ),
-      ),
-      iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
-      ),
+      textButtonTheme: TextButtonThemeData(style: CampusButtons.text()),
+      iconButtonTheme: IconButtonThemeData(style: CampusButtons.icon()),
       tooltipTheme: const TooltipThemeData(
         waitDuration: Duration(milliseconds: 400),
       ),

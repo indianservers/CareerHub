@@ -1,6 +1,7 @@
 part of '../../main.dart';
 
 const jobListFields = [
+  'hr_contact_ids',
   'locations',
   'eligible_degree_programs',
   'eligible_branches',
@@ -66,6 +67,16 @@ Future<bool> jobEditor(
               },
       ),
       const FieldSpec('job_code', 'Job code', required: true),
+      FieldSpec(
+        'hr_contact_ids',
+        'Recruiter associations',
+        type: 'tags',
+        options: {
+          for (final r in catalog['contacts'] ?? [])
+            r['id']:
+                '${r['full_name']} · ${r['company_id'] == companyId ? 'Selected company' : (catalog['companies'] as List).where((c) => c['id'] == r['company_id']).firstOrNull?['name'] ?? 'Company'}',
+        },
+      ),
       const FieldSpec(
         'description',
         'Job description',
@@ -88,6 +99,17 @@ Future<bool> jobEditor(
         'Work arrangement',
         required: true,
         options: {'onsite': 'Onsite', 'remote': 'Remote', 'hybrid': 'Hybrid'},
+      ),
+      const FieldSpec(
+        'internship_duration_months',
+        'Internship duration (months)',
+        type: 'number',
+      ),
+      const FieldSpec('monthly_stipend', 'Monthly stipend (zero if unpaid)'),
+      const FieldSpec(
+        'conversion_conditions',
+        'Internship conversion conditions',
+        type: 'multiline',
       ),
       FieldSpec(
         'locations',
@@ -432,7 +454,7 @@ class DriveWizard extends StatefulWidget {
 
 class _DriveWizardState extends State<DriveWizard> {
   int step = 0;
-  String? companyId, hrId, coordinatorId, assistantId;
+  String? companyId, hrId, backupHrId, coordinatorId, assistantId;
   final eligibleBatches = <String>{};
   final description = TextEditingController(),
       academicYear = TextEditingController(),
@@ -464,6 +486,7 @@ class _DriveWizardState extends State<DriveWizard> {
     ],
     'company': companyId,
     'hr': hrId,
+    'backupHr': backupHrId,
     'coordinator': coordinatorId,
     'assistant': assistantId,
     'jobs': selectedJobs.toList()..sort(),
@@ -567,6 +590,7 @@ class _DriveWizardState extends State<DriveWizard> {
                         onChanged: (v) => setState(() {
                           companyId = v;
                           hrId = null;
+                          backupHrId = null;
                           selectedJobs.clear();
                         }),
                       ),
@@ -576,16 +600,40 @@ class _DriveWizardState extends State<DriveWizard> {
                           key: ValueKey(companyId),
                           path:
                               '$operationsRoot/contacts?company_id=$companyId&size=100',
-                          builder: (data, _) => SearchableOptionField(
-                            value: hrId,
-                            label: 'HR contact',
-                            required: true,
-                            options: {
-                              for (final row in data['items'])
-                                '${row['id']}':
-                                    '${row['full_name'] ?? 'HR contact'}',
-                            },
-                            onChanged: (v) => setState(() => hrId = v),
+                          builder: (data, _) => Column(
+                            children: [
+                              SearchableOptionField(
+                                value: hrId,
+                                label: 'HR contact',
+                                required: true,
+                                options: {
+                                  for (final row in data['items'])
+                                    if (row['contact_status'] != 'inactive' &&
+                                        row['archived_at'] == null)
+                                      '${row['id']}':
+                                          '${row['full_name'] ?? 'HR contact'}',
+                                },
+                                onChanged: (v) => setState(() {
+                                  hrId = v;
+                                  if (backupHrId == v) backupHrId = null;
+                                }),
+                              ),
+                              const SizedBox(height: 16),
+                              SearchableOptionField(
+                                value: backupHrId,
+                                label: 'Backup HR contact',
+                                options: {
+                                  for (final row in data['items'])
+                                    if (row['id'] != hrId &&
+                                        row['contact_status'] != 'inactive' &&
+                                        row['archived_at'] == null)
+                                      '${row['id']}':
+                                          '${row['full_name'] ?? 'HR contact'}',
+                                },
+                                onChanged: (v) =>
+                                    setState(() => backupHrId = v),
+                              ),
+                            ],
                           ),
                         ),
                       const SizedBox(height: 16),
@@ -952,6 +1000,7 @@ class _DriveWizardState extends State<DriveWizard> {
           'drive': {
             'company_id': companyId,
             'hr_contact_id': hrId,
+            'backup_hr_contact_id': backupHrId,
             'coordinator_id': coordinatorId,
             'assistant_id': assistantId,
             'description': description.text,

@@ -4,13 +4,13 @@ from datetime import datetime,timedelta,timezone
 from uuid import UUID
 from fastapi import APIRouter,Depends,HTTPException,Request,Query
 from pydantic import Field
-from sqlalchemy import select,func,or_,delete
+from sqlalchemy import select,func,or_,delete,extract
 from ..core import db,settings
 from ..models import Company,User,Institution,Department,now
 from ..security import require,permissions
 from ..operations import service as ops
 from ..operations import crm
-from ..operations.models import HR,RelationshipEvent,CRMFollowUp,CalendarEvent,Drive,DriveEvent,Shortlist,ExportJob
+from ..operations.models import HR,RelationshipEvent,CRMFollowUp,CalendarEvent,JobOpening,Drive,DriveEvent,Shortlist,ExportJob
 from ..operations.schemas import DriveInput
 from ..communications.models import MessageDelivery,MessageBatch,MessageTemplate,ChannelConfiguration
 from ..matching import service as matching
@@ -55,19 +55,30 @@ async def catalog(actor=Depends(reader),session=Depends(db)):
     return {**base,'departments':[{'id':x.id,'name':x.name} for x in (await session.scalars(select(Department).where(scope(Department,actor)))).all()],'drives':[{'id':x.id,'name':x.title} for x in (await session.scalars(select(Drive).where(scope(Drive,actor)).order_by(Drive.created_at.desc()).limit(1000))).all()],'watch_targets':watch_targets,'contacts':[{'id':x.id,'name':x.full_name,'company_id':x.company_id,'email':x.official_email,'do_not_contact':bool(x.do_not_contact)} for x in contacts],'requirements':[{'id':x.id,'name':x.title,'company_id':x.company_id,'status':x.status} for x in requirements],'shortlists':shortlists,'stages':STAGES,'templates':[public(t) for t in (await session.scalars(select(MessageTemplate).where(scope(MessageTemplate,actor),MessageTemplate.purpose.is_not(None)))).all()]}
 
 @router.get('/opportunities')
-async def opportunities(q:str=Query('',max_length=200),sort:str='updated_at',direction:str='desc',stage:str='',owner_id:UUID|None=None,company_id:UUID|None=None,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(reader),session=Depends(db)):
+async def opportunities(q:str=Query('',max_length=200),sort:str='updated_at',direction:str='desc',stage:str='',industry:str='',company_type:str='',location:str='',hiring_year:int|None=None,owner_id:UUID|None=None,company_id:UUID|None=None,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(reader),session=Depends(db)):
     query=select(Opportunity).join(Company,Company.id==Opportunity.company_id).where(scope(Opportunity,actor),scope(Company,actor))
     if q:query=query.where(or_(Opportunity.title.ilike('%'+q+'%'),Company.name.ilike('%'+q+'%')))
     if stage:query=query.where(Opportunity.stage==stage)
+    if industry:query=query.where(Company.industry==industry)
+    if company_type:query=query.where(Company.sector==company_type)
+    if location:query=query.where(Company.headquarters==location)
+    if hiring_year:query=query.where(extract('year',Opportunity.due_at)==hiring_year)
     if owner_id:query=query.where(Opportunity.owner_id==str(owner_id))
     if company_id:query=query.where(Opportunity.company_id==str(company_id))
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
+    grouped=(await session.execute(select(Opportunity.stage,func.count()).where(Opportunity.id.in_(query.with_only_columns(Opportunity.id))).group_by(Opportunity.stage))).all()
+    counts=dict(grouped)
+    interested=await session.scalar(select(func.count(func.distinct(Opportunity.company_id))).where(Opportunity.id.in_(query.with_only_columns(Opportunity.id)),Opportunity.stage.in_(['replied','meeting_planned','drive_planned','hiring_in_progress','relationship_active'])))
+    openings=select(Requirement.job_opening_id).where(scope(Requirement,actor),Requirement.id.in_(query.with_only_columns(Opportunity.requirement_id)))
+    expected=await session.scalar(select(func.coalesce(func.sum(JobOpening.vacancies),0)).where(scope(JobOpening,actor),JobOpening.id.in_(openings),JobOpening.status!='closed'))
+    companies=(await session.scalars(select(Company).where(scope(Company,actor),Company.archived_at.is_(None)))).all()
+    years=(await session.scalars(select(extract('year',Opportunity.due_at)).where(scope(Opportunity,actor),Opportunity.due_at.is_not(None)).distinct())).all()
     ordering={'title':Opportunity.title,'company_name':Company.name,'stage':Opportunity.stage,'owner_name':User.name,'next_action':Opportunity.next_action,'due_at':Opportunity.due_at,'last_activity':Opportunity.updated_at,'updated_at':Opportunity.updated_at}
     if sort not in ordering or direction not in {'asc','desc','none'}:raise HTTPException(422,'Choose a supported opportunity sort')
     if sort=='owner_name':query=query.join(User,User.id==Opportunity.owner_id).where(scope(User,actor))
     column=ordering[sort] if direction!='none' else Opportunity.updated_at
     rows=(await session.scalars(query.order_by(column.asc().nulls_last() if direction=='asc' else column.desc().nulls_last(),Opportunity.id).offset((page-1)*size).limit(size))).all()
-    return {'items':[await opportunity_public(session,actor,r) for r in rows],'total':total,'page':page,'stages':STAGES}
+    return {'items':[await opportunity_public(session,actor,r) for r in rows],'total':total,'page':page,'stages':STAGES,'metrics':{'total':total,'active':sum(v for k,v in counts.items() if k not in {'researching','ready_to_contact','closed'}),'interested':interested,'expected':expected},'filter_options':{'industry':sorted({c.industry for c in companies if c.industry}),'company_type':sorted({c.sector for c in companies if c.sector}),'location':sorted({c.headquarters for c in companies if c.headquarters}),'hiring_year':sorted({int(y) for y in years if y})}}
 
 async def save_opportunity(session,actor,data,row=None,demo=False):
     company=await svc.check_links(session,actor,data)

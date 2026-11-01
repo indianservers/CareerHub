@@ -3,13 +3,14 @@ import csv
 import hashlib
 import io
 import json
+import re
 from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import Field, model_validator
-from sqlalchemy import select, func, case, and_, or_, literal, cast, Numeric, Integer, union_all, text, Index
+from sqlalchemy import select, func, case, and_, or_, literal, cast, String, Numeric, Integer, union_all, text, Index
 from sqlalchemy.orm import aliased
 from ..core import db
 from ..models import Student, Department, Course, Batch, Institution, Document, Audit, SECTION_MODELS, now
@@ -38,6 +39,7 @@ MAX_SELECTION = 20000
 COLUMNS = {'student','academics','skills','placement','linkedin','projects'}
 FILTER_FIELDS={'name','roll_number','registration_number','student_code','department','course','batch','graduation_year','cgpa','class10_percentage','class12_percentage','active_backlogs','historical_backlogs','documents','readiness','placement_status','completion','status','verification','application_count','interview_count','offer_count','created_at'}
 EXPORT_FIELDS=['student_code','name','roll_number','department','course','batch','class10_percentage','class12_percentage','diploma_percentage','cgpa','cgpa_scale','active_backlogs','historical_backlogs','skills','placement_status']
+CONTACT_EXPORT_FIELDS={'email','phone'}
 
 MISSING_FIELDS={'branch','department_id','course_id','batch_id','graduation_year','study_year','semester','class10_percentage','class12_percentage','diploma_percentage','cgpa','photo','contacts','guardians','addresses','skills','documents'}
 
@@ -67,6 +69,7 @@ class DirectoryQuery(Strict):
     placement_status: list[str] = Field(default_factory=list, max_length=10)
     preferred_roles: list[str] = Field(default_factory=list, max_length=30)
     preferred_locations: list[str] = Field(default_factory=list, max_length=30)
+    cities: list[str] = Field(default_factory=list, max_length=30)
     relocation: str = 'any'
     internship: str = 'any'
     min_completion: int | None = Field(default=None, ge=0, le=100)
@@ -112,7 +115,7 @@ class DirectoryQuery(Strict):
         if any(n<1 or n>20 for n in self.semesters) or any(n<1 or n>10 for n in self.study_years): raise ValueError('Invalid year or semester')
         if not set(self.residence)<={'hosteller','day_scholar','__missing__'}: raise ValueError('Invalid residence')
         if not set(self.placement_status)<={'eligible','not_assessed','not_ready','shortlisted','interview','offered','placed'}: raise ValueError('Invalid placement status')
-        for key in ['branches','skills','certifications','preferred_roles','preferred_locations']:
+        for key in ['branches','skills','certifications','preferred_roles','preferred_locations','cities']:
             if any(not value.strip() or len(value)>200 for value in getattr(self,key)): raise ValueError('Invalid filter text')
         return self
 
@@ -146,7 +149,7 @@ class DirectoryExport(Selection):
     columns: list[str] = Field(default_factory=lambda:list(EXPORT_FIELDS),min_length=1,max_length=30)
     @model_validator(mode='after')
     def export_constraints(self):
-        if self.format not in {'csv','xlsx'} or set(self.columns)-set(EXPORT_FIELDS) or len(set(self.columns))!=len(self.columns):raise ValueError('Invalid export format or columns')
+        if self.format not in {'csv','xlsx'} or set(self.columns)-(set(EXPORT_FIELDS)|CONTACT_EXPORT_FIELDS) or len(set(self.columns))!=len(self.columns):raise ValueError('Invalid export format or columns')
         return self
 
 class DirectoryStatus(Strict):
@@ -293,13 +296,22 @@ def filtered_query(base, data, institution):
             else: condition=c[field].is_(None)
             missing.append(condition)
         query=query.where(and_(*missing) if data.missing_mode=='all' else or_(*missing))
-    if data.q:
-        text='%'+data.q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+    if data.q.strip():
         contacts=REGISTRY['contacts']; skills=REGISTRY['skills']
-        query=query.where(or_(*[column.ilike(text,escape='\\') for column in [c.name,c.student_code,c.roll_number,c.registration_number,c.department]],
-            select(Student.id).where(Student.id==c.id,Student.institution_id==institution,Student.registration_number.ilike(text,escape='\\')).exists(),
-            relation(contacts,contacts.contact_type=='email',contacts.value.ilike(text,escape='\\')),
-            relation(skills,skills.name.ilike(text,escape='\\'))))
+        def pattern(value):
+            return '%'+value.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+        alternatives=[]
+        for term in [v.strip() for v in re.split(r'[,;\n]+',data.q) if v.strip()]:
+            value=pattern(term)
+            compact=pattern(re.sub(r'\s+','',term).lower())
+            names=[c.name, c.student_code, c.roll_number, c.registration_number]
+            alternatives.append(or_(
+                *[column.ilike(value,escape='\\') for column in [*names,cast(c.id,String),c.department]],
+                *[func.replace(func.lower(column),' ','').like(compact,escape='\\') for column in names],
+                and_(*[c.name.ilike(pattern(word),escape='\\') for word in term.split()]),
+                relation(contacts,contacts.value.ilike(value,escape='\\')),
+                relation(skills,skills.name.ilike(value,escape='\\'))))
+        if alternatives: query=query.where(or_(*alternatives))
     for key,column in [('department_ids',c.department_id),('course_ids',c.course_id),('batch_ids',c.batch_id),('residence',c.residence)]:
         values=getattr(data,key)
         if values: query=query.where(or_(column.in_([v for v in values if v!='__missing__']),column.is_(None) if '__missing__' in values else literal(False)))
@@ -329,6 +341,10 @@ def filtered_query(base, data, institution):
             model=REGISTRY[section]; col=func.lower(getattr(model,field)); folded=[v.casefold() for v in values]
             query=query.where(and_(*[relation(model,col==v) for v in folded]) if section=='skills' and data.skill_mode=='all' else relation(model,col.in_(folded)))
     prefs=REGISTRY['placement-preferences']
+    if data.cities:
+        addresses=REGISTRY['addresses']
+        query=query.where(relation(addresses,addresses.address_type=='current',
+            func.lower(func.trim(addresses.city)).in_([v.strip().lower() for v in data.cities])))
     for values,field in [(data.preferred_roles,prefs.preferred_roles),(data.preferred_locations,prefs.preferred_locations)]:
         if values:query=query.where(relation(prefs,or_(*[field.ilike('%'+v.replace('%','\\%').replace('_','\\_')+'%',escape='\\') for v in values])))
     return query
@@ -349,6 +365,8 @@ async def queries(session, actor, data):
     base=projection(actor.institution_id,session.bind.dialect.name,configured)
     if not await svc.is_officer(session,actor):
         confidential=[rule for rule in await svc.policies(session,actor) if rule.privacy=='confidential']
+        if data.cities and any(rule.section=='addresses' and rule.field in {'city','address_type'} for rule in confidential):
+            raise HTTPException(403,'Current city is confidential')
         if data.q and any(rule.section in {'contacts','skills'} and rule.field in {'value','name'} for rule in confidential):
             raise HTTPException(403,'Global search includes restricted fields; use authorized column filters')
         for section,values,field in [('skills',data.skills,'name'),('certifications',data.certifications,'title')]:
@@ -482,10 +500,13 @@ async def options(actor=Depends(require('students.read')),session=Depends(db)):
     result={}
     hidden=set() if await svc.is_officer(session,actor) else {(rule.section,rule.field) for rule in await svc.policies(session,actor) if rule.privacy=='confidential'}
     for key,model,column in [('skills',REGISTRY['skills'],'name'),('certifications',REGISTRY['certifications'],'title'),('branches',Student,'branch'),
-        ('preferred_roles',REGISTRY['placement-preferences'],'preferred_roles'),('preferred_locations',REGISTRY['placement-preferences'],'preferred_locations')]:
-        if (key,column) in hidden:result[key]=[];continue
+        ('preferred_roles',REGISTRY['placement-preferences'],'preferred_roles'),('preferred_locations',REGISTRY['placement-preferences'],'preferred_locations'),
+        ('cities',REGISTRY['addresses'],'city')]:
+        section='addresses' if key=='cities' else 'placement-preferences' if key.startswith('preferred') else key
+        if (section,column) in hidden or (key=='cities' and ('addresses','address_type') in hidden):result[key]=[];continue
         col=getattr(model,column)
-        values=(await session.scalars(select(col).where(*scoped(model,actor.institution_id),col.is_not(None),col!='').distinct().order_by(col).limit(500))).all()
+        values=(await session.scalars(select(col).where(*scoped(model,actor.institution_id),col.is_not(None),col!='',
+            *([model.address_type=='current'] if key=='cities' else [])).distinct().order_by(col).limit(500))).all()
         result[key]=sorted(set(item.strip() for value in values for item in (value.split(',') if key.startswith('preferred') else [value]) if item.strip()))[:500]
     result['options_limit']=500
     if 'companies.read' not in await permissions(session,actor):result['eligibility_rules']=[];return result
@@ -602,10 +623,18 @@ async def export(selection:DirectoryExport,request:Request,actor=Depends(require
         from .exchange import export as profile_export
         return await profile_export({'student_ids': ids, 'full_profile': True, 'format': 'xlsx'},request,actor,session)
     from ..operations.export_authorization import authorize
-    await authorize(session,actor,[{'cgpa':'degree_cgpa'}.get(key,key) for key in selection.columns])
+    await authorize(session,actor,[{'cgpa':'degree_cgpa','email':'college_email','phone':'contact_number'}.get(key,key) for key in selection.columns])
     base,_=await queries(session,actor,DirectoryQuery());b=base.subquery()
     rows=(await session.execute(select(b).where(b.c.id.in_(ids)).order_by(b.c.name,b.c.id))).mappings().all()
     rows=await enrich(session,actor,rows)
+    if CONTACT_EXPORT_FIELDS & set(selection.columns):
+        contacts=REGISTRY['contacts']
+        records=(await session.scalars(select(contacts).where(*scoped(contacts,actor.institution_id),
+            contacts.student_id.in_(ids),contacts.contact_type.in_(['email','phone']))
+            .order_by(contacts.is_primary.desc().nullslast(),contacts.updated_at.desc(),contacts.id))).all()
+        chosen={}
+        for contact in records:chosen.setdefault((contact.student_id,contact.contact_type),contact.value)
+        rows=[{**row,**{key:chosen.get((row['id'],key)) for key in CONTACT_EXPORT_FIELDS}} for row in rows]
     columns=selection.columns
     output=io.StringIO();writer=csv.writer(output);writer.writerow(columns)
     def safe(value):

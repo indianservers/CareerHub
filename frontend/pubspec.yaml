@@ -67,6 +67,21 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/login-reference.png
+    - assets/images/dashboard-reference.png
+    - assets/images/pool-reference.png
+    - assets/images/company-entry-reference.png
+    - assets/images/hr-entry-reference.png
+  fonts:
+    - family: CampusForm
+      fonts:
+        - asset: assets/fonts/roboto-regular.ttf
+        - asset: assets/fonts/roboto-bold.ttf
+          weight: 700
+    - family: CampusCondensed
+      fonts:
+        - asset: assets/fonts/robotocondensed-regular.ttf
+        - asset: assets/fonts/robotocondensed-bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

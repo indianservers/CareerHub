@@ -23,7 +23,7 @@ def audit(session,request,actor,action,row,detail=None):
 
 
 async def links(session,actor,data,company_id=None):
-    for field,model in {'company_id':Company,'relationship_owner_id':User,'coordinator_id':User,'assistant_id':User,'campus_id':__import__('backend.app.student360.models',fromlist=['Campus']).Campus,'hr_contact_id':HR}.items():
+    for field,model in {'company_id':Company,'relationship_owner_id':User,'coordinator_id':User,'assistant_id':User,'campus_id':__import__('backend.app.student360.models',fromlist=['Campus']).Campus,'hr_contact_id':HR,'backup_hr_contact_id':HR}.items():
         if data.get(field):
             row=await get(session,model,data[field],actor)
             if model==User and not row.active:raise HTTPException(422,'An assigned staff account is disabled')
@@ -31,8 +31,8 @@ async def links(session,actor,data,company_id=None):
                 roles=await student_svc.role_names(session,row)
                 if not roles&{'officer','assistant'}:raise HTTPException(422,'Assign an authorized placement staff member')
                 if field=='assistant_id'and 'assistant'not in roles:raise HTTPException(422,'Assistant responsibility requires the assistant role')
-            if field=='hr_contact_id' and company_id and row.company_id!=company_id:
-                raise HTTPException(422,'HR contact belongs to a different company')
+            if field in {'hr_contact_id','backup_hr_contact_id'} and company_id:
+                if row.company_id!=company_id or row.archived_at or row.contact_status=='inactive':raise HTTPException(422,'Choose an active HR association at this company')
     for batch in data.get('eligible_batch_ids',[]):await get(session,__import__('backend.app.models',fromlist=['Batch']).Batch,batch,actor)
 
 

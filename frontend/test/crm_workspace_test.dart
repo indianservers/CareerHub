@@ -10,6 +10,7 @@ import 'package:placement_officer/core/api/client.dart';
 
 class CRMAdapter implements HttpClientAdapter {
   final requests = <String>[];
+  final updates = <Map<String, dynamic>>[];
   final company = {
     'id': 'company-1',
     'name': 'SYNTHETIC Nexora Labs',
@@ -20,7 +21,7 @@ class CRMAdapter implements HttpClientAdapter {
     'hiring_status': 'active_hiring',
     'record_version': 1,
   };
-  final contact = {
+  final Map<String, dynamic> contact = {
     'id': 'contact-1',
     'company_id': 'company-1',
     'full_name': 'Synthetic Meera Rao',
@@ -39,6 +40,11 @@ class CRMAdapter implements HttpClientAdapter {
     Future<void>? cancel,
   ) async {
     requests.add(options.path);
+    if (options.method == 'PATCH' && options.path.contains('/contacts/')) {
+      updates.add(Map<String, dynamic>.from(options.data));
+      contact.addAll(Map<String, dynamic>.from(options.data));
+      contact['record_version'] = (contact['record_version'] as int) + 1;
+    }
     dynamic value = {'items': [], 'total': 0};
     if (options.path.endsWith('/catalog')) {
       value = {
@@ -100,6 +106,7 @@ class CRMAdapter implements HttpClientAdapter {
         !options.path.endsWith('/query')) {
       value = {
         ...company,
+        'id': options.path.split('/').last,
         'contacts': [contact],
         'jobs': [],
         'drives': [],
@@ -121,6 +128,153 @@ class CRMAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  testWidgets(
+    'Company HR tab exposes contact details without duplicate action',
+    (tester) async {
+      tester.view.physicalSize = const Size(1586, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final adapter = CRMAdapter();
+      adapter.contact['department'] = 'Talent Acquisition';
+      adapter.contact['whatsapp_number'] = '+919000000002';
+      app.api = SessionController();
+      app.api.dio.interceptors.clear();
+      app.api.dio.httpClientAdapter = adapter;
+      app.api.user = {
+        'id': 'officer',
+        'permissions': ['companies.read'],
+      };
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: app.CRMWorkspace(kind: 'companies', initialId: 'company-1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Find HR Contacts'), findsNothing);
+      await tester.tap(find.text('HR Contacts (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mobile: +919000000001'), findsOneWidget);
+      expect(find.text('Email: synthetic@example.com'), findsOneWidget);
+      expect(find.text('WhatsApp: +919000000002'), findsOneWidget);
+      expect(find.text('Department: Talent Acquisition'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Company tools save primary and inline edits, search and remember navigation',
+    (tester) async {
+      tester.view.physicalSize = const Size(1586, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final adapter = CRMAdapter();
+      adapter.contact['verified_at'] = '2026-10-30T10:00:00+05:30';
+      app.api = SessionController();
+      app.api.dio.interceptors.clear();
+      app.api.dio.httpClientAdapter = adapter;
+      app.api.user = {
+        'id': 'officer',
+        'permissions': ['companies.read', 'companies.write'],
+      };
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: app.CRMWorkspace(kind: 'companies', initialId: 'company-1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Active vacancies'), findsOneWidget);
+      expect(find.text('Past hiring history'), findsOneWidget);
+      expect(find.text('Prepare Outreach'), findsNothing);
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Prepare Outreach'), findsOneWidget);
+      expect(find.text('Saved Recruiters'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      final slider = find.byType(Slider);
+      await tester.drag(slider, const Offset(80, 0));
+      await tester.pumpAndSettle();
+      final width = tester.widget<Slider>(slider).value;
+      await tester.tap(find.text('HR Contacts (1)'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Last verified:'), findsOneWidget);
+      await tester.ensureVisible(find.text('Set primary'));
+      await tester.tap(find.text('Set primary'));
+      await tester.pumpAndSettle();
+      expect(adapter.updates.single['is_primary'], isTrue);
+      expect(find.text('Primary HR contact'), findsOneWidget);
+      await tester.tap(find.text('Edit phone & email'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Mobile number'),
+        '+919876543210',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email address'),
+        'new@example.com',
+      );
+      await tester.ensureVisible(find.text('Save contact details'));
+      await tester.tap(find.text('Save contact details'));
+      await tester.pumpAndSettle();
+      expect(adapter.updates.last['expected_version'], 2);
+      expect(adapter.updates.last['official_email'], 'new@example.com');
+      expect(find.text('Mobile: +919876543210'), findsOneWidget);
+      final search = find.byKey(const ValueKey('hr-search-company-1'));
+      await tester.enterText(search, 'nobody');
+      await tester.pumpAndSettle();
+      expect(find.text('No contacts match your search.'), findsOneWidget);
+      await tester.enterText(search, 'new@example.com');
+      await tester.pumpAndSettle();
+      expect(find.text('Mobile: +919876543210'), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('Next company'));
+      await tester.tap(find.byTooltip('Next company'));
+      await tester.pumpAndSettle();
+      expect(adapter.requests, contains('/v1/crm/companies/company-2'));
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pumpAndSettle();
+      adapter.requests.clear();
+      await tester.pumpWidget(
+        const MaterialApp(home: app.CRMWorkspace(kind: 'companies')),
+      );
+      await tester.pumpAndSettle();
+      expect(adapter.requests, contains('/v1/crm/companies/company-2'));
+      expect(find.text('Primary HR contact'), findsOneWidget);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, width);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Company HR tab works inside mobile detail dialog', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    app.api = SessionController();
+    app.api.dio.interceptors.clear();
+    app.api.dio.httpClientAdapter = CRMAdapter();
+    app.api.user = {
+      'id': 'officer',
+      'permissions': ['companies.read'],
+    };
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: app.CRMWorkspace(kind: 'companies', initialId: 'company-1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('HR Contacts (1)'));
+    await tester.tap(find.text('HR Contacts (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mobile: +919000000001'), findsOneWidget);
+    expect(find.text('Edit phone & email'), findsNothing);
+    expect(find.text('Set primary'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'HR research backlink closes narrow-screen preview before routing',
     (tester) async {
@@ -198,7 +352,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   for (final width in [390.0, 900.0, 1280.0, 1586.0]) {
-    for (final kind in ['companies', 'contacts']) {
+    for (final kind in ['companies', 'contacts', 'follow-ups']) {
       testWidgets('$kind mockup workspace fits $width', (tester) async {
         tester.view.physicalSize = Size(width, 1100);
         tester.view.devicePixelRatio = 1;
@@ -229,9 +383,15 @@ void main() {
           find
               .text(
                 width < 700
-                    ? (kind == 'companies' ? 'Companies' : 'Contacts')
+                    ? (kind == 'companies'
+                          ? 'Companies'
+                          : kind == 'follow-ups'
+                          ? 'Follow-ups'
+                          : 'Contacts')
                     : (kind == 'companies'
                           ? 'Company Management'
+                          : kind == 'follow-ups'
+                          ? 'Follow-ups'
                           : 'HR Contact Manager'),
               )
               .first,

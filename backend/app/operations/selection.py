@@ -140,6 +140,33 @@ async def shortlist_history(id:UUID,page:int=Query(1,ge=1),actor=Depends(require
     authors=dict((await session.execute(select(User.id,User.name).where(User.id.in_([e.actor_id for e in events]),User.institution_id==actor.institution_id))).all())
     return {'items':[{**svc.raw(e),'actor_name':authors.get(e.actor_id,'Legacy record')}for e in events[:20]],'has_more':len(events)>20}
 
+@router.post('/shortlists/{id}/recheck')
+async def recheck_shortlist(id:UUID,actor=Depends(require('companies.write')),reader=Depends(require('students.read')),session=Depends(db)):
+    """Preview a fresh role-wide cohort; existing reviewed membership is immutable."""
+    row=await svc.get(session,Shortlist,str(id),actor)
+    if row.match_run_id:raise HTTPException(409,'Refresh requirement-bound shortlists in Placement Intelligence')
+    rule=await session.scalar(select(EligibilityRule).where(
+        EligibilityRule.institution_id==actor.institution_id,
+        EligibilityRule.job_role_id==row.job_role_id,EligibilityRule.draft.is_(False)
+    ).order_by(EligibilityRule.version.desc(),EligibilityRule.created_at.desc()).limit(1))
+    if not rule:raise HTTPException(409,'No published criteria for this role')
+    results=await svc.run_evaluation(session,actor,rule,persist=False)
+    previous=set((await session.scalars(select(ShortlistMember.student_id).where(
+        ShortlistMember.institution_id==actor.institution_id,ShortlistMember.shortlist_id==row.id,
+        ShortlistMember.removed.is_(False)))).all())
+    eligible={item['student_id'] for item in results if item['outcome']=='eligible'}
+    by_id={item['student_id']:item for item in results}
+    show_names=await students.is_officer(session,actor) or not any(
+        p.section=='master' and p.field in {'full_name','first_name','middle_name','last_name','preferred_name'} and p.privacy=='confidential'
+        for p in await students.policies(session,actor))
+    # Only return identifiers and outcomes; private academic facts stay in Explain/profile.
+    return {'job_role_id':row.job_role_id,'rule_version_id':rule.id,'rule_version':rule.version,
+        'previous_rule_version_id':row.rule_version_id,'student_ids':sorted(eligible),
+        'student_labels':{key:(value['facts'].get('name') or key) if show_names else 'Restricted student' for key,value in by_id.items()},
+        'retained':len(previous&eligible),'additions':sorted(eligible-previous),
+        'removals':[{'student_id':value,'outcome':by_id[value]['outcome'] if value in by_id else 'unavailable'} for value in sorted(previous-eligible)],
+        'scope':'All currently eligible students for this role. Existing manual exclusions and exceptions require fresh review.'}
+
 @router.get('/shortlists/{id}/compare/{other}')
 async def compare(id:UUID,other:UUID,page:int=Query(1,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
     left=await svc.get(session,Shortlist,str(id),actor);right=await svc.get(session,Shortlist,str(other),actor)

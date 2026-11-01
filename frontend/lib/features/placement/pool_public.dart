@@ -247,25 +247,28 @@ class PoolPublicPage extends StatefulWidget {
   final String token;
   final String? campaign;
   final bool isForm;
+  final Dio? httpClient;
   const PoolPublicPage({
     super.key,
     required this.token,
     this.isForm = false,
     this.campaign,
+    this.httpClient,
   });
   @override
   State<PoolPublicPage> createState() => _PoolPublicPageState();
 }
 
 class _PoolPublicPageState extends State<PoolPublicPage> {
-  final openedAt = DateTime.now();
-  final client = Dio(BaseOptions(baseUrl: api.dio.options.baseUrl));
+  var openedAt = DateTime.now();
+  late final client =
+      widget.httpClient ?? Dio(BaseOptions(baseUrl: api.dio.options.baseUrl));
   final inputs = <String, String>{};
   Map? data, profile;
   String? error, candidateToken, reference;
   String? college;
   bool busy = false, consent = false, sent = false;
-  int registrationStep = 0;
+  int registrationStep = 0, loadGeneration = 0;
   final form = GlobalKey<FormState>();
   @override
   void initState() {
@@ -274,19 +277,49 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
   }
 
   @override
+  void didUpdateWidget(covariant PoolPublicPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token != widget.token ||
+        oldWidget.isForm != widget.isForm ||
+        oldWidget.campaign != widget.campaign) {
+      openedAt = DateTime.now();
+      inputs.clear();
+      data = profile = null;
+      error = candidateToken = reference = college = null;
+      busy = consent = sent = false;
+      registrationStep = 0;
+      client.options.headers.remove('X-Candidate-Token');
+      load();
+    }
+  }
+
+  @override
   void dispose() {
-    client.close(force: true);
+    loadGeneration++;
+    if (widget.httpClient == null) client.close(force: true);
     super.dispose();
   }
 
   Future<void> load() async {
+    final ticket = ++loadGeneration;
+    if (mounted) setState(() => error = null);
     try {
       final r = await client.get(
         '$poolRoot/public/${widget.isForm ? 'forms' : 'drives'}/${widget.token}',
       );
-      if (mounted) setState(() => data = Map.from(r.data));
+      if (mounted && ticket == loadGeneration) {
+        setState(() => data = Map.from(r.data));
+      }
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted && ticket == loadGeneration) {
+        final unavailable =
+            e is DioException && [404, 410].contains(e.response?.statusCode);
+        setState(
+          () => error = unavailable
+              ? 'This registration link is unavailable or has expired. Please ask the placement team for a current link.'
+              : errorText(e),
+        );
+      }
     }
   }
 
@@ -296,7 +329,7 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
     try {
       await task();
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, errorText(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -322,8 +355,40 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
       decoration: InputDecoration(labelText: label),
-      validator: (v) =>
-          required && (v == null || v.trim().isEmpty) ? 'Required' : null,
+      validator: (v) {
+        final value = (v ?? '').trim();
+        if (value.isEmpty) return required ? 'Required' : null;
+        if (key == 'email' &&
+            !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value)) {
+          return 'Enter a valid email address';
+        }
+        if (key == 'full_name' && value.length < 2) {
+          return 'Enter your full name';
+        }
+        if ([
+          'graduation_year',
+          'active_backlogs',
+          'historical_backlogs',
+        ].contains(key)) {
+          final number = int.tryParse(value);
+          final minimum = key == 'graduation_year' ? 1950 : 0;
+          final maximum = key == 'graduation_year' ? 2100 : 100;
+          if (number == null || number < minimum || number > maximum) {
+            return 'Enter a whole number from $minimum to $maximum';
+          }
+        }
+        if (['tenth', 'twelfth', 'cgpa'].contains(key)) {
+          final number = num.tryParse(value);
+          final maximum = key == 'cgpa' ? 10 : 100;
+          if (number == null ||
+              !number.isFinite ||
+              number < 0 ||
+              number > maximum) {
+            return 'Enter a number from 0 to $maximum';
+          }
+        }
+        return null;
+      },
       onChanged: (v) => inputs[key] = v,
     ),
   );
@@ -417,7 +482,31 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: error != null
-            ? Center(child: Text(error!))
+            ? Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.link_off, size: 42),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Registration unavailable',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 20),
+                    OutlinedButton.icon(
+                      onPressed: load,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              )
             : data == null
             ? const Center(child: CircularProgressIndicator())
             : reference != null
@@ -593,31 +682,45 @@ class _PoolPublicPageState extends State<PoolPublicPage> {
                         onChanged: (v) => setState(() => consent = v == true),
                       ),
                     const SizedBox(height: 20),
-                    if (sent)
+                    if (sent) ...[
                       const Text(
                         'Check your inbox. Enter the verification code below to continue.',
                       ),
-                    input('verification', 'Verification code', required: false),
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => act(() async {
-                              final result = await client.post(
-                                '$poolRoot/public/verify',
-                                data: {'token': inputs['verification'] ?? ''},
-                              );
-                              candidateToken = result.data['candidate_token'];
-                              client.options.headers['X-Candidate-Token'] =
-                                  candidateToken;
-                              final me = await client.get(
-                                '$poolRoot/public/me',
-                              );
-                              if (mounted) {
-                                setState(() => profile = Map.from(me.data));
-                              }
-                            }),
-                      child: const Text('Confirm email'),
-                    ),
+                      input(
+                        'verification',
+                        'Verification code',
+                        required: false,
+                      ),
+                      OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () => act(() async {
+                                if ((inputs['verification'] ?? '')
+                                    .trim()
+                                    .isEmpty) {
+                                  toast(
+                                    context,
+                                    'Enter the verification code from your email.',
+                                  );
+                                  return;
+                                }
+                                final result = await client.post(
+                                  '$poolRoot/public/verify',
+                                  data: {'token': inputs['verification'] ?? ''},
+                                );
+                                candidateToken = result.data['candidate_token'];
+                                client.options.headers['X-Candidate-Token'] =
+                                    candidateToken;
+                                final me = await client.get(
+                                  '$poolRoot/public/me',
+                                );
+                                if (mounted) {
+                                  setState(() => profile = Map.from(me.data));
+                                }
+                              }),
+                        child: const Text('Confirm email'),
+                      ),
+                    ],
                   ] else ...[
                     Card(
                       child: ListTile(
