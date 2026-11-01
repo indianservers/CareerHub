@@ -2584,7 +2584,8 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                       ),
                     ),
               if (api.can('companies.write') &&
-                  (company || (detail != null && detail['company_id'] != null))) ...[
+                  (company ||
+                      (detail != null && detail['company_id'] != null))) ...[
                 crmButton(
                   'Log Call',
                   Icons.call_outlined,
@@ -3091,7 +3092,9 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                       ),
                       const SizedBox(height: 22),
                       if (detail != null &&
-                          (company || (detail != null && detail['company_id'] != null))) ...[
+                          (company ||
+                              (detail != null &&
+                                  detail['company_id'] != null))) ...[
                         Text(
                           'For ${crmLabel(detail['full_name'] ?? detail['name'])}',
                           style: const TextStyle(fontSize: 12, color: crmMuted),
@@ -5040,7 +5043,7 @@ class CRMImportDialog extends StatefulWidget {
 }
 
 class _CRMImportDialogState extends State<CRMImportDialog> {
-  dynamic preview;
+  dynamic preview, columnInfo;
   bool busy = false, ack = false;
   String? error;
   Map<String, dynamic> columnMap = {};
@@ -5055,7 +5058,31 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
     fileBytes = await file.readAsBytes();
     fileName = file.name;
     columnMap = {};
-    await validateFile();
+    setState(() {
+      busy = true;
+      error = null;
+      preview = null;
+      columnInfo = null;
+    });
+    try {
+      final result = await api.request(
+        '$crmRoot/${widget.kind}/import/columns',
+        method: 'POST',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes(fileBytes!, filename: fileName),
+        }),
+      );
+      if (mounted) {
+        setState(() {
+          columnInfo = result;
+          columnMap = Map<String, dynamic>.from(result['mapping']);
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> validateFile() async {
@@ -5063,6 +5090,7 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
     setState(() {
       busy = true;
       error = null;
+      preview = null;
     });
     try {
       final result = await api.request(
@@ -5098,55 +5126,43 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Download the template, fill it, then preview validation and duplicate checks. CSV or one-sheet Excel, up to 500 rows / 2 MB. Existing records are never silently overwritten.',
+              'Choose your Excel or CSV file, match its columns, then review validation and duplicate checks. Up to 500 rows / 2 MB. You can also start from a template.',
             ),
             const SizedBox(height: 14),
             if (widget.kind == 'contacts')
               const Text(
                 'Use company_id from the company profile or its exact company name. Shared phone/email values require explicit review.',
               ),
-            if (preview?['columns'] != null)
-              ExpansionTile(
-                title: const Text('Match your file columns'),
-                children: [
-                  for (final column in preview['columns'])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: DropdownButtonFormField<String>(
-                        key: ValueKey('$column-${columnMap[column]}'),
-                        isExpanded: true,
-                        initialValue:
-                            (preview['template_fields'] as List).contains(
-                              columnMap[column],
-                            )
-                            ? columnMap[column]
-                            : '',
-                        decoration: InputDecoration(
-                          labelText: 'From file: $column',
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: '',
-                            child: Text('Do not import this column'),
-                          ),
-                          for (final field in preview['template_fields'])
-                            DropdownMenuItem(
-                              value: field,
-                              child: Text(fieldLabel(field)),
-                            ),
-                        ],
-                        onChanged: busy
-                            ? null
-                            : (value) =>
-                                  setState(() => columnMap[column] = value),
-                      ),
-                    ),
-                  TextButton(
-                    onPressed: busy ? null : validateFile,
-                    child: const Text('Revalidate mapped columns'),
-                  ),
-                ],
+            if (columnInfo != null && preview?['status'] != 'completed') ...[
+              const SizedBox(height: 16),
+              Text(fileName ?? ''),
+              ImportColumnMapper(
+                columns: columnInfo['columns'],
+                fields: columnInfo['template_fields'],
+                requiredFields: columnInfo['required_fields'],
+                samples: Map<String, dynamic>.from(columnInfo['sample']),
+                mapping: columnMap,
+                enabled: !busy,
+                onChanged: (source, target) => setState(() {
+                  columnMap[source] = target;
+                  preview = null;
+                  ack = false;
+                }),
               ),
+              FilledButton.icon(
+                onPressed:
+                    busy ||
+                        !ImportColumnMapper.isValid(
+                          columnMap,
+                          columnInfo['required_fields'],
+                        )
+                    ? null
+                    : validateFile,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Validate mapped data & preview'),
+              ),
+              const SizedBox(height: 14),
+            ],
             Wrap(
               spacing: 10,
               runSpacing: 10,
@@ -5157,7 +5173,7 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
                   enabled: !busy,
                 ),
                 crmButton(
-                  'Choose file & preview',
+                  'Choose Excel / CSV file',
                   Icons.upload_file_outlined,
                   busy ? null : upload,
                   primary: true,
@@ -5180,7 +5196,7 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
                     ? 'Import complete: ${preview['created']} records saved'
                     : '${preview['created']} valid rows · ${(preview['errors'] as List).length} errors · ${(preview['warnings'] as List).length} duplicate warnings',
               ),
-              for (final row in preview['errors'])
+              for (final row in (preview['errors'] ?? []))
                 Text(
                   'Row ${row['row']}: ${row['message']}',
                   style: const TextStyle(
@@ -5188,11 +5204,11 @@ class _CRMImportDialogState extends State<CRMImportDialog> {
                     color: Colors.red,
                   ),
                 ),
-              for (final row in preview['warnings'])
+              for (final row in (preview['warnings'] ?? []))
                 Text('Row ${row['row']}: ${row['message']}'),
-              for (final row in (preview['preview'] as List).take(10))
+              for (final row in (preview['preview'] as List? ?? []).take(10))
                 Text('Row ${row['row']}: ${row['name']}'),
-              if ((preview['warnings'] as List).isNotEmpty)
+              if ((preview['warnings'] as List? ?? []).isNotEmpty)
                 CheckboxListTile(
                   value: ack,
                   onChanged: (v) => setState(() => ack = v!),

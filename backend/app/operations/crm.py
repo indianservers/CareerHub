@@ -563,27 +563,34 @@ async def apply_import(session,actor,request,kind,rows,ack=False):
             errors.append({'row':number,'message':str(error.detail) if isinstance(error,HTTPException) else 'Invalid fields, duplicate identifiers or reference'})
     return {'errors':errors,'warnings':warnings,'preview':created,'created':len(created)}
 
+def crm_column_contract(kind, source, mapping='{}'):
+    from ..import_templates import column_contract
+    aliases={'company_name':'name' if kind=='companies' else 'company_id','company':'company_id',
+        'hr_name':'full_name','hr_contact_name':'full_name','name':'name' if kind=='companies' else 'full_name',
+        'work_email':'official_email','email':'contact_email' if kind=='companies' else 'official_email',
+        'mobile':'contact_phone' if kind=='companies' else 'business_phone','city':'city' if kind=='companies' else 'office_location'}
+    return column_contract(source,CompanyInput if kind=='companies' else HRInput,
+        extra=['company_id','existing_person_id'] if kind=='contacts' else [],aliases=aliases,mapping=mapping)
+
+
+@router.post('/{kind}/import/columns')
+async def import_columns(kind:Literal['companies','contacts'],file:UploadFile=File(...),actor=Depends(require('companies.write'))):
+    from ..lifecycle.imports import read_rows
+    return crm_column_contract(kind,await read_rows(file,keep_empty=True))
+
+
 @router.post('/{kind}/import/preview')
 async def import_preview(kind:Literal['companies','contacts'],request:Request,file:UploadFile=File(...),mapping:str=Form('{}'),actor=Depends(require('companies.write')),session=Depends(db)):
     from ..lifecycle.imports import read_rows
-    source=await read_rows(file)
-    try:
-        mapped=json.loads(mapping)
-        allowed=set((CompanyInput if kind=='companies' else HRInput).model_fields)|({'company_id','existing_person_id'} if kind=='contacts' else set())
-        if not isinstance(mapped,dict) or any(not isinstance(k,str) or (v not in allowed and v!='') for k,v in mapped.items()):raise ValueError()
-        columns=list(dict.fromkeys(k for row in source for k in row))
-        aliases={'company_name':'name' if kind=='companies' else 'company_id','company':'company_id','hr_name':'full_name','hr_contact_name':'full_name','work_email':'official_email','email':'official_email','mobile':'business_phone','city':'headquarters' if kind=='companies' else 'office_location'}
-        for key in columns:
-            normalized=key.strip().lower().replace(' ','_').replace('-','_')
-            if key not in mapped:mapped[key]=normalized if normalized in allowed else aliases.get(normalized,key)
-        rows=[{mapped.get(k,k):v for k,v in row.items() if mapped.get(k,k)!=''} for row in source]
-        if any(len({mapped.get(k,k) for k in row if mapped.get(k,k)!=''})!=sum(mapped.get(k,k)!='' for k in row) for row in source):raise ValueError()
-    except (ValueError,TypeError):raise HTTPException(422,'Map each input column to one unique template field')
+    from ..import_templates import mapped_rows
+    source=await read_rows(file,keep_empty=True)
+    contract=crm_column_contract(kind,source,mapping)
+    rows=mapped_rows(source,contract)
     savepoint=await session.begin_nested()
     try:result=await apply_import(session,actor,request,kind,rows)
     finally:await savepoint.rollback()
     token=GridToken(institution_id=actor.institution_id,user_id=actor.id,module='crm-'+kind,kind='import',payload={'rows':rows},fingerprint=hashlib.sha256(json.dumps(rows,default=str,sort_keys=True).encode()).hexdigest(),expires_at=now()+timedelta(minutes=30))
-    session.add(token);await session.commit();return {'id':token.id,**result,'columns':columns,'mapping':mapped,'template_fields':sorted(allowed),'expires_at':token.expires_at}
+    session.add(token);await session.commit();return {'id':token.id,**result,**contract,'expires_at':token.expires_at}
 
 @router.post('/{kind}/import/confirm')
 async def import_confirm(kind:Literal['companies','contacts'],data:dict,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):

@@ -397,7 +397,7 @@ async def create_series(data: SeriesInput, request: Request, actor=Depends(requi
         start = values['starts_at'] + timedelta(days=data.interval_days * index)
         end = values['ends_at'] + timedelta(days=data.interval_days * index)
         buffer = timedelta(minutes=data.buffer_minutes)
-        collisions = await svc.conflicts(session, actor, start-buffer, end+buffer, values['resource_ids'], values.get('coordinator_id'), drive_id=drive.id)
+        collisions = await svc.conflicts(session, actor, start-buffer, end+buffer, values['resource_ids'], values.get('coordinator_id'), drive_id=drive.id,hr_contact_id=values.get('hr_contact_id'))
         planning = await planning_conflicts(session, actor, start-buffer, end+buffer, values['resource_ids'], values.get('coordinator_id'), values['department_ids'])
         if collisions or planning:
             raise HTTPException(409, {'message': f'Occurrence {index + 1} conflicts; nothing was created',

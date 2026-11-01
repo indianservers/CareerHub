@@ -4017,7 +4017,7 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
                       initialValue: sheet,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'CSV target section',
+                        labelText: 'CSV / single-sheet Excel target section',
                       ),
                       items: [
                         for (final title in [
@@ -4104,7 +4104,7 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
                       ],
                     ),
                     const Text(
-                      'Blank cells preserve existing values. Student code links sheets. Aadhaar is masked in reviews and exports. Upload photos and documents separately. Excel keeps its recognised sheet names.',
+                      'Blank cells preserve existing values. Student code links sheets. Aadhaar is masked in reviews and exports. Upload photos and documents separately. Single-sheet Excel uses the selected target section; multi-sheet workbooks use recognised sheet names.',
                     ),
                   ],
                   if (step == 1) ...[
@@ -4120,41 +4120,20 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
                         initiallyExpanded: true,
                         title: Text(info['sheet']),
                         children: [
-                          for (final source in info['columns'])
-                            Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: DropdownButtonFormField<String>(
-                                initialValue:
-                                    columnMapping[info['sheet']][source],
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: source,
-                                  helperText:
-                                      'Sample: ${info['sample'][source] ?? ''}',
-                                  helperMaxLines: 1,
-                                ),
-                                items: [
-                                  const DropdownMenuItem(
-                                    value: '__skip__',
-                                    child: Text('Do not import'),
-                                  ),
-                                  ...[
-                                    for (final target in info['allowed'])
-                                      DropdownMenuItem(
-                                        value: target,
-                                        child: Text(fieldLabel(target)),
-                                      ),
-                                  ],
-                                ],
-                                onChanged: busy
-                                    ? null
-                                    : (value) => setState(
-                                        () =>
-                                            columnMapping[info['sheet']][source] =
-                                                value,
-                                      ),
-                              ),
+                          ImportColumnMapper(
+                            columns: info['columns'],
+                            fields: info['allowed'],
+                            requiredFields: info['required'] ?? const [],
+                            samples: Map<String, dynamic>.from(info['sample']),
+                            mapping: Map<String, dynamic>.from(
+                              columnMapping[info['sheet']],
                             ),
+                            skipValue: '__skip__',
+                            enabled: !busy,
+                            onChanged: (source, target) => setState(() {
+                              columnMapping[info['sheet']][source] = target;
+                            }),
+                          ),
                         ],
                       ),
                   ],
@@ -4250,7 +4229,17 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
         ),
       if (step == 1)
         FilledButton(
-          onPressed: busy ? null : validateMappedImport,
+          onPressed:
+              busy ||
+                  mappingSheets.any(
+                    (info) => !ImportColumnMapper.isValid(
+                      columnMapping[info['sheet']],
+                      info['required'] ?? const [],
+                      skipValue: '__skip__',
+                    ),
+                  )
+              ? null
+              : validateMappedImport,
           child: const Text('Validate mapped file'),
         ),
       if (step == 2 &&

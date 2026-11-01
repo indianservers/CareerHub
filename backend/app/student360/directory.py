@@ -324,7 +324,7 @@ def filtered_query(base, data, institution):
             compact=pattern(re.sub(r'\s+','',term).lower())
             names=[c.name, c.student_code, c.roll_number, c.registration_number]
             alternatives.append(or_(
-                c.id.in_(select(Student.id).where(Student.institution_id==actor.institution_id,cast(Student.identity['merged_profiles'].as_string(),String).ilike(value,escape='\\'))),
+                c.id.in_(select(Student.id).where(Student.institution_id==institution,cast(Student.identity['merged_profiles'].as_string(),String).ilike(value,escape='\\'))),
                 func.replace(cast(c.id,String),'-','').ilike(pattern(term.replace('-','')),escape='\\'),
                 *[column.ilike(value,escape='\\') for column in [*names,cast(c.id,String),c.department]],
                 *[func.replace(func.lower(column),' ','').like(compact,escape='\\') for column in names],
@@ -882,3 +882,4 @@ async def download_export_job(id:UUID,actor=Depends(require('reports.read')),ses
             if any(rule.privacy=='confidential' for rule in private):
                 raise HTTPException(409,'Privacy policies may have changed; create a fresh export')
     return StreamingResponse(iter([base64.b64decode(job.payload['content'])]),media_type=job.payload['mime'],headers={'Content-Disposition':'attachment; filename="'+job.payload['filename']+'"'})
+

@@ -96,7 +96,7 @@ async def template(format:Literal['xlsx','csv']='xlsx',sheet:str='Student master
     return download(buffer.getvalue(), 'student360-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
-def parse(content, filename, csv_sheet, sheet_aliases=None, column_mapping=None):
+def parse(content, filename, csv_sheet, sheet_aliases=None, column_mapping=None, keep_empty=False):
     sheet_map = {**SHEETS, **(sheet_aliases or {})}
     tables = []
     if not filename.lower().endswith(('.csv', '.xlsx')):
@@ -109,8 +109,11 @@ def parse(content, filename, csv_sheet, sheet_aliases=None, column_mapping=None)
                 if sum(info.file_size for info in archive.infolist()) > 30_000_000:
                     raise ValueError()
             book = load_workbook(io.BytesIO(content), read_only=True, data_only=False)
+            data_sheets=[page for page in book if page.title not in {'Instructions', 'Field guide', 'Catalog'}]
+            single_target=csv_sheet if len(data_sheets)==1 and data_sheets[0].title not in sheet_map and csv_sheet in sheet_map else None
             for sheet in book:
-                if sheet.title not in sheet_map:
+                title=single_target if single_target and sheet==data_sheets[0] else sheet.title
+                if title not in sheet_map:
                     if sheet.title not in {'Instructions', 'Field guide', 'Catalog'} and any(any(v is not None for v in row) for row in sheet.iter_rows(values_only=True)):
                         raise ValueError('Unrecognized populated sheet: ' + sheet.title)
                     continue
@@ -125,9 +128,9 @@ def parse(content, filename, csv_sheet, sheet_aliases=None, column_mapping=None)
                     if any(value is not None for value in row):
                         if any(isinstance(value, str) and value.startswith('=') for value in row):
                             raise ValueError('Formula cells are not accepted; paste values only')
-                        data = {str(key): (value.isoformat() if hasattr(value, 'isoformat') else value) for key, value in zip(headings, row) if key and value not in (None, '')}
+                        data = {str(key): (value.isoformat() if hasattr(value, 'isoformat') else value) for key, value in zip(headings, row) if key and (keep_empty or value not in (None, ''))}
                         rows.append((number, data))
-                tables.append((sheet.title, rows))
+                tables.append((title, rows))
             book.close()
         except Exception as error:
             raise HTTPException(422, str(error) if isinstance(error, ValueError) and str(error) else 'Invalid workbook or excessive decompressed size')
@@ -142,7 +145,7 @@ def parse(content, filename, csv_sheet, sheet_aliases=None, column_mapping=None)
             rows = list(reader)
             if any(None in row for row in rows):
                 raise ValueError('CSV row contains extra columns')
-            tables = [(csv_sheet, [(number, {key: value for key, value in row.items() if value not in (None, '')}) for number, row in enumerate(rows, 2)])]
+            tables = [(csv_sheet, [(number, {key: value for key, value in row.items() if keep_empty or value not in (None, '')}) for number, row in enumerate(rows, 2)])]
         except Exception:
             raise HTTPException(422, 'Invalid UTF-8 CSV, duplicate headers or extra columns')
     order = {name: index for index, name in enumerate(sheet_map)}
@@ -177,7 +180,7 @@ async def import_columns(file:UploadFile=File(...),csv_sheet:str=Form('Student m
     if not await svc.is_officer(session,actor):raise HTTPException(403,'Student import requires officer permission')
     content=await file.read(10_000_001)
     if len(content)>10_000_000:raise HTTPException(413,'Import limit is 10 MB')
-    rows=parse(content,file.filename or 'students.csv',csv_sheet)
+    rows=parse(content,file.filename or 'students.csv',csv_sheet,keep_empty=True)
     aliases={'registerno':'roll_number','rollno':'roll_number','rollnumber':'roll_number','studentid':'student_code','firstname':'first_name','lastname':'last_name','registrationnumber':'university_registration_number'}
     def normalized(value):return ''.join(c for c in value.lower() if c.isalnum())
     sheets=[]
@@ -188,7 +191,8 @@ async def import_columns(file:UploadFile=File(...),csv_sheet:str=Form('Student m
         source=list(dict.fromkeys(key for row in subset for key in row['values']))
         suggestions={key:lookup.get(normalized(key),aliases.get(normalized(key),'__skip__')) for key in source}
         suggestions={key:value if value in allowed else '__skip__' for key,value in suggestions.items()}
-        sheets.append({'sheet':title,'columns':source,'allowed':allowed,'suggestions':suggestions,'sample':{key:('Masked' if title=='Identity' or 'aadhaar' in normalized(key) else value) for key,value in subset[0]['values'].items()}})
+        required=['student_code', *(['record_key'] if subset[0]['section']!='master' else [])]
+        sheets.append({'sheet':title,'required':required,'columns':source,'allowed':allowed,'suggestions':suggestions,'sample':{key:('Masked' if title=='Identity' or 'aadhaar' in normalized(key) else value) for key,value in subset[0]['values'].items()}})
     return {'sheets':sheets}
 
 

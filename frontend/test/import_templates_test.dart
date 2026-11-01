@@ -89,7 +89,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Download CSV template'), findsOneWidget);
       expect(find.text('Download Excel template'), findsOneWidget);
-      expect(find.text('Choose file & preview'), findsOneWidget);
+      expect(find.text('Choose Excel / CSV file'), findsOneWidget);
       expect(adapter.calls, isEmpty);
       expect(t.takeException(), isNull);
     },

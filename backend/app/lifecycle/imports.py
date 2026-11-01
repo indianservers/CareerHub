@@ -18,7 +18,7 @@ from .schemas import OfferInput
 from .bulk import make_preview
 router=APIRouter(prefix='/api/v1/exchange',tags=['Reviewed operational imports'])
 
-async def read_rows(file,max_rows=500):
+async def read_rows(file,max_rows=500,keep_empty=False):
     content=await file.read(2_000_001)
     if len(content)>2_000_000:raise HTTPException(413,'Import limit is 2 MB')
     try:
@@ -41,8 +41,22 @@ async def read_rows(file,max_rows=500):
         else:raise ValueError()
         if not headers or any(not isinstance(h,str) or not h.strip() for h in headers) or len(set(headers))!=len(headers) or not 1<=len(rows)<=max_rows:raise ValueError()
         if any(None in row or any(isinstance(v,str) and v.lstrip().startswith('=') for v in row.values()) for row in rows):raise ValueError()
-        return [{k:v for k,v in row.items()if v is not None and v!=''}for row in rows]
+        return rows if keep_empty else [{k:v for k,v in row.items()if v is not None and v!=''}for row in rows]
     except Exception:raise HTTPException(422,f'Use the matching CSV/XLSX template with unique headers, values only and 1–{max_rows} rows')
+
+def operational_contract(kind, source, mapping='{}'):
+    from ..import_templates import column_contract
+    if kind not in {'contacts', 'offers'}:raise HTTPException(404, 'Unknown operational import')
+    return column_contract(source, HRInput if kind == 'contacts' else OfferInput,
+        extra=['company_id'] if kind == 'contacts' else [],
+        required_extra=['company_id'] if kind == 'contacts' else [], mapping=mapping,
+        aliases={'hr_name':'full_name','name':'full_name','email':'official_email','work_email':'official_email','mobile':'business_phone'})
+
+
+@router.post('/{kind}/columns')
+async def columns(kind:str,file:UploadFile=File(...),actor=Depends(require('companies.write'))):
+    return operational_contract(kind, await read_rows(file, keep_empty=True))
+
 
 @router.get('/{kind}/template')
 async def template(kind:str,format:Literal['csv','xlsx']='csv',actor=Depends(require('companies.write'))):
@@ -55,8 +69,9 @@ async def template(kind:str,format:Literal['csv','xlsx']='csv',actor=Depends(req
     return template_response(kind+'-template',columns,format,sheet_name=kind.title(),guide=guide,notes=['Maximum 500 rows and 2 MB.', 'Only selected candidates may receive offer drafts; importing never releases or sends them.' if kind=='offers' else 'Use existing company IDs. Import non-primary contacts and review primary changes in CRM.'])
 
 @router.post('/offers/preview')
-async def offers(request:Request,drive_id:UUID=Form(...),file:UploadFile=File(...),actor=Depends(require('companies.write')),session=Depends(db)):
-    source=await read_rows(file);rows=[];errors=[]
+async def offers(request:Request,drive_id:UUID=Form(...),file:UploadFile=File(...),mapping:str=Form('{}'),actor=Depends(require('companies.write')),session=Depends(db)):
+    from ..import_templates import mapped_rows
+    source=await read_rows(file,keep_empty=True);source=mapped_rows(source,operational_contract('offers',source,mapping));rows=[];errors=[]
     for n,row in enumerate(source,2):
         try:rows.append(OfferInput.model_validate(row).model_dump(mode='json'))
         except ValidationError as error:errors.append({'row':n,'fields':[str(e['loc'][0])for e in error.errors()],'message':'Invalid fields or compensation/date consistency'})
@@ -93,8 +108,9 @@ async def apply_contact(session,actor,values,request):
     row=HR(institution_id=actor.institution_id,company_id=company_id,record_version=1,**data.model_dump());session.add(row);await session.flush();ops.audit(session,request,actor,'contact.import',row);return row
 
 @router.post('/contacts/preview')
-async def contacts(request:Request,file:UploadFile=File(...),actor=Depends(require('companies.write')),session=Depends(db)):
-    rows=await read_rows(file);errors=[];preview=[]
+async def contacts(request:Request,file:UploadFile=File(...),mapping:str=Form('{}'),actor=Depends(require('companies.write')),session=Depends(db)):
+    from ..import_templates import mapped_rows
+    source=await read_rows(file,keep_empty=True);rows=mapped_rows(source,operational_contract('contacts',source,mapping));errors=[];preview=[]
     savepoint=await session.begin_nested()
     try:
         for n,values in enumerate(rows,2):

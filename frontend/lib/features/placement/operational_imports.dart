@@ -9,7 +9,10 @@ class OperationalImportsPage extends StatefulWidget {
 class _OperationalImportsPageState extends State<OperationalImportsPage> {
   String kind = 'contacts';
   final drive = TextEditingController(), round = TextEditingController();
-  dynamic preview;
+  dynamic preview, columnInfo;
+  List<int>? fileBytes;
+  String? fileName;
+  Map<String, dynamic> columnMapping = {};
   bool busy = false;
   String? error;
   @override
@@ -30,19 +33,59 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
       busy = true;
       error = null;
       preview = null;
+      columnInfo = null;
     });
     try {
+      fileBytes = await file.readAsBytes();
+      fileName = file.name;
+      if (kind != 'results') {
+        final result = await api.request(
+          '/v1/exchange/$kind/columns',
+          method: 'POST',
+          data: FormData.fromMap({
+            'file': MultipartFile.fromBytes(fileBytes!, filename: fileName),
+          }),
+        );
+        if (mounted) {
+          setState(() {
+            columnInfo = result;
+            columnMapping = Map<String, dynamic>.from(result['mapping']);
+          });
+        }
+        return;
+      }
       final form = FormData.fromMap({
-        'file': MultipartFile.fromBytes(
-          await file.readAsBytes(),
-          filename: file.name,
-        ),
+        'file': MultipartFile.fromBytes(fileBytes!, filename: fileName),
         if (kind != 'contacts') 'drive_id': drive.text.trim(),
       });
       final path = kind == 'results'
           ? '$lifecycleRoot/results/import-preview'
           : '/v1/exchange/$kind/preview';
       final data = await api.request(path, method: 'POST', data: form);
+      if (mounted) setState(() => preview = data);
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> validateMapping() async {
+    setState(() {
+      busy = true;
+      error = null;
+      preview = null;
+    });
+    try {
+      final data = await api.request(
+        '/v1/exchange/$kind/preview',
+        method: 'POST',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes(fileBytes!, filename: fileName),
+          'mapping': jsonEncode(columnMapping),
+          if (kind != 'contacts') 'drive_id': drive.text.trim(),
+        }),
+      );
       if (mounted) setState(() => preview = data);
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
@@ -107,6 +150,8 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
             : (v) => setState(() {
                 kind = v!;
                 preview = null;
+                columnInfo = null;
+                fileBytes = null;
                 error = null;
               }),
       ),
@@ -115,6 +160,8 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
           padding: const EdgeInsets.only(top: 16),
           child: TextField(
             controller: drive,
+            enabled: !busy,
+            onChanged: (_) => setState(() => preview = null),
             decoration: const InputDecoration(
               labelText: 'Recruitment drive ID',
               helperText: 'Copy the drive ID from the drive workspace.',
@@ -148,10 +195,49 @@ class _OperationalImportsPageState extends State<OperationalImportsPage> {
           ),
           FilledButton(
             onPressed: busy ? null : upload,
-            child: const Text('Upload and preview CSV/XLSX'),
+            child: Text(
+              kind == 'results'
+                  ? 'Upload and preview CSV/XLSX'
+                  : 'Choose Excel / CSV file',
+            ),
           ),
         ],
       ),
+      if (columnInfo != null)
+        Panel(
+          'Match uploaded columns',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(fileName ?? ''),
+              ImportColumnMapper(
+                columns: columnInfo['columns'],
+                fields: columnInfo['template_fields'],
+                requiredFields: columnInfo['required_fields'],
+                samples: Map<String, dynamic>.from(columnInfo['sample']),
+                mapping: columnMapping,
+                enabled: !busy,
+                onChanged: (source, target) => setState(() {
+                  columnMapping[source] = target;
+                  preview = null;
+                }),
+              ),
+              FilledButton.icon(
+                onPressed:
+                    busy ||
+                        !ImportColumnMapper.isValid(
+                          columnMapping,
+                          columnInfo['required_fields'],
+                        ) ||
+                        (kind != 'contacts' && drive.text.trim().isEmpty)
+                    ? null
+                    : validateMapping,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Validate mapped data & preview'),
+              ),
+            ],
+          ),
+        ),
       if (busy)
         const Padding(
           padding: EdgeInsets.all(16),

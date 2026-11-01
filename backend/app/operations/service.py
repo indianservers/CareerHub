@@ -128,10 +128,21 @@ async def lock_calendar(session,actor):
     await session.scalar(select(Institution).where(Institution.id==actor.institution_id).with_for_update())
 
 
-async def conflicts(session,actor,starts,ends,resources,coordinator=None,exclude=None,drive_id=None):
+async def conflicts(session,actor,starts,ends,resources,coordinator=None,exclude=None,drive_id=None,hr_contact_id=None):
     query=select(CalendarEvent).where(CalendarEvent.institution_id==actor.institution_id,CalendarEvent.status!='cancelled',CalendarEvent.starts_at<ends,CalendarEvent.ends_at>starts)
     if exclude: query=query.where(CalendarEvent.id!=exclude)
     candidates=(await session.scalars(query)).all()
+    # An HR person may have several employer associations; compare identity,
+    # not just the contact row, when preventing double bookings.
+    target_event=await session.get(CalendarEvent,exclude) if exclude else None
+    target_drive=await session.get(Drive,drive_id) if drive_id else None
+    target_hr=hr_contact_id or (target_event.hr_contact_id if target_event else None) or (target_drive.hr_contact_id if target_drive else None)
+    drive_rows=(await session.scalars(select(Drive).where(Drive.institution_id==actor.institution_id,Drive.id.in_([row.drive_id for row in candidates if row.drive_id])))).all() if candidates else []
+    drive_hr={row.id:row.hr_contact_id for row in drive_rows}
+    hr_ids={value for value in [target_hr,*[row.hr_contact_id or drive_hr.get(row.drive_id) for row in candidates]] if value}
+    contacts=(await session.scalars(select(HR).where(HR.institution_id==actor.institution_id,HR.id.in_(hr_ids)))).all() if hr_ids else []
+    identities={row.id:row.person_id or row.id for row in contacts}
+    target_identity=identities.get(target_hr)
     participants={}
     if drive_id and candidates:
         from collections import defaultdict
@@ -140,7 +151,7 @@ async def conflicts(session,actor,starts,ends,resources,coordinator=None,exclude
         applications=(await session.execute(select(JobRole.drive_id,Application.student_id).join(JobRole,JobRole.id==Application.job_role_id).where(JobRole.drive_id.in_(drive_ids),Application.institution_id==actor.institution_id,Application.status.not_in(['rejected','withdrawn'])))).all()
         selected=(await session.execute(select(JobRole.drive_id,ShortlistMember.student_id).join(Shortlist,Shortlist.id==ShortlistMember.shortlist_id).join(JobRole,JobRole.id==Shortlist.job_role_id).where(JobRole.drive_id.in_(drive_ids),ShortlistMember.institution_id==actor.institution_id,ShortlistMember.removed==False))).all()
         for group,id in [*applications,*selected]:participants[group].add(id)
-    return [row for row in candidates if set(row.resource_ids)&set(resources) or (coordinator and row.coordinator_id==coordinator) or (drive_id and participants.get(drive_id,set())&participants.get(row.drive_id,set()))]
+    return [row for row in candidates if (target_identity and identities.get(row.hr_contact_id or drive_hr.get(row.drive_id))==target_identity) or set(row.resource_ids)&set(resources) or (coordinator and row.coordinator_id==coordinator) or (drive_id and participants.get(drive_id,set())&participants.get(row.drive_id,set()))]
 
 
 async def validate_event(session,actor,data,drive):

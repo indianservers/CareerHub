@@ -106,3 +106,38 @@ def structured_values(row, model):
             except ValueError:
                 raise ValueError(f'{key} must contain valid JSON as described in the template')
     return result
+
+
+def column_contract(source, model, *, extra=(), required_extra=(), aliases=None, mapping='{}'):
+    """Describe and apply a reviewed, one-to-one source-column mapping."""
+    columns = list(dict.fromkeys(key for row in source for key in row))
+    allowed = [*extra, *model.model_fields]
+    required = [*required_extra, *model.model_json_schema().get('required', [])]
+    normalize = lambda value: ''.join(c for c in value.lower() if c.isalnum())
+    lookup = {normalize(key): key for key in allowed}
+    lookup.update({normalize(key): value for key, value in (aliases or {}).items() if value in allowed})
+    try:
+        supplied = json.loads(mapping)
+        if not isinstance(supplied, dict) or any(key not in columns or not isinstance(value, str) or value not in ['', *allowed] for key, value in supplied.items()):
+            raise ValueError()
+        mapped = {}
+        used = {value for value in supplied.values() if value}
+        for key in columns:
+            suggestion = lookup.get(normalize(key), '')
+            mapped[key] = supplied[key] if key in supplied else suggestion if suggestion not in used else ''
+            if mapped[key]: used.add(mapped[key])
+        targets = [value for value in mapped.values() if value]
+        if len(targets) != len(set(targets)):
+            raise ValueError()
+    except (ValueError, TypeError):
+        raise HTTPException(422, 'Map each input column to one unique template field; ignore unused columns')
+    return {
+        'columns': columns, 'mapping': mapped, 'template_fields': allowed,
+        'required_fields': required,
+        'sample': {key: next((row[key] for row in source if row.get(key) not in (None, '')), '') for key in columns},
+    }
+
+
+def mapped_rows(source, contract):
+    mapping = contract['mapping']
+    return [{mapping[key]: value for key, value in row.items() if mapping.get(key) and value not in (None, '')} for row in source]

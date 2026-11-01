@@ -17,6 +17,7 @@ import 'core/api/client.dart';
 import 'core/api/platform.dart';
 
 part 'core/widgets/widgets.dart';
+part 'shared/import_column_mapper.dart';
 part 'features/auth/login_page.dart';
 part 'app/shell.dart';
 part 'shared/ruhi_launcher.dart';

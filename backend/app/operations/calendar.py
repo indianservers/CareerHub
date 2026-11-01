@@ -90,7 +90,7 @@ async def events(date_from:datetime|None=None,date_to:datetime|None=None,company
 async def create_event(data:CalendarInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
     values=svc.values(data.model_dump());drive=await svc.get(session,Drive,values['drive_id'],actor)
     await svc.lock_calendar(session,actor);await svc.validate_event(session,actor,values,drive)
-    collisions=await svc.conflicts(session,actor,values['starts_at'],values['ends_at'],values['resource_ids'],values.get('coordinator_id'),drive_id=drive.id)
+    collisions=await svc.conflicts(session,actor,values['starts_at'],values['ends_at'],values['resource_ids'],values.get('coordinator_id'),drive_id=drive.id,hr_contact_id=values.get('hr_contact_id'))
     from .calendar_workspace import planning_conflicts
     collisions = [svc.raw(row) for row in collisions] + await planning_conflicts(session,actor,values['starts_at'],values['ends_at'],values['resource_ids'],values.get('coordinator_id'),values.get('department_ids'))
     if collisions:raise HTTPException(409,{'message':'Venue, resource or coordinator conflict','conflicts':collisions})
