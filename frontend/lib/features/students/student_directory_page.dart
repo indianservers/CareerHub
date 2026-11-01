@@ -5,14 +5,17 @@ const directoryInk = Color(0xFF102448),
     directoryLine = Color(0xFFE2EAF5);
 const directoryApi = '/v1/student-directory';
 final directoryScrollPositions = <String, double>{};
+final directoryReturnStates = <String, Map<String, dynamic>>{};
 
 class StudentDirectoryPage extends StatefulWidget {
   final String? urlState;
   final String initialView;
+  final String routePath;
   const StudentDirectoryPage({
     super.key,
     this.urlState,
     this.initialView = 'grid',
+    this.routePath = '/students',
   });
   @override
   State<StudentDirectoryPage> createState() => _StudentDirectoryPageState();
@@ -49,17 +52,26 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   bool editingFilters = false;
   StateSetter? refreshFilterPanel;
   String category = 'All';
+  bool showInsights = false;
+  Map<String, dynamic> queueCounts = {};
+  int filterPreviewGeneration = 0;
+  int? filterPreviewCount;
+  final filterCountSignal = ValueNotifier<int?>(null);
+  String? filterPreviewError;
   final workspaceSelection = GridSelectionController();
   Set<String> get selected => workspaceSelection.ids;
   Set<String> get excluded => workspaceSelection.excluded;
   Timer? debounce;
   CancelToken? requestToken;
   static const labels = {
+    'needs_verification': 'Pending verification',
+    'academic_filters': 'Academic rules · AND / OR',
     'missing_fields': 'Missing information',
     'department_ids': 'Department',
     'course_ids': 'Degree / programme',
     'branches': 'Branch',
     'batch_ids': 'Batch',
+    'graduation_years': 'Graduation year',
     'study_years': 'Study year',
     'semesters': 'Semester',
     'min_cgpa': 'CGPA min',
@@ -74,6 +86,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     'education_gap': 'Education gap',
     'skills': 'Skills',
     'certifications': 'Certifications',
+    'student_status': 'Student status',
     'placement_status': 'Placement status',
     'preferred_roles': 'Preferred role',
     'preferred_locations': 'Preferred location',
@@ -161,16 +174,22 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       !(value is List && value.isEmpty);
   List<String> get activeKeys =>
       labels.keys.where((key) => active(state[key])).toList();
+  void refreshDirectory(VoidCallback action) => setState(action);
+
   @override
   void initState() {
     super.initState();
     workspaceSelection.addListener(selectionUpdated);
     restore(widget.urlState);
-    if (widget.urlState == null) state['view'] = widget.initialView;
+    if (widget.urlState == null && !state.containsKey('restored_view')) {
+      state['view'] = widget.initialView;
+    }
+    state.remove('restored_view');
     resultsScroll = ScrollController(
       initialScrollOffset: directoryScrollPositions[scrollKey] ?? 0,
     );
     load();
+    loadWorkQueues();
     WidgetsBinding.instance.addPostFrameCallback((_) => writeUrl());
   }
 
@@ -182,6 +201,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       }
       directoryScrollPositions[scrollKey] = resultsScroll.offset;
     }
+    filterCountSignal.dispose();
     resultsScroll.dispose();
     workspaceSelection.removeListener(selectionUpdated);
     workspaceSelection.dispose();
@@ -257,7 +277,27 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     if (state['view'] == '360' && MediaQuery.sizeOf(context).width >= 1000) {
       setState(() => focusedStudent = id);
     } else {
-      showStudentGridPreview(context, id);
+      showResponsivePanel<void>(
+        context: context,
+        title: 'Student quick preview',
+        body: (panel) => StudentWorkspacePreview(
+          studentId: id,
+          onOpenFull: () {
+            Navigator.pop(panel);
+            profile(id, 'overview');
+          },
+          onOpenSection: (section) {
+            Navigator.pop(panel);
+            profile(id, section);
+          },
+        ),
+        actions: (panel) => [
+          TextButton(
+            onPressed: () => Navigator.pop(panel),
+            child: const Text('Back to students'),
+          ),
+        ],
+      );
     }
   }
 
@@ -265,6 +305,11 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     controlRevision++;
     state = {'page': 1, 'size': 25, 'sort': 'name', 'view': 'list'};
     try {
+      if (value == null &&
+          directoryReturnStates.containsKey('${api.user?['id']}')) {
+        state = directoryReturnStates.remove('${api.user?['id']}')!;
+        state['restored_view'] = true;
+      }
       if (value != null) {
         final parsed = jsonDecode(value);
         if (parsed is Map) {
@@ -282,7 +327,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     if (!mounted) return;
     final router = GoRouter.maybeOf(context);
     if (router != null && router.routeInformationProvider.value.uri.hasQuery) {
-      router.replace('/students');
+      router.replace(widget.routePath);
     }
   }
 
@@ -371,6 +416,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
         }
         if (value == null) controlRevision++;
       });
+      previewFilterCount();
       refreshFilterPanel?.call(() {});
       return;
     }
@@ -409,6 +455,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           if (search.text.isNotEmpty) 'q': search.text,
         },
       );
+      previewFilterCount();
       controlRevision++;
       refreshFilterPanel?.call(() {});
       return;
@@ -440,6 +487,8 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     final original = Map<String, dynamic>.from(jsonDecode(jsonEncode(state)));
     debounce?.cancel();
     editingFilters = true;
+    filterPreviewCount = data?['total'];
+    filterCountSignal.value = filterPreviewCount;
     final applied = await showResponsivePanel<bool>(
       context: context,
       title: 'Student filters',
@@ -451,9 +500,18 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       ),
       actions: (panel) => [
         TextButton(onPressed: reset, child: const Text('Clear')),
-        FilledButton(
-          onPressed: () => Navigator.pop(panel, true),
-          child: const Text('Apply filters'),
+        ValueListenableBuilder<int?>(
+          valueListenable: filterCountSignal,
+          builder: (_, count, child) => FilledButton(
+            onPressed: count == null ? null : () => Navigator.pop(panel, true),
+            child: Text(
+              count == null
+                  ? (filterPreviewError == null
+                        ? 'Counting students…'
+                        : 'Correct filter values')
+                  : 'Show $count students',
+            ),
+          ),
         ),
       ],
     );
@@ -514,31 +572,39 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   }
 
   Future<void> export({bool all = false}) async {
-    final configuration = await directoryExportOptions(all);
+    final exportScope = await chooseExportScope();
+    if (exportScope == null || !mounted) return;
+    final configuration = await directoryExportOptions(
+      exportScope != 'selected',
+    );
     if (configuration == null || !mounted) return;
     setState(() => state['export_layout'] = configuration);
     setState(() => actionBusy = true);
     try {
       dynamic scope = selection;
-      if (all) {
+      if (exportScope != 'selected') {
         final snapshot = await api.request(
           '$directoryApi/snapshots',
           method: 'POST',
-          data: state,
+          data: exportScope == 'institution' ? <String, dynamic>{} : state,
         );
         scope = {'snapshot_id': snapshot['id']};
       }
-      final bytes = await api.request(
-        '$directoryApi/export',
+      await api.request(
+        '$directoryApi/export-jobs',
         method: 'POST',
         data: {...Map<String, dynamic>.from(scope), ...configuration},
-        responseType: ResponseType.bytes,
       );
-      await saveDownload(
-        List<int>.from(bytes),
-        'career-hub-students.${configuration['format']}',
-      );
-      if (mounted) toast(context, 'Student export downloaded.');
+      if (mounted) {
+        toast(
+          context,
+          'Export queued. Continue working; open Export history to download when ready.',
+        );
+        showDialog<void>(
+          context: context,
+          builder: (_) => const DirectoryExportHistory(),
+        );
+      }
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     } finally {
@@ -704,12 +770,12 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
         context: context,
         builder: (c) => StatefulBuilder(
           builder: (c, update) => AlertDialog(
-            title: const Text('Saved searches'),
+            title: const Text('Saved Views'),
             content: SizedBox(
               width: 520,
               child: (response['items'] as List).isEmpty
                   ? const Text(
-                      'No saved searches yet. Save your current filters to find them here.',
+                      'No saved views yet. Save filters, sorting and columns together.',
                     )
                   : ListView(
                       shrinkWrap: true,
@@ -737,7 +803,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       IconButton(
-                                        tooltip: 'Rename search',
+                                        tooltip: 'Rename view',
                                         icon: const Icon(
                                           Icons.edit_outlined,
                                           size: 18,
@@ -745,7 +811,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                         onPressed: () async {
                                           final ok = await showEditor(
                                             context,
-                                            'Rename search',
+                                            'Rename view',
                                             const [
                                               FieldSpec(
                                                 'name',
@@ -767,7 +833,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                         },
                                       ),
                                       IconButton(
-                                        tooltip: 'Delete saved search',
+                                        tooltip: 'Delete saved view',
                                         icon: const Icon(
                                           Icons.delete_outline,
                                           size: 18,
@@ -813,6 +879,13 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   }
 
   Map<String, String> optionsFor(String key) {
+    if (key == 'student_status') {
+      return const {
+        'active': 'Active',
+        'passed': 'Passed',
+        'discontinued': 'Discontinued',
+      };
+    }
     if (key == 'rule_version_id') {
       return {
         for (final rule in options?['eligibility_rules'] ?? [])
@@ -967,7 +1040,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     if (chosen != null) {
       change(
         key,
-        ['study_years', 'semesters'].contains(key)
+        ['study_years', 'semesters', 'graduation_years'].contains(key)
             ? chosen.map(int.parse).toList()
             : chosen,
         immediate: true,
@@ -1148,6 +1221,18 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
               ),
             ],
           ),
+          if (editingFilters) ...[
+            if (filterPreviewError != null)
+              Text(
+                filterPreviewError!,
+                style: const TextStyle(color: Colors.red),
+              ),
+            Text(
+              filterPreviewCount == null
+                  ? 'Counting matching students…'
+                  : '$filterPreviewCount matching students',
+            ),
+          ],
           const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
@@ -1179,6 +1264,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
               multi('course_ids'),
               multi('branches'),
               multi('batch_ids'),
+              multi('graduation_years'),
               multi('study_years'),
               multi('semesters'),
             ]),
@@ -1259,13 +1345,25 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           ]),
           filterGroup('Personal', [multi('cities'), multi('residence')]),
           filterGroup('Verification', [
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Needs profile, academic or document verification',
+              ),
+              value: state['needs_verification'] == true,
+              onChanged: (value) => change(
+                'needs_verification',
+                value == true ? true : null,
+                immediate: true,
+              ),
+            ),
             numeric('min_completion'),
             numeric('max_completion'),
             single('documents'),
           ]),
           filterGroup('Custom filters', [
             TextButton.icon(
-              onPressed: advancedDirectoryFilters,
+              onPressed: academicDirectoryFilters,
               icon: const Icon(Icons.account_tree_outlined, size: 16),
               label: const Text('Nested AND / OR criteria'),
             ),
@@ -1275,7 +1373,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                 child: const Text('Clear custom criteria'),
               ),
           ]),
-          filterGroup('Saved filters', [
+          filterGroup('Saved Views', [
             TextButton(
               onPressed: savedSearches,
               child: const Text('Open saved views'),
@@ -1323,17 +1421,27 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
   );
   Widget summaryCards(double width) {
     final entries = [
-      ('Total students', 'total', Icons.people_outline, directoryAccent),
+      ('Total Students', 'total', Icons.people_outline, directoryAccent),
       (
-        'Placement-ready',
-        'ready',
-        Icons.check_circle_outline,
-        const Color(0xFF00A889),
+        'Active Students',
+        'active',
+        Icons.person_outline,
+        const Color(0xFF079669),
       ),
-      ('Active backlogs', 'backlogs', Icons.schedule, const Color(0xFFF49A00)),
-      ('Placed', 'placed', Icons.work_outline, const Color(0xFF6735FF)),
+      (
+        'Departments',
+        'departments',
+        Icons.account_balance_outlined,
+        const Color(0xFF6941F5),
+      ),
+      ('Batches', 'batches', Icons.layers_outlined, const Color(0xFFB54708)),
+      ('Placement Ready', 'ready', Icons.star_outline, const Color(0xFF008768)),
     ];
-    final n = width < 640 ? 2 : 4;
+    final n = width < 640
+        ? 2
+        : width < 1000
+        ? 3
+        : 5;
     return Wrap(
       spacing: 12,
       runSpacing: 12,
@@ -1348,19 +1456,19 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   ? 'Overall students with released, viewed, accepted or joined offers.'
                   : 'Overall institution total, before directory filters.',
               child: Container(
-                constraints: const BoxConstraints(minHeight: 72),
+                constraints: BoxConstraints(minHeight: width < 640 ? 64 : 92),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: e.$4.withValues(alpha: .045),
                   border: Border.all(color: directoryLine),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   children: [
                     CircleAvatar(
-                      radius: 16,
+                      radius: width < 640 ? 16 : 25,
                       backgroundColor: e.$4.withValues(alpha: .08),
-                      child: Icon(e.$3, color: e.$4, size: 18),
+                      child: Icon(e.$3, color: e.$4, size: 25),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -1383,7 +1491,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                 ? '—'
                                 : workspaceCount(data['overall'][e.$2]),
                             style: const TextStyle(
-                              fontSize: 22,
+                              fontSize: 25,
                               fontWeight: FontWeight.w700,
                               color: directoryInk,
                             ),
@@ -1603,8 +1711,13 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           );
   }
 
-  String directoryLocation() =>
-      '/students?${Uri(queryParameters: {'state': jsonEncode(state)}).query}';
+  String directoryLocation() {
+    directoryReturnStates['${api.user?['id']}'] = Map<String, dynamic>.from(
+      jsonDecode(jsonEncode(state)),
+    );
+    return widget.routePath;
+  }
+
   void profile(String id, [String section = 'master']) => context.go(
     '/students/$id?${Uri(queryParameters: {'section': section, 'returnTo': directoryLocation()}).query}',
   );
@@ -1641,7 +1754,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             ),
           ),
         );
-  Widget student(dynamic row) => InkWell(
+  Widget student(dynamic row, {bool contacts = true}) => InkWell(
     onTap: () => previewStudent(row['id']),
     child: Row(
       children: [
@@ -1655,13 +1768,20 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
               Text(
                 row['name'],
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: directoryInk,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
+              if (contacts)
+                Text(
+                  listContactText(row),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10, color: muted),
+                ),
               const SizedBox(height: 4),
               Text(
                 '${text(row['student_code'], missing: row['roll_number'])}  ·  ${text(row['department'])} · ${text(row['graduation_year'], missing: text(row['batch']))}',
@@ -1791,6 +1911,8 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           if (v == 'projects') {
             final details = projectDetailsCell(row);
             if (details is InkWell) details.onTap?.call();
+          } else if (v == 'eligibility') {
+            explainEligibility(row['id']);
           } else if (v == 'linkedin') {
             discoveryOpenUrl(context, '${row['linkedin_url']}');
           } else {
@@ -1798,6 +1920,11 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           }
         },
         itemBuilder: (_) => [
+          if (api.can('companies.read'))
+            const PopupMenuItem(
+              value: 'eligibility',
+              child: Text('Explain eligibility'),
+            ),
           if ((row['project_count'] as num? ?? 0) > 0)
             const PopupMenuItem(
               value: 'projects',
@@ -2106,8 +2233,11 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
               ),
               for (final (index, row) in rows.indexed)
                 Container(
-                  height: 72,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  constraints: const BoxConstraints(minHeight: 104),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: rowSelected(row['id'])
                         ? const Color(0xFFEDF4FF)
@@ -2214,6 +2344,10 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                   status(row),
                 ],
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: ListContactDetails(row),
             ),
             Align(alignment: Alignment.centerRight, child: rowActions(row)),
           ],
@@ -2382,7 +2516,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             ),
             Flexible(
               child: Text(
-                '$selectionCount students selected${snapshotId != null ? ' · all-matching snapshot' : ''}',
+                '$selectionCount students selected · ${snapshotId != null ? 'all matching results${excluded.isEmpty ? '' : ', ${excluded.length} excluded'}' : 'individual selection across pages'}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
@@ -2414,6 +2548,11 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                     icon: const Icon(Icons.star_outline, size: 17),
                     label: const Text('Shortlist'),
                   ),
+                OutlinedButton.icon(
+                  onPressed: reviewStudentSelection,
+                  icon: const Icon(Icons.checklist),
+                  label: const Text('Review selection'),
+                ),
                 if (api.can('reports.read'))
                   OutlinedButton.icon(
                     onPressed: actionBusy ? null : () => export(),
@@ -2469,6 +2608,24 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final preset in [
+                    'Contact details',
+                    'Academic review',
+                    'Placement readiness',
+                  ])
+                    ActionChip(
+                      label: Text(preset),
+                      onPressed: () {
+                        applyColumnPreset(preset);
+                        Navigator.pop(c);
+                      },
+                    ),
+                ],
+              ),
               for (final key in [
                 'student',
                 'academics',
@@ -2540,7 +2697,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     backgroundColor: const Color(0xFFDDEBFF),
     side: BorderSide.none,
     label: Text(
-      '${labels[key]}: ${optionsFor(key)['$value'] ?? choices[key]?[value] ?? value}',
+      filterChipLabel(key, value),
       style: const TextStyle(fontSize: 11, color: directoryAccent),
     ),
     onDeleted: () {
@@ -2553,75 +2710,15 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
     },
   );
   Widget results(double width) => SingleChildScrollView(
-    controller: resultsScroll,
+    controller: width < 700 ? null : resultsScroll,
+    primary: false,
+    physics: width < 700 ? const NeverScrollableScrollPhysics() : null,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (selectionCount > 0 && MediaQuery.sizeOf(context).width < 700)
           bulkToolbar(),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            SizedBox(
-              width: width < 700
-                  ? math.max(120, width - 108)
-                  : width > 900
-                  ? width - 285
-                  : width,
-              child: WorkspaceSearchField(
-                controller: search,
-                focusNode: directorySearchFocus,
-                loading: loading,
-                label: 'Search students',
-                hint: 'Search by name, roll number, email or skill…',
-                onChanged: (v) => change('q', v),
-                onSubmitted: (_) => fetch(),
-              ),
-            ),
-            if (width < 700)
-              IconButton(
-                tooltip: 'Filters (${activeKeys.length})',
-                onPressed: openMobileFilters,
-                icon: Badge(
-                  isLabelVisible: activeKeys.isNotEmpty,
-                  label: Text('${activeKeys.length}'),
-                  child: const Icon(Icons.tune),
-                ),
-              )
-            else
-              OutlinedButton.icon(
-                onPressed: savedSearches,
-                icon: const Icon(Icons.bookmark_border, size: 17),
-                label: const Text('Saved searches'),
-              ),
-            if (width < 700)
-              PopupMenuButton<String>(
-                tooltip: 'Saved filters',
-                onSelected: (value) {
-                  if (value == 'save') {
-                    saveSearch();
-                  } else {
-                    savedSearches();
-                  }
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'saved', child: Text('Saved filters')),
-                  PopupMenuItem(
-                    value: 'save',
-                    child: Text('Save current filters'),
-                  ),
-                ],
-                icon: const Icon(Icons.bookmarks_outlined),
-              )
-            else
-              OutlinedButton.icon(
-                onPressed: saveSearch,
-                icon: const Icon(Icons.save_outlined, size: 17),
-                label: const Text('Save search'),
-              ),
-          ],
-        ),
+        directoryToolbar(width),
         if (activeKeys.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -2638,158 +2735,191 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             ),
           ),
         const SizedBox(height: 14),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
+        ExpansionTile(
+          dense: true,
+          tilePadding: EdgeInsets.zero,
+          title: Text(
+            '${data?['total'] ?? 0} students · Directory tools',
+            style: const TextStyle(fontSize: 12, color: muted),
+          ),
           children: [
-            RichText(
-              text: TextSpan(
-                style: const TextStyle(color: directoryInk, fontSize: 12),
-                children: [
-                  TextSpan(
-                    text: loading
-                        ? 'Updating results…'
-                        : '${workspaceCount(data?['total'] ?? 0)} matching students ',
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  TextSpan(
-                    text: data == null
-                        ? ''
-                        : 'of ${workspaceCount(data['overall']['total'])} students',
-                    style: const TextStyle(color: muted, fontSize: 11),
-                  ),
-                ],
-              ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Work queues', style: TextStyle(fontSize: 12)),
+              children: [workQueueStrip()],
             ),
             Wrap(
-              spacing: 8,
+              alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
-                SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  emptySelectionAllowed: true,
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11)),
-                  ),
-                  segments: const [
-                    ButtonSegment(
-                      value: 'grid',
-                      icon: Icon(Icons.format_list_bulleted, size: 15),
-                      label: Text('Grid'),
-                    ),
-                    ButtonSegment(
-                      value: 'cards',
-                      icon: Icon(Icons.grid_view_outlined, size: 15),
-                      label: Text('Cards'),
-                    ),
-                  ],
-                  selected:
-                      [
-                        'grid',
-                        'cards',
-                        'list',
-                      ].contains(state['view'] ?? 'grid')
-                      ? {
-                          state['view'] == 'list'
-                              ? 'grid'
-                              : state['view'] ?? 'grid',
-                        }
-                      : <String>{},
-                  onSelectionChanged: (values) {
-                    if (values.isNotEmpty) {
-                      switchDirectoryView(values.first);
-                    }
-                  },
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Additional workspace views',
-                  icon: const Icon(
-                    Icons.dashboard_customize_outlined,
-                    size: 18,
-                  ),
-                  onSelected: (value) {
-                    switchDirectoryView(value);
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'compact',
-                      child: Text('Compact list'),
-                    ),
-                    PopupMenuItem(
-                      value: 'board',
-                      child: Text('Recruitment board'),
-                    ),
-                    PopupMenuItem(value: 'analytics', child: Text('Analytics')),
-                    PopupMenuItem(value: '360', child: Text('Student 360')),
-                  ],
-                ),
-                SizedBox(
-                  width: 145,
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey(state['sort']),
-                    initialValue: state['sort'] ?? 'name',
-                    isExpanded: true,
-                    style: const TextStyle(fontSize: 11, color: directoryInk),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 9,
+                RichText(
+                  text: TextSpan(
+                    style: const TextStyle(color: directoryInk, fontSize: 12),
+                    children: [
+                      TextSpan(
+                        text: loading
+                            ? 'Updating results…'
+                            : '${workspaceCount(data?['total'] ?? 0)} matching students ',
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'name',
-                        child: Text('Name: A to Z'),
-                      ),
-                      DropdownMenuItem(
-                        value: '-name',
-                        child: Text('Name: Z to A'),
-                      ),
-                      DropdownMenuItem(
-                        value: '-cgpa',
-                        child: Text('CGPA: High to low'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'cgpa',
-                        child: Text('CGPA: Low to high'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'backlogs',
-                        child: Text('Backlogs: Low first'),
-                      ),
-                      DropdownMenuItem(
-                        value: '-completion',
-                        child: Text('Completion: High first'),
-                      ),
-                      DropdownMenuItem(
-                        value: '-created_at',
-                        child: Text('Newest first'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'student_code',
-                        child: Text('Student ID'),
+                      TextSpan(
+                        text: data == null
+                            ? ''
+                            : 'of ${workspaceCount(data['overall']['total'])} students',
+                        style: const TextStyle(color: muted, fontSize: 11),
                       ),
                     ],
-                    onChanged: (v) => change('sort', v, immediate: true),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Configure columns',
-                  onPressed: columnsDialog,
-                  icon: const Icon(Icons.view_column_outlined, size: 19),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      emptySelectionAllowed: true,
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        textStyle: WidgetStatePropertyAll(
+                          TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      segments: const [
+                        ButtonSegment(
+                          value: 'grid',
+                          icon: Icon(Icons.format_list_bulleted, size: 15),
+                          label: Text('Grid'),
+                        ),
+                        ButtonSegment(
+                          value: 'cards',
+                          icon: Icon(Icons.grid_view_outlined, size: 15),
+                          label: Text('Cards'),
+                        ),
+                      ],
+                      selected:
+                          [
+                            'grid',
+                            'cards',
+                            'list',
+                          ].contains(state['view'] ?? 'grid')
+                          ? {
+                              state['view'] == 'list'
+                                  ? 'grid'
+                                  : state['view'] ?? 'grid',
+                            }
+                          : <String>{},
+                      onSelectionChanged: (values) {
+                        if (values.isNotEmpty) {
+                          switchDirectoryView(values.first);
+                        }
+                      },
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Additional workspace views',
+                      icon: const Icon(
+                        Icons.dashboard_customize_outlined,
+                        size: 18,
+                      ),
+                      onSelected: (value) {
+                        switchDirectoryView(value);
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'compact',
+                          child: Text('Compact list'),
+                        ),
+                        PopupMenuItem(
+                          value: 'board',
+                          child: Text('Recruitment board'),
+                        ),
+                        PopupMenuItem(
+                          value: 'analytics',
+                          child: Text('Analytics'),
+                        ),
+                        PopupMenuItem(value: '360', child: Text('Student 360')),
+                      ],
+                    ),
+                    SizedBox(
+                      width: 145,
+                      child: DropdownButtonFormField<String>(
+                        key: ValueKey(state['sort']),
+                        initialValue: state['sort'] ?? 'name',
+                        isExpanded: true,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: directoryInk,
+                        ),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 9,
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'name',
+                            child: Text('Name: A to Z'),
+                          ),
+                          DropdownMenuItem(
+                            value: '-name',
+                            child: Text('Name: Z to A'),
+                          ),
+                          DropdownMenuItem(
+                            value: '-cgpa',
+                            child: Text('CGPA: High to low'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'cgpa',
+                            child: Text('CGPA: Low to high'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'backlogs',
+                            child: Text('Backlogs: Low first'),
+                          ),
+                          DropdownMenuItem(
+                            value: '-completion',
+                            child: Text('Completion: High first'),
+                          ),
+                          DropdownMenuItem(
+                            value: '-created_at',
+                            child: Text('Newest first'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'student_code',
+                            child: Text('Student ID'),
+                          ),
+                        ],
+                        onChanged: (v) => change('sort', v, immediate: true),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () =>
+                          setState(() => showInsights = !showInsights),
+                      icon: const Icon(Icons.insights_outlined),
+                      label: Text(
+                        showInsights ? 'Hide insights' : 'Show insights',
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Configure columns',
+                      onPressed: columnsDialog,
+                      icon: const Icon(Icons.view_column_outlined, size: 19),
+                    ),
+                  ],
                 ),
               ],
             ),
+            const SizedBox(height: 14),
+            if (state['view'] == 'grid') directoryGridTools(),
           ],
         ),
-        const SizedBox(height: 14),
         if (loading) ...[
           Semantics(
             label: 'Searching students',
@@ -2844,7 +2974,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             'cards',
             'analytics',
           ].contains(state['view'] ?? 'list')) ...[
-            if (width >= 700 || state['view'] == 'analytics') insights(width),
+            if (showInsights || state['view'] == 'analytics') insights(width),
             if (state['view'] == 'analytics') directoryBreakdowns(width),
           ],
           const SizedBox(height: 14),
@@ -2909,8 +3039,10 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
             state['view'] == 'compact' || state['view'] == '360'
                 ? compactResults(width)
                 : width <
-                          (columns.contains('linkedin') ||
-                                  columns.contains('projects')
+                          (state['view'] == 'grid'
+                              ? 700
+                              : columns.contains('linkedin') ||
+                                    columns.contains('projects')
                               ? 1100
                               : 760) ||
                       state['view'] == 'cards'
@@ -2935,12 +3067,14 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
       ('Settings', Icons.settings_outlined, '/settings'),
     ],
   );
-  Future<void> importStudents() async {
+  Future<void> importStudents({bool history = false}) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => const DirectoryImportDialog(),
+      builder: (_) => DirectoryImportDialog(initialHistory: history),
     );
+    if (!mounted) return;
     await fetch();
+    await loadWorkQueues();
   }
 
   @override
@@ -3022,7 +3156,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                         padding: EdgeInsets.all(box.maxWidth < 600 ? 14 : 24),
                         child: LayoutBuilder(
                           builder: (context, workspace) {
-                            return Column(
+                            final content = Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 SizedBox(
@@ -3056,14 +3190,14 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                                 Text(
                                                   'Student Directory',
                                                   style: TextStyle(
-                                                    fontSize: 20,
+                                                    fontSize: 30,
                                                     fontWeight: FontWeight.w800,
                                                     color: directoryInk,
                                                   ),
                                                 ),
                                                 if (workspace.maxWidth >= 700)
                                                   Text(
-                                                    'Discover, filter and shortlist placement-ready talent.',
+                                                    "Manage every student's academic and career journey in one place.",
                                                     style: TextStyle(
                                                       fontSize: 13,
                                                       color: muted,
@@ -3078,7 +3212,13 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                         PopupMenuButton<String>(
                                           tooltip: 'Student actions',
                                           onSelected: (v) {
-                                            if (v == 'add') {
+                                            if (v == 'exports') {
+                                              showDialog<void>(
+                                                context: context,
+                                                builder: (_) =>
+                                                    const DirectoryExportHistory(),
+                                              );
+                                            } else if (v == 'add') {
                                               context.go('/students/add');
                                             } else if (v == 'import') {
                                               importStudents();
@@ -3120,6 +3260,11 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                                 value: 'export',
                                                 child: Text('Export'),
                                               ),
+                                            if (api.can('reports.read'))
+                                              const PopupMenuItem(
+                                                value: 'exports',
+                                                child: Text('Export history'),
+                                              ),
                                             if (canUseIntelligence)
                                               const PopupMenuItem(
                                                 value: 'fit',
@@ -3134,43 +3279,49 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                           spacing: 10,
                                           runSpacing: 8,
                                           children: [
-                                            if (canUseIntelligence)
-                                              OutlinedButton.icon(
-                                                onPressed: () {
-                                                  if (snapshotId != null) {
-                                                    ScaffoldMessenger.of(
-                                                      context,
-                                                    ).showSnackBar(
-                                                      const SnackBar(
-                                                        content: Text(
-                                                          'Choose a cohort in Company Fit; the current all-results snapshot is not transferred.',
-                                                        ),
-                                                      ),
-                                                    );
-                                                  }
-                                                  intelligenceState['cohort-navigation:${api.user?['id']}'] = {
-                                                    'cohort':
-                                                        selected.isNotEmpty &&
-                                                            snapshotId == null
-                                                        ? {
-                                                            'student_ids':
-                                                                selected
-                                                                    .toList(),
-                                                          }
-                                                        : <String, dynamic>{},
-                                                  };
-                                                  context.go(
-                                                    '/companies/fit?cohort=selected',
+                                            PopupMenuButton<String>(
+                                              tooltip: 'More student tools',
+                                              onSelected: (value) {
+                                                if (value == 'exports') {
+                                                  showDialog<void>(
+                                                    context: context,
+                                                    builder: (_) =>
+                                                        const DirectoryExportHistory(),
                                                   );
-                                                },
-                                                icon: const Icon(
-                                                  Icons.travel_explore,
-                                                  size: 17,
-                                                ),
-                                                label: const Text(
-                                                  'Find Suitable Companies',
-                                                ),
+                                                } else if (value == 'imports') {
+                                                  importStudents(history: true);
+                                                } else {
+                                                  context.go('/companies/fit');
+                                                }
+                                              },
+                                              itemBuilder: (_) => [
+                                                if (api.can('reports.read'))
+                                                  const PopupMenuItem(
+                                                    value: 'exports',
+                                                    child: Text(
+                                                      'Export history',
+                                                    ),
+                                                  ),
+                                                if (api.can('admin.write'))
+                                                  const PopupMenuItem(
+                                                    value: 'imports',
+                                                    child: Text(
+                                                      'Import history',
+                                                    ),
+                                                  ),
+                                                if (canUseIntelligence)
+                                                  const PopupMenuItem(
+                                                    value: 'fit',
+                                                    child: Text(
+                                                      'Find suitable companies',
+                                                    ),
+                                                  ),
+                                              ],
+                                              child: const Padding(
+                                                padding: EdgeInsets.all(12),
+                                                child: Text('More tools ▾'),
                                               ),
+                                            ),
                                             if (api.can('admin.write'))
                                               OutlinedButton.icon(
                                                 onPressed: importStudents,
@@ -3191,7 +3342,7 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                                 ),
                                                 label: const Text('Export'),
                                               ),
-                                            if (api.can('admin.write'))
+                                            if (api.can('students.write'))
                                               FilledButton.icon(
                                                 onPressed: () =>
                                                     context.go('/students/add'),
@@ -3218,60 +3369,44 @@ class _StudentDirectoryPageState extends State<StudentDirectoryPage> {
                                     ),
                                   ),
                                 const SizedBox(height: 8),
-                                if (workspace.maxWidth < 700)
-                                  ExpansionTile(
-                                    title: const Text('Student summary'),
-                                    children: [
-                                      summaryCards(workspace.maxWidth),
-                                    ],
-                                  )
-                                else
-                                  summaryCards(workspace.maxWidth),
+                                summaryCards(workspace.maxWidth),
                                 const SizedBox(height: 8),
-                                if (workspace.maxWidth >= 700)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: OutlinedButton.icon(
-                                      onPressed: () {
-                                        if (desktop) {
-                                          setState(
-                                            () => filtersVisible =
-                                                !filtersVisible,
-                                          );
-                                        } else {
-                                          openMobileFilters();
-                                        }
-                                      },
-                                      icon: const Icon(Icons.tune, size: 18),
-                                      label: Text(
-                                        '${desktop && filtersVisible ? 'Hide filters' : 'Advanced filters'} (${activeKeys.length})',
-                                      ),
+                                if (workspace.maxWidth < 700)
+                                  results(workspace.maxWidth)
+                                else
+                                  Expanded(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (desktop && filtersVisible) ...[
+                                          SizedBox(
+                                            width: 280,
+                                            child: filters(),
+                                          ),
+                                          const SizedBox(width: 14),
+                                        ],
+                                        Expanded(
+                                          child: LayoutBuilder(
+                                            builder: (_, c) =>
+                                                results(c.maxWidth),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                Expanded(
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      if (desktop && filtersVisible) ...[
-                                        SizedBox(width: 280, child: filters()),
-                                        const SizedBox(width: 14),
-                                      ],
-                                      Expanded(
-                                        child: LayoutBuilder(
-                                          builder: (_, c) =>
-                                              results(c.maxWidth),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                                 if (selectionCount > 0 && box.maxWidth >= 700)
                                   bulkToolbar(),
                                 if (actionBusy)
                                   const LinearProgressIndicator(minHeight: 2),
                               ],
                             );
+                            return workspace.maxWidth < 700
+                                ? SingleChildScrollView(
+                                    controller: resultsScroll,
+                                    child: content,
+                                  )
+                                : content;
                           },
                         ),
                       ),
@@ -3459,12 +3594,21 @@ class DirectoryComparison extends StatelessWidget {
 }
 
 class DirectoryImportDialog extends StatefulWidget {
-  const DirectoryImportDialog({super.key});
+  final bool initialHistory;
+  const DirectoryImportDialog({super.key, this.initialHistory = false});
   @override
   State<DirectoryImportDialog> createState() => _DirectoryImportDialogState();
 }
 
 class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialHistory) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => importHistory());
+    }
+  }
+
   dynamic job;
   bool busy = false;
   String? error;
@@ -3536,7 +3680,15 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
                       cells: [
                         DataCell(Text(fieldLabel(f['field']))),
                         DataCell(Text('${f['existing'] ?? 'Empty'}')),
-                        DataCell(Text('${f['incoming'] ?? 'Empty'}')),
+                        DataCell(
+                          Text(
+                            '${f['incoming'] ?? 'Empty'}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: directoryAccent,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                 ],
@@ -3572,6 +3724,13 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
       ),
     ),
   );
+  int step = 0;
+  String purpose = 'Complete profiles';
+  List<int>? uploadBytes;
+  String uploadName = '';
+  List<dynamic> mappingSheets = [];
+  final Map<String, dynamic> columnMapping = {};
+
   Future<void> preview() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
@@ -3583,22 +3742,29 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
       error = null;
     });
     try {
+      final bytes = await file.readAsBytes();
       final result = await api.request(
-        '/v1/students/import/preview',
+        '/v1/students/import/columns',
         method: 'POST',
         data: FormData.fromMap({
-          'partial_success': false,
           'csv_sheet': sheet,
-          'file': MultipartFile.fromBytes(
-            await file.readAsBytes(),
-            filename: file.name,
-          ),
+          'file': MultipartFile.fromBytes(bytes, filename: file.name),
         }),
       );
       if (mounted) {
         setState(() {
-          job = result;
+          uploadBytes = bytes;
+          uploadName = file.name;
+          mappingSheets = result['sheets'];
+          columnMapping.clear();
+          for (final entry in mappingSheets) {
+            columnMapping[entry['sheet']] = Map<String, dynamic>.from(
+              entry['suggestions'],
+            );
+          }
+          job = null;
           decisions.clear();
+          step = 1;
         });
       }
     } catch (e) {
@@ -3608,179 +3774,464 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Import complete student profiles'),
-    content: SizedBox(
-      width: 700,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Download the Excel template, fill the relevant sheets, then preview and resolve duplicates before saving. Blank cells preserve existing values. Aadhaar is masked in review and exports. Upload actual documents and photos separately in Student 360.',
-            ),
-            const SizedBox(height: 18),
-            DropdownButtonFormField<String>(
-              initialValue: sheet,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Target sheet for CSV files',
-              ),
-              items: [
-                for (final name in [
-                  'Student master',
-                  'Contacts',
-                  'Guardians',
-                  'Class 10',
-                  'Class 12',
-                  'Diploma',
-                  'Degree',
-                  'Semesters',
-                  'Subjects',
-                  'Backlogs',
-                  'Skills',
-                  'Certifications',
-                  'Addresses',
-                  'Emergency contacts',
-                  'Identity',
-                  'Academic gaps',
-                  'Languages',
-                  'Training',
-                  'Achievements',
-                  'Activities',
-                  'Projects',
-                  'Project members',
-                  'Internships',
-                  'Work experience',
-                  'Placement preferences',
-                  'Consent',
-                ])
-                  DropdownMenuItem(value: name, child: Text(name)),
-              ],
-              onChanged: (v) => setState(() => sheet = v!),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
+  Future<void> validateMappedImport() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await api.request(
+        '/v1/students/import/preview',
+        method: 'POST',
+        data: FormData.fromMap({
+          'partial_success': false,
+          'csv_sheet': sheet,
+          'mapping': jsonEncode(columnMapping),
+          'file': MultipartFile.fromBytes(uploadBytes!, filename: uploadName),
+        }),
+      );
+      if (mounted) {
+        setState(() {
+          job = result;
+          decisions.clear();
+          step = job['status'] == 'committed' ? 4 : 2;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> importHistory() async {
+    try {
+      final response = await api.request('/v1/students/import/history');
+      if (!mounted) return;
+      final chosen = await showDialog<dynamic>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Import history · your uploads'),
+          content: SizedBox(
+            width: 650,
+            height: 400,
+            child: ListView(
               children: [
-                OutlinedButton.icon(
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          try {
-                            final bytes = await api.request(
-                              '/v1/students/import/template',
-                              responseType: ResponseType.bytes,
-                            );
-                            await saveDownload(
-                              List<int>.from(bytes),
-                              'student360-template.xlsx',
-                            );
-                          } catch (e) {
-                            if (mounted) setState(() => error = errorText(e));
-                          }
-                        },
-                  icon: const Icon(Icons.download, size: 18),
-                  label: const Text('Download Excel template'),
-                ),
-                ImportTemplateButtons(
-                  path: '/v1/students/import/template',
-                  filename:
-                      'student360-${sheet.toLowerCase().replaceAll(' ', '-')}-template',
-                  query: {'sheet': sheet},
-                  formats: const ['csv'],
-                  enabled: !busy,
-                ),
-                FilledButton.icon(
-                  onPressed: busy ? null : preview,
-                  icon: const Icon(Icons.upload_file, size: 18),
-                  label: const Text('Choose file & preview'),
-                ),
+                if ((response['items'] as List).isEmpty)
+                  const Text('No imports yet.'),
+                for (final item in response['items'])
+                  ListTile(
+                    title: Text(
+                      item['summary']?['filename'] ?? 'Student import',
+                    ),
+                    subtitle: Text(
+                      'Uploaded by ${api.user?['name'] ?? 'you'} · ${item['created_at']} · ${item['status']} · ${item['summary']?['committed_rows'] ?? 0} saved · ${(item['errors'] as List).length} errors',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pop(dialog, item),
+                  ),
               ],
             ),
-            if (busy)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: LinearProgressIndicator(),
-              ),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(error!, style: const TextStyle(color: Colors.red)),
-              ),
-            if (job != null) ...[
-              const SizedBox(height: 18),
-              Text(
-                'Status: ${job['status']} · ${job['summary']?['created'] ?? 0} new · ${job['summary']?['updated'] ?? 0} updates · ${job['summary']?['skipped'] ?? 0} unchanged/skipped · ${conflicts.length} conflicts',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              if (job['status'] == 'committed')
-                Text(
-                  '${job['summary']?['committed_rows'] ?? 0} records saved successfully.',
-                ),
-              for (final conflict in conflicts) duplicateReview(conflict),
-              if (conflicts.isNotEmpty)
-                OutlinedButton.icon(
-                  onPressed:
-                      busy ||
-                          conflicts.any(
-                            (c) =>
-                                decisions[c['key']]?['action'] == null ||
-                                (c['candidates'] != null &&
-                                    decisions[c['key']]?['action'] != 'skip' &&
-                                    decisions[c['key']]?['target_id'] == null),
-                          )
-                      ? null
-                      : reviewDuplicates,
-                  icon: const Icon(Icons.fact_check_outlined),
-                  label: const Text('Apply choices & validate again'),
-                ),
-              if (conflicts.isEmpty && job['status'] != 'committed') ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Validated row preview',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                for (final row in job['summary']?['preview_rows'] ?? [])
-                  ExpansionTile(
-                    dense: true,
-                    title: Text(
-                      '${row['student_code']} · ${row['sheet']} row ${row['row']}',
-                    ),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: SelectableText(
-                          (row['values'] as Map).entries
-                              .map(
-                                (e) =>
-                                    '${fieldLabel(e.key)}: ${e.value ?? 'Empty'}',
-                              )
-                              .join('\n'),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-              for (final row in job['errors'] ?? [])
-                ListTile(
-                  dense: true,
-                  leading: const Icon(
-                    Icons.error_outline,
-                    color: Colors.red,
-                    size: 18,
-                  ),
-                  title: Text('${row['sheet']} · row ${row['row']}'),
-                  subtitle: Text('${row['error']}'),
-                ),
-              if ((job['errors'] as List? ?? []).isNotEmpty)
-                ImportErrorDownload(errors: List<dynamic>.from(job['errors'])),
-            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Close'),
+            ),
           ],
         ),
+      );
+      if (chosen != null && mounted) {
+        setState(() {
+          job = chosen;
+          decisions.clear();
+          step = chosen['status'] == 'committed' ? 4 : 2;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    }
+  }
+
+  Future<void> commitImport() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await api.request(
+        '/v1/students/import/commit',
+        method: 'POST',
+        data: {'job_id': job['id']},
+      );
+      if (mounted) {
+        setState(() {
+          job = result;
+          step = result['status'] == 'committed' ? 4 : 2;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  String importIssueText(dynamic issue) {
+    if (issue is List) return issue.map(importIssueText).join('\n');
+    if (issue is Map) {
+      return '${fieldLabel('${issue['field'] ?? 'Record'}')}: ${issue['message'] ?? issue['msg'] ?? issue}';
+    }
+    return '$issue';
+  }
+
+  Widget importIssues() {
+    final groups = <String, List<dynamic>>{};
+    for (final issue in job?['errors'] ?? []) {
+      final message = importIssueText(issue['error']);
+      final category = message.toLowerCase().contains('required')
+          ? 'Missing required values'
+          : message.toLowerCase().contains('reference')
+          ? 'Invalid references'
+          : 'Invalid values';
+      groups.putIfAbsent(category, () => []).add(issue);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final entry in groups.entries)
+          ExpansionTile(
+            initiallyExpanded: true,
+            title: Text('${entry.key} (${entry.value.length})'),
+            children: [
+              for (final issue in entry.value)
+                ListTile(
+                  title: Text('${issue['sheet']} · row ${issue['row']}'),
+                  subtitle: Text(
+                    '${importIssueText(issue['error'])}\nCorrect the indicated field in your source file, then upload it again.',
+                  ),
+                ),
+            ],
+          ),
+        if (groups.isNotEmpty) ...[
+          ImportErrorDownload(errors: List<dynamic>.from(job['errors'])),
+          TextButton(
+            onPressed: () async {
+              try {
+                final bytes = await api.request(
+                  '/v1/students/import/${job['id']}/failed-rows',
+                  responseType: ResponseType.bytes,
+                );
+                await saveDownload(
+                  List<int>.from(bytes),
+                  'student-failed-rows.xlsx',
+                );
+              } catch (e) {
+                if (mounted) setState(() => error = errorText(e));
+              }
+            },
+            child: const Text('Download failed rows to correct and retry'),
+          ),
+          const Text(
+            'Uncommitted imports save no rows. Retry the full file when linked parent records have not yet been saved.',
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Import students'),
+    content: SizedBox(
+      width: 760,
+      height: math.min(560, MediaQuery.sizeOf(context).height * .65),
+      child: Column(
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (index, title) in [
+                'Upload',
+                'Map columns',
+                'Review issues',
+                'Confirm',
+                'Results',
+              ].indexed)
+                ChoiceChip(
+                  label: Text('${index + 1}. $title'),
+                  selected: step == index,
+                  onSelected:
+                      busy ||
+                          index > step ||
+                          (index == 1 && uploadBytes == null)
+                      ? null
+                      : (_) => setState(() => step = index),
+                ),
+            ],
+          ),
+          if (busy) const LinearProgressIndicator(),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(error!, style: const TextStyle(color: Colors.red)),
+            ),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (step == 0) ...[
+                    const Text(
+                      'Choose the task, download a template if needed, then upload Excel or CSV. Nothing is saved until you confirm.',
+                    ),
+                    DropdownButtonFormField<String>(
+                      initialValue: purpose,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Import purpose',
+                      ),
+                      items: [
+                        for (final title in [
+                          'Add students',
+                          'Update contacts',
+                          'Update academics',
+                          'Complete profiles',
+                        ])
+                          DropdownMenuItem(value: title, child: Text(title)),
+                      ],
+                      onChanged: busy
+                          ? null
+                          : (value) => setState(() {
+                              purpose = value!;
+                              sheet = value == 'Update contacts'
+                                  ? 'Contacts'
+                                  : value == 'Update academics'
+                                  ? 'Degree'
+                                  : 'Student master';
+                            }),
+                    ),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(sheet),
+                      initialValue: sheet,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'CSV target section',
+                      ),
+                      items: [
+                        for (final title in [
+                          'Student master',
+                          'Contacts',
+                          'Guardians',
+                          'Class 10',
+                          'Class 12',
+                          'Diploma',
+                          'Degree',
+                          'Semesters',
+                          'Subjects',
+                          'Backlogs',
+                          'Skills',
+                          'Certifications',
+                          'Addresses',
+                          'Emergency contacts',
+                          'Identity',
+                          'Academic gaps',
+                          'Languages',
+                          'Training',
+                          'Achievements',
+                          'Activities',
+                          'Projects',
+                          'Project members',
+                          'Internships',
+                          'Work experience',
+                          'Placement preferences',
+                          'Consent',
+                        ])
+                          DropdownMenuItem(value: title, child: Text(title)),
+                      ],
+                      onChanged: busy
+                          ? null
+                          : (value) => setState(() => sheet = value!),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  try {
+                                    final bytes = await api.request(
+                                      '/v1/students/import/template',
+                                      query: {
+                                        'sheet': sheet,
+                                        'purpose': purpose,
+                                      },
+                                      responseType: ResponseType.bytes,
+                                    );
+                                    await saveDownload(
+                                      List<int>.from(bytes),
+                                      'student360-template.xlsx',
+                                    );
+                                  } catch (e) {
+                                    if (mounted) {
+                                      setState(() => error = errorText(e));
+                                    }
+                                  }
+                                },
+                          icon: const Icon(Icons.download),
+                          label: const Text('Download Excel template'),
+                        ),
+                        ImportTemplateButtons(
+                          path: '/v1/students/import/template',
+                          filename: 'student-template',
+                          query: {'sheet': sheet},
+                          formats: const ['csv'],
+                          enabled: !busy,
+                        ),
+                        FilledButton.icon(
+                          onPressed: busy ? null : preview,
+                          icon: const Icon(Icons.upload_file),
+                          label: const Text('Choose file & preview'),
+                        ),
+                        TextButton(
+                          onPressed: busy ? null : importHistory,
+                          child: const Text('Import history'),
+                        ),
+                      ],
+                    ),
+                    const Text(
+                      'Blank cells preserve existing values. Student code links sheets. Aadhaar is masked in reviews and exports. Upload photos and documents separately. Excel keeps its recognised sheet names.',
+                    ),
+                  ],
+                  if (step == 1) ...[
+                    Text(
+                      uploadName,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const Text(
+                      'Confirm suggested mappings. Student ID means the stable student code; Roll Number is a separate identifier. Map each target once.',
+                    ),
+                    for (final info in mappingSheets)
+                      ExpansionTile(
+                        initiallyExpanded: true,
+                        title: Text(info['sheet']),
+                        children: [
+                          for (final source in info['columns'])
+                            Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: DropdownButtonFormField<String>(
+                                initialValue:
+                                    columnMapping[info['sheet']][source],
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: source,
+                                  helperText:
+                                      'Sample: ${info['sample'][source] ?? ''}',
+                                  helperMaxLines: 1,
+                                ),
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: '__skip__',
+                                    child: Text('Do not import'),
+                                  ),
+                                  ...[
+                                    for (final target in info['allowed'])
+                                      DropdownMenuItem(
+                                        value: target,
+                                        child: Text(fieldLabel(target)),
+                                      ),
+                                  ],
+                                ],
+                                onChanged: busy
+                                    ? null
+                                    : (value) => setState(
+                                        () =>
+                                            columnMapping[info['sheet']][source] =
+                                                value,
+                                      ),
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                  if (job != null && step >= 2) ...[
+                    Text(
+                      '${job['summary']?['created'] ?? 0} new · ${job['summary']?['updated'] ?? 0} updates · ${job['summary']?['skipped'] ?? 0} unchanged/skipped · ${conflicts.length} conflicts',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if (step == 2) ...[
+                      importIssues(),
+                      for (final conflict in conflicts)
+                        duplicateReview(conflict),
+                      if (conflicts.isNotEmpty)
+                        OutlinedButton(
+                          onPressed:
+                              busy ||
+                                  conflicts.any(
+                                    (c) =>
+                                        decisions[c['key']]?['action'] ==
+                                            null ||
+                                        (c['candidates'] != null &&
+                                            decisions[c['key']]?['action'] !=
+                                                'skip' &&
+                                            decisions[c['key']]?['target_id'] ==
+                                                null),
+                                  )
+                              ? null
+                              : reviewDuplicates,
+                          child: const Text('Apply choices & validate again'),
+                        ),
+                      for (final row in job['summary']?['preview_rows'] ?? [])
+                        ExpansionTile(
+                          title: Text(
+                            '${row['student_code']} · ${row['sheet']} row ${row['row']}',
+                          ),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: SelectableText(
+                                (row['values'] as Map).entries
+                                    .map(
+                                      (e) =>
+                                          '${fieldLabel(e.key)}: ${e.value ?? 'Empty'}',
+                                    )
+                                    .join('\n'),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                    if (step == 3)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: Text(
+                          'Review the totals above. Confirming saves the validated records and the duplicate choices you reviewed. Changes are checked again before saving.',
+                        ),
+                      ),
+                    if (step == 4) ...[
+                      Text(
+                        '${job['summary']?['committed_rows'] ?? 0} records saved successfully.',
+                      ),
+                      importIssues(),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          step = 0;
+                          job = null;
+                          uploadBytes = null;
+                        }),
+                        child: const Text('Import another file'),
+                      ),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     ),
     actions: [
@@ -3788,28 +4239,31 @@ class _DirectoryImportDialogState extends State<DirectoryImportDialog> {
         onPressed: busy ? null : () => Navigator.pop(context),
         child: const Text('Close'),
       ),
-      if (job != null &&
-          job['status'] == 'preview' &&
+      if (step > 0 && step < 4)
+        TextButton(
+          onPressed: busy
+              ? null
+              : () => setState(
+                  () => step = step == 2 && uploadBytes == null ? 0 : step - 1,
+                ),
+          child: const Text('Back'),
+        ),
+      if (step == 1)
+        FilledButton(
+          onPressed: busy ? null : validateMappedImport,
+          child: const Text('Validate mapped file'),
+        ),
+      if (step == 2 &&
+          job != null &&
           conflicts.isEmpty &&
           (job['errors'] as List).isEmpty)
         FilledButton(
-          onPressed: busy
-              ? null
-              : () async {
-                  setState(() => busy = true);
-                  try {
-                    final result = await api.request(
-                      '/v1/students/import/commit',
-                      method: 'POST',
-                      data: {'job_id': job['id']},
-                    );
-                    if (mounted) setState(() => job = result);
-                  } catch (e) {
-                    if (mounted) setState(() => error = errorText(e));
-                  } finally {
-                    if (mounted) setState(() => busy = false);
-                  }
-                },
+          onPressed: busy ? null : () => setState(() => step = 3),
+          child: const Text('Review confirmation'),
+        ),
+      if (step == 3)
+        FilledButton(
+          onPressed: busy ? null : commitImport,
           child: const Text('Confirm & import validated records'),
         ),
     ],

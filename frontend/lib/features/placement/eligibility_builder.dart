@@ -1386,7 +1386,7 @@ class _ShortlistsPageState extends State<ShortlistsPage> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(member['evaluation']['facts']['name']),
                         subtitle: Text(
-                          '${member['evaluation']['facts']['roll_number']} · CGPA ${member['evaluation']['facts']['degree_cgpa']}',
+                          '${member['evaluation']['facts']['roll_number']}\n${listContactText(member['evaluation']['facts'])}\nCGPA ${member['evaluation']['facts']['degree_cgpa']}',
                         ),
                         trailing: member['removed']
                             ? const Status('Removed')

@@ -157,6 +157,8 @@ async def test_acceptance_policy_serializes_two_competing_offers(client,tmp_path
     assert sorted(response.status_code for response in responses)==[200,409]
     offers=(await client.get(LIFE+'/offers')).json()['items']
     assert sum(offer['status']=='accepted'for offer in offers)==1
+    blocked=next(offer for offer in offers if offer['status'] in {'released','viewed'})
+    assert blocked['acceptance_blockers'][0]['rule']=='maximum_accepted_offers'
     await sign_in(client)
     assert(await client.get(LIFE+'/dashboard')).json()['metrics']['students_placed']==1
 
@@ -247,3 +249,50 @@ async def test_bulk_stale_versions_and_communication_preparation_permissions(cli
     assert prepared['status']=='ready'and prepared['delivered']is False
     await sign_in(client,'student')
     assert(await client.get(LIFE+'/communications')).status_code==403
+
+async def test_offer_requires_letter_before_approval_and_can_return_to_draft(client,tmp_path,monkeypatch):
+    from backend.app.core import settings
+    monkeypatch.setattr(settings(),'storage_path',str(tmp_path))
+    company,drive,role,application=await candidate(client)
+    current=(await client.get(LIFE+'/applications/'+application['id'])).json()
+    await post(client,LIFE+'/applications/'+application['id']+'/status',{'status':'selected','expected_version':current['record_version']})
+    row=await post(client,LIFE+'/offers',offer_data(application))
+    blocked=await client.post(LIFE+'/offers/'+row['id']+'/status',json={'status':'approved','expected_version':row['record_version'],'reason':'Synthetic review'})
+    assert blocked.status_code==409 and 'official offer letter' in blocked.json()['detail']
+    unchanged=(await client.get(LIFE+'/offers/'+row['id'])).json()['offer']
+    assert unchanged['status']=='draft' and unchanged['record_version']==row['record_version']
+    writer=PdfWriter();writer.add_blank_page(width=72,height=72);buffer=io.BytesIO();writer.write(buffer)
+    uploaded=await client.post(LIFE+'/offers/'+row['id']+'/letter',files={'file':('synthetic.pdf',buffer.getvalue(),'application/pdf')},data={'expected_version':str(row['record_version'])})
+    assert uploaded.status_code==201
+    approved=await post(client,LIFE+'/offers/'+row['id']+'/status',{'status':'approved','expected_version':uploaded.json()['record_version'],'reason':'Reviewed letter'})
+    draft=await post(client,LIFE+'/offers/'+row['id']+'/status',{'status':'draft','expected_version':approved['record_version'],'reason':'Correct test letter'})
+    assert draft['status']=='draft' and draft['approved_by'] is None
+    assert (await client.post(LIFE+'/offers/'+row['id']+'/status',json={'status':'released','expected_version':draft['record_version']})).status_code==409
+    again=await post(client,LIFE+'/offers/'+row['id']+'/status',{'status':'approved','expected_version':draft['record_version'],'reason':'Re-reviewed letter'})
+    released=await post(client,LIFE+'/offers/'+row['id']+'/status',{'status':'released','expected_version':again['record_version'],'reason':'Synthetic release'})
+    assert released['status']=='released'
+
+
+async def test_student_actions_and_company_role_drive_search(client):
+    await eligible_student(client)
+    company,h1,h2,job,drive,role=await recruiting_setup(client)
+    await sign_in(client,'student')
+    # A current un-applied opening appears on the student dashboard.
+    dashboard=await client.get('/api/dashboard')
+    assert dashboard.status_code==200,dashboard.text
+    # Shorten the drive window to place the opportunity inside the 7-day summary.
+    from backend.app.core import db
+    from backend.app.main import app
+    from backend.app.student360.placement_models import Drive
+    dependency=app.dependency_overrides[db]();session=await anext(dependency)
+    try:
+        row=await session.get(Drive,drive['id']);row.application_end=now()+timedelta(days=2);await session.commit()
+    finally:await dependency.aclose()
+    dashboard=(await client.get('/api/dashboard')).json()
+    assert any(action['kind']=='application' and company['name'] in action['title'] for action in dashboard['student']['required_actions'])
+    application=await post(client,ROOT+'/job-roles/'+role['id']+'/apply',{})
+    for term in [company['name'],role['title'],drive['title']]:
+        response=await client.get(LIFE+'/applications',params={'q':term})
+        assert response.status_code==200,response.text
+        assert application['id'] in [row['id'] for row in response.json()['items']]
+    assert not [a for a in (await client.get('/api/dashboard')).json()['student']['required_actions'] if a['kind']=='application' and company['name'] in a['title']]

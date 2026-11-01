@@ -19,6 +19,7 @@ router=APIRouter(prefix='/api/v1/grids',tags=['Enterprise grids'])
 class GridQuery(BaseModel):
     model_config=ConfigDict(extra='forbid')
     q:str=Field(default='',max_length=200)
+    academic_filters:dict|None=None
     filters:dict|None=None
     sorts:list[dict]=Field(default_factory=list,max_length=5)
     aggregates:list[dict]=Field(default_factory=list,max_length=8)
@@ -67,6 +68,11 @@ async def definition(session,actor,module,report_filters=None):
     d=registry().get(module)
     if not d:raise HTTPException(404,'Grid module not found')
     allowed=await permissions(session,actor)
+    if d.student is not None and await students.is_officer(session,actor):
+        from ..student360.contact_summary import contact_column
+        for kind in ['email','phone']:
+            d.columns[kind]=contact_column(d.student,__import__('sqlalchemy').bindparam('institution_id'),kind,include_confidential=True)
+        d.query=d.query.with_only_columns(*[column.label(key) for key,column in d.columns.items()])
     query=d.query.params(institution_id=actor.institution_id)
     staff=d.permission in allowed
     if not staff:
@@ -86,7 +92,7 @@ async def private_columns(session,actor,module,d,query,editable):
         from dataclasses import replace
         role_names=await students.role_names(session,actor)
         private={rule.field for rule in await students.policies(session,actor)if rule.privacy=='confidential'or 'student'in role_names and rule.mask_for_student}
-        aliases={'name':{'first_name','middle_name','last_name','full_name'},'student':{'first_name','middle_name','last_name','full_name'},'registration_number':{'university_registration_number'},'department':{'department_id'},'batch':{'academic_batch_id'},'cgpa':{'degree_cgpa','cgpa'},'skill':{'name'},'average_package':{'annual_ctc','fixed_compensation','variable_compensation','joining_bonus'}}
+        aliases={'email':{'value','contact_type','privacy','college_email','personal_email'},'phone':{'value','contact_type','privacy','contact_number','mobile'},'name':{'first_name','middle_name','last_name','full_name'},'student':{'first_name','middle_name','last_name','full_name'},'registration_number':{'university_registration_number'},'department':{'department_id'},'batch':{'academic_batch_id'},'cgpa':{'degree_cgpa','cgpa'},'skill':{'name'},'average_package':{'annual_ctc','fixed_compensation','variable_compensation','joining_bonus'}}
         blocked={key for key in d.columns if key in private or aliases.get(key,set())&private}
         if blocked:
             columns={key:column for key,column in d.columns.items()if key not in blocked}
@@ -166,6 +172,11 @@ async def query_rows(session,actor,module,data:GridQuery,all_rows=False,offset=N
         else:
             searchable=[col for key,col in d.columns.items()if kind(col)=='text'and key not in {'id','student_id','rule_version_id','drive_id'}]
             query=query.where(or_(*(cast(col,String).ilike('%'+data.q+'%')for col in searchable)))
+    if data.academic_filters:
+        if d.student is None:raise HTTPException(422,'Academic filters require a student grid')
+        from ..student360.academic_filters import internal_columns, compile_expression
+        condition=await compile_expression(session,actor,data.academic_filters,internal_columns(d.student,actor.institution_id))
+        if condition is not None:query=query.where(condition)
     if data.filters:query=query.where(filter_sql(data.filters,d.columns))
     if data.top:
         field,n=data.top.get('field'),data.top.get('n')
@@ -218,7 +229,7 @@ async def catalog(actor=Depends(current),session=Depends(db)):
 @router.post('/{module}/query')
 async def rows(module:str,data:GridQuery,actor=Depends(current),session=Depends(db)):
     d,rows,total,population,groups,editable=await query_rows(session,actor,module,data)
-    columns=[{'field':key,'title':key.replace('_',' ').title(),'type':'enum'if key in {'status','verification','result','proficiency','employment_type'}else kind(column),'editable':key in editable,'options':editable.get(key),'group':'Identity'if key in {'name','roll_number','registration_number','department','batch'}else'Placement'if key in {'status','company','drive','job_role'}else'Record','hidden':key in {'id','student_id','record_version','updated_at','drive_id','interview_id','rule_version_id'}or key.endswith('_id')}for key,column in d.columns.items()]
+    columns=[{'field':key,'title':('Mobile' if key=='phone' else key.replace('_',' ').title()),'type':'enum'if key in {'status','verification','result','proficiency','employment_type'}else kind(column),'editable':key in editable,'options':editable.get(key),'group':'Identity'if key in {'name','roll_number','registration_number','department','batch'}else'Placement'if key in {'status','company','drive','job_role'}else'Record','hidden':key in {'id','student_id','record_version','updated_at','drive_id','interview_id','rule_version_id'}or key.endswith('_id')}for key,column in d.columns.items()]
     return ops.jsonable({'items':rows,'total':total,'population_total':population,'groups':groups,'columns':columns,'page':data.page,'title':d.title,'workflow':'/workflows/eligibility/'+str(data.rule_version_id)if module=='eligible'and data.rule_version_id else d.workflow,'export_allowed':'reports.read'in await permissions(session,actor),'snapshot':fingerprint(rows)})
 
 @router.get('/{module}/views')

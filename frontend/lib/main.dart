@@ -40,6 +40,7 @@ part 'shared/grid/grid_shortcuts.dart';
 part 'features/dashboard/dashboard.dart';
 part 'features/dashboard/reference_dashboard.dart';
 part 'features/students/directory_page.dart';
+part 'features/students/academic_filters.dart';
 part 'shared/editor.dart';
 part 'shared/detail_tabs.dart';
 part 'shared/grid/grid_types.dart';
@@ -48,11 +49,15 @@ part 'shared/grid/grid_tools.dart';
 part 'features/students/detail_page.dart';
 part 'features/students/student360_page.dart';
 part 'features/students/profile_summary.dart';
+part 'features/students/profile_academics.dart';
+part 'features/students/profile_sections.dart';
 part 'features/students/student360_tools.dart';
+part 'features/students/student_merge.dart';
 part 'features/students/student_intake_page.dart';
 part 'features/students/student_search_page.dart';
 part 'features/students/student_directory_page.dart';
 part 'features/students/student_workspace_views.dart';
+part 'features/students/directory_experience.dart';
 part 'features/settings/settings_page.dart';
 part 'features/discovery/company_discovery.dart';
 part 'features/discovery/recruiter_discovery.dart';
@@ -66,6 +71,7 @@ part 'features/placement/company_hr_contact_card.dart';
 part 'features/placement/crm_relationships.dart';
 part 'features/placement/crm_guided_entry.dart';
 part 'features/placement/drive_operations.dart';
+part 'features/placement/hiring_drives_page.dart';
 part 'features/placement/eligibility_builder.dart';
 part 'features/placement/eligibility_workspace.dart';
 part 'features/placement/placement_intelligence.dart';
@@ -77,6 +83,7 @@ part 'features/placement/calendar_layout.dart';
 part 'features/placement/calendar_tools.dart';
 part 'features/placement/opportunities_page.dart';
 part 'features/placement/lifecycle_pages.dart';
+part 'features/placement/recruitment_premium.dart';
 part 'features/placement/selection_studio.dart';
 part 'features/placement/communication_center.dart';
 part 'features/placement/operational_imports.dart';
@@ -231,6 +238,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             ),
             GoRoute(path: '/', builder: (_, _) => const Dashboard()),
             GoRoute(
+              path: '/hiring',
+              builder: (_, _) => const HiringDrivesPage(),
+            ),
+            GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/grid-performance',
               builder: (_, _) => const GridPerformancePage(),
@@ -254,7 +265,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/workflows/students',
-              builder: (_, _) => const DirectoryPage(student: true),
+              builder: (_, s) => StudentDirectoryPage(
+                urlState: s.uri.queryParameters['state'],
+                routePath: '/workflows/students',
+              ),
             ),
             GoRoute(
               onExit: confirmWorkspaceExit,
@@ -665,10 +679,9 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/eligibility/:id',
-              builder: (_, s) => EnterpriseModulePage(
+              builder: (_, s) => EligibleStudentsPage(
                 key: ValueKey(s.uri.path),
-                module: 'eligible',
-                initialQuery: {'rule_version_id': s.pathParameters['id']},
+                id: s.pathParameters['id']!,
               ),
             ),
             GoRoute(

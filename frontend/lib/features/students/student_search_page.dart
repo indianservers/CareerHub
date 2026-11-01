@@ -122,6 +122,30 @@ class _StudentSearchPageState extends State<StudentSearchPage> {
     }
   }
 
+  Future<void> academicRules() async {
+    final result = await showAcademicFilters(
+      context,
+      filters['academic_filters'],
+      count: (expression, token) async {
+        final response = await api.request(
+          '/v1/student-intake/search',
+          query: {
+            ...filters,
+            'q': query.text,
+            'size': 1,
+            'academic_filters': jsonEncode(expression),
+          },
+          cancelToken: token,
+        );
+        return response['total'];
+      },
+    );
+    if (result != null) {
+      setState(() => filters['academic_filters'] = jsonEncode(result));
+      await search();
+    }
+  }
+
   Future<void> search() async {
     final current = ++generation;
     setState(() {
@@ -414,6 +438,11 @@ class _StudentSearchPageState extends State<StudentSearchPage> {
                             },
                       icon: const Icon(Icons.filter_alt_outlined),
                       label: const Text('Apply Filters'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: academicRules,
+                      icon: const Icon(Icons.school_outlined),
+                      label: const Text('Academic rules · AND / OR'),
                     ),
                     OutlinedButton(
                       onPressed: () {

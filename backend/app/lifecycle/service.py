@@ -55,7 +55,7 @@ async def application_state(session,actor,row,target,request,expected=None):
     if target not in APPLICATION_TRANSITIONS.get(row.status,set()): raise HTTPException(409,f'Cannot move {row.status} to {target}')
     role=await ops.get(session,JobRole,row.job_role_id,actor)
     drive=await ops.get(session,Drive,role.drive_id,actor)
-    if drive.status in {'cancelled','archived'}and target!='withdrawn':raise HTTPException(409,'Recruitment drive is inactive')
+    if drive.status in {'cancelled','archived','postponed'}and target!='withdrawn':raise HTTPException(409,'Recruitment drive is inactive')
     if target=='selected':
         final_round=await session.scalar(select(InterviewRound).where(InterviewRound.job_role_id==row.job_role_id,InterviewRound.institution_id==actor.institution_id).order_by(InterviewRound.sequence.desc()).limit(1))
         if final_round and not await session.scalar(select(Interview.id).where(Interview.application_id==row.id,Interview.round_id==final_round.id,Interview.result=='cleared')):raise HTTPException(409,'Final selection requires clearing the last configured round')
@@ -194,13 +194,14 @@ async def prepare_offer(session,actor,data:OfferInput,request):
     return row
 
 async def offer_state(session,actor,row,target,version,reason,request):
-    transitions={'draft':{'approved','withdrawn'},'approved':{'released','withdrawn'},'released':{'withdrawn','expired'},'viewed':{'withdrawn','expired'},'accepted':{'joined','withdrawn'},'declined':set(),'expired':set(),'withdrawn':set(),'joined':set()}
+    transitions={'draft':{'approved','withdrawn'},'approved':{'draft','released','withdrawn'},'released':{'withdrawn','expired'},'viewed':{'withdrawn','expired'},'accepted':{'joined','withdrawn'},'declined':set(),'expired':set(),'withdrawn':set(),'joined':set()}
     if target not in transitions.get(row.status or 'draft',set()): raise HTTPException(409,'Invalid offer state transition')
     if target in {'approved','released'} and (not row.acceptance_deadline or row.acceptance_deadline.replace(tzinfo=timezone.utc)<=now()): raise HTTPException(409,'Offer deadline has passed')
-    if target=='released' and not await session.scalar(select(OfferLetter.id).where(OfferLetter.offer_id==row.id)): raise HTTPException(409,'Upload an official offer letter before release')
+    if target in {'approved','released'} and not await session.scalar(select(OfferLetter.id).where(OfferLetter.offer_id==row.id)): raise HTTPException(409,'Upload an official offer letter while the offer is draft before approval or release')
     if target=='expired' and row.acceptance_deadline.replace(tzinfo=timezone.utc)>now(): raise HTTPException(409,'Offer has not expired')
     await ops.version(session,row,version)
     previous=row.status; row.status=target
+    if target=='draft': row.approved_by=None
     if target=='approved': row.approved_by=actor.id
     if target=='released':
         row.released_by=actor.id

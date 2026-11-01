@@ -89,7 +89,13 @@ async def companies(q:str='',status:str='',sector:str='',location:str='',hiring_
     if hiring_history: query=query.where(select(Drive.id).where(Drive.company_id==Company.id,Drive.status=='completed').exists())
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
     rows=(await session.scalars(query.order_by(Company.name).offset((page-1)*size).limit(size))).all()
-    return {'items':[svc.raw(row) for row in rows],'total':total,'page':page}
+    ids=[row.id for row in rows]
+    contacts=(await session.scalars(select(HR).where(HR.institution_id==actor.institution_id,HR.company_id.in_(ids),HR.archived_at.is_(None)).order_by(HR.is_primary.desc().nulls_last(),HR.updated_at.desc(),HR.id))).all() if ids else []
+    primary={}
+    for contact in contacts:primary.setdefault(contact.company_id,contact)
+    return {'items':[{**svc.raw(row),'primary_hr':primary[row.id].full_name if row.id in primary else None,
+        'email':primary[row.id].official_email if row.id in primary else None,
+        'phone':primary[row.id].business_phone if row.id in primary else None} for row in rows],'total':total,'page':page}
 
 async def save_company(session,actor,request,data,row=None,expected=None):
     from ..security import permissions
@@ -97,8 +103,15 @@ async def save_company(session,actor,request,data,row=None,expected=None):
     if data.status=='archived' and not can_admin:raise HTTPException(403,'Only officers can archive companies')
     if (row is None or 'relationship_owner_id' in data.model_fields_set) and str(data.relationship_owner_id or '')!=str(getattr(row,'relationship_owner_id',None) or '') and not can_admin:
         if str(data.relationship_owner_id or actor.id)!=actor.id:raise HTTPException(403,'Only officers can assign a different owner')
-    if data.website and not data.website.startswith(('https://','http://')):
-        data=data.model_copy(update={'website':'https://'+data.website})
+    if data.website:
+        from urllib.parse import urlsplit
+        supplied = data.website.strip()
+        if supplied.startswith('//'): supplied = 'https:' + supplied
+        if '://' not in supplied: supplied = 'https://' + supplied
+        parsed = urlsplit(supplied)
+        if parsed.scheme.lower() not in {'http','https'} or not parsed.hostname or '.' not in parsed.hostname or parsed.username or parsed.password or any(c.isspace() for c in supplied):
+            raise HTTPException(422,'Enter a valid HTTP(S) company website')
+        data=data.model_copy(update={'website':supplied})
     values=svc.values(data.model_dump(exclude_unset=row is not None))
     await svc.links(session,actor,values)
     normalized=re.sub(r'[^a-z0-9]','',data.name.casefold())
@@ -249,10 +262,13 @@ async def edit_job(id:UUID,data:JobInput,request:Request,expected_version:int=Qu
 
 @router.get('/drives')
 
-async def drives(status:str='',company_id:str|None=None,page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(require('companies.read')),session=Depends(db)):
+async def drives(status:str='',company_id:str|None=None,q:str=Query('',max_length=200),page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),actor=Depends(require('companies.read')),session=Depends(db)):
     query=select(Drive).where(Drive.institution_id==actor.institution_id)
     if status:query=query.where(Drive.status==status)
     if company_id:query=query.where(Drive.company_id==students.valid_id(company_id))
+    if q:
+        term='%'+q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+        query=query.where(or_(Drive.title.ilike(term,escape='\\'),select(Company.id).where(Company.id==Drive.company_id,Company.institution_id==actor.institution_id,Company.name.ilike(term,escape='\\')).exists()))
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
     return {'items':[svc.raw(row)for row in(await session.scalars(query.order_by(Drive.scheduled_at.desc()).offset((page-1)*size).limit(size))).all()],'total':total}
 
@@ -303,7 +319,7 @@ async def drive_wizard(data:dict,request:Request,actor=Depends(require('companie
 
 async def edit_drive(id:UUID,data:DriveInput,request:Request,expected_version:int=Query(...,ge=1),actor=Depends(require('companies.write')),session=Depends(db)):
     row=await svc.get(session,Drive,str(id),actor)
-    if row.status not in {'draft','scheduled'}:raise HTTPException(409,'Approved or published drive details are locked; use calendar rescheduling')
+    if row.status not in {'draft','scheduled','postponed'}:raise HTTPException(409,'Approved or published drive details are locked; use calendar rescheduling')
     values=svc.values(data.model_dump());await svc.links(session,actor,values,values['company_id'])
     if values['company_id']!=row.company_id:raise HTTPException(422,'Create a separate drive for a different company')
     await svc.version(session,row,expected_version)
@@ -325,13 +341,17 @@ async def attach_role(id:UUID,data:dict,request:Request,actor=Depends(require('c
     svc.audit(session,request,actor,'drive.role.add',row);await session.commit();return svc.raw(row)
 
 TRANSITIONS={'draft':{'scheduled','approved','cancelled'},'scheduled':{'approved','published','cancelled'},'approved':{'published','cancelled'},'published':{'applications_open','cancelled'},'applications_open':{'applications_closed','cancelled'},'applications_closed':{'in_progress','cancelled'},'in_progress':{'completed','cancelled'},'completed':{'archived'},'cancelled':{'archived'},'archived':set()}
+for _state in ['scheduled','approved','published','applications_open','applications_closed']:
+    TRANSITIONS[_state].add('postponed')
+TRANSITIONS['postponed']={'scheduled','cancelled'}
 
 @router.post('/drives/{id}/status')
 
 async def drive_status(id:UUID,data:DriveStatusInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
     data=data.model_dump(mode='json')
     row=await svc.get(session,Drive,str(id),actor,True);target=data.get('status')
-    if target in {'approved','published'}and not await students.is_officer(session,actor):raise HTTPException(403,'Drive approval and publication require a Placement Officer')
+    if target in {'approved','published','cancelled','postponed'}and not await students.is_officer(session,actor):raise HTTPException(403,'Drive approval, publication, postponement and cancellation require a Placement Officer')
+    if (target=='postponed' or row.status=='postponed') and not str(data.get('reason') or '').strip():raise HTTPException(422,'Record postponement or reconfirmation reason')
     if target not in TRANSITIONS.get(row.status,set()):raise HTTPException(409,'Invalid drive status transition')
     await svc.version(session,row,data.get('expected_version'))
     roles=(await session.scalars(select(JobRole).where(JobRole.drive_id==row.id))).all()
@@ -345,23 +365,26 @@ async def drive_status(id:UUID,data:DriveStatusInput,request:Request,actor=Depen
             if not opening.recruitment_process.strip():raise HTTPException(422,'Define the recruitment process before approval/publication')
             if opening.application_deadline.replace(tzinfo=timezone.utc)<=now()or opening.status in {'closed','archived'}:raise HTTPException(422,'A job opening is closed or expired')
             opening.status='open'
-    if target=='cancelled'and not str(data.get('reason','')).strip():raise HTTPException(422,'Cancellation reason required')
+    if target=='cancelled'and not str(data.get('reason') or '').strip():raise HTTPException(422,'Cancellation reason required')
+    if row.status=='postponed' and target=='scheduled':
+        if row.scheduled_at.replace(tzinfo=timezone.utc)<=now() or row.application_end.replace(tzinfo=timezone.utc)<=now():raise HTTPException(422,'Update the postponed drive schedule and registration deadline before reopening')
+        await svc.links(session,actor,svc.raw(row),row.company_id)
     previous=row.status;row.status=target;row.updated_by=actor.id
     if target=='approved':row.approved_by=actor.id;row.approved_at=now()
     if target=='published':row.published_by=actor.id;row.published_at=now();row.approved_by=actor.id;row.approved_at=row.published_at
     if target=='cancelled':row.cancelled_by=actor.id;row.cancel_reason=str(data['reason'])[:2000]
-    if target=='cancelled':
+    if target in {'cancelled','postponed'}:
         await svc.lock_calendar(session,actor)
         await session.execute(update(CalendarEvent).where(CalendarEvent.drive_id==row.id,CalendarEvent.institution_id==actor.institution_id).values(status='cancelled'))
         from ..student360.placement_models import Interview
-        from ..lifecycle.models import NotificationEvent
         application_ids=select(Application.id).join(JobRole,JobRole.id==Application.job_role_id).where(JobRole.drive_id==row.id,Application.institution_id==actor.institution_id)
         await session.execute(update(Interview).where(Interview.application_id.in_(application_ids),Interview.institution_id==actor.institution_id,Interview.status=='scheduled').values(status='cancelled',record_version=Interview.record_version+1))
-        session.add(NotificationEvent(institution_id=actor.institution_id,event_type='drive.cancelled',entity_id=row.id,payload={'reason':data['reason']}))
+        if target=='postponed':row.approved_by=None;row.approved_at=None
     session.add(DriveStatusEvent(institution_id=actor.institution_id,drive_id=row.id,previous_status=previous,status=target,actor_id=actor.id))
-    if target in {'published','applications_open','applications_closed','cancelled'}:
+    session.add(DriveEvent(institution_id=actor.institution_id,drive_id=row.id,actor_id=actor.id,event_type='status_changed',detail={'previous':previous,'status':target,'reason':data.get('reason')}))
+    if target in {'published','applications_open','applications_closed','cancelled','postponed'}:
         from ..lifecycle.service import notify
-        notify(session,actor,'drive.'+target,row,{'drive_id':row.id,'audience':'eligible'if target in {'published','applications_open'}else'applicants'})
+        notify(session,actor,'drive.'+target,row,{'drive_id':row.id,'audience':'eligible'if target in {'published','applications_open'}else'applicants','reason':data.get('reason')})
     svc.audit(session,request,actor,'drive.status',row,{'from':previous,'to':target});await session.commit();return svc.raw(row)
 
 @router.get('/drives/{id}')
@@ -376,7 +399,9 @@ async def drive_detail(id:UUID,actor=Depends(require('companies.read')),session=
     result['status_history']=[svc.raw(event)for event in(await session.scalars(select(DriveStatusEvent).where(DriveStatusEvent.drive_id==row.id).order_by(DriveStatusEvent.created_at))).all()]
     handoff=await session.scalar(select(DriveEvent).where(DriveEvent.institution_id==actor.institution_id,DriveEvent.drive_id==row.id,DriveEvent.event_type=='outreach.handoff').order_by(DriveEvent.created_at).limit(1))
     result['outreach_context']=handoff.detail if handoff else None
-    result['allowed_transitions']=sorted(TRANSITIONS.get(row.status,set()));return result
+    result['allowed_transitions']=sorted(TRANSITIONS.get(row.status,set()))
+    from .crm import present
+    return await present(session,actor,result)
 
 @router.get('/rule-sets')
 
@@ -513,7 +538,9 @@ async def shortlist_detail(id:UUID,page:int=Query(1,ge=1),size:int=Query(20,ge=1
     query=select(ShortlistMember,Evaluation).join(Evaluation,Evaluation.id==ShortlistMember.evaluation_id).where(ShortlistMember.shortlist_id==row.id,ShortlistMember.institution_id==actor.institution_id,Evaluation.institution_id==actor.institution_id)
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
     members=(await session.execute(query.order_by(ShortlistMember.created_at,ShortlistMember.id).offset((page-1)*size).limit(size))).all()
-    return {**svc.raw(row),'members':[{**svc.raw(member),'evaluation':svc.raw(evaluation)}for member,evaluation in members],'member_total':total,'page':page}
+    from ..student360.contact_summary import summaries
+    contacts=await summaries(session,actor,[member.student_id for member,_ in members])
+    return {**svc.raw(row),'members':[{**svc.raw(member),'evaluation':{**svc.raw(evaluation),'facts':{**evaluation.facts,**contacts.get(member.student_id,{})}}}for member,evaluation in members],'member_total':total,'page':page}
 
 @router.post('/shortlists/{id}/members/{student_id}/remove')
 
@@ -529,29 +556,29 @@ async def remove_member(id:UUID,student_id:UUID,data:dict,request:Request,actor=
     member.removed=True;member.removal_reason=str(data['reason'])[:500];svc.audit(session,request,actor,'shortlist.remove',member);await session.commit();return {'ok':True}
 
 @router.get('/opportunities')
-async def opportunities(page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),q:str=Query('',max_length=200),view:str=Query('all',pattern='^(all|eligible|applied|incomplete)$'),actor=Depends(current),session=Depends(db)):
+async def opportunities(page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),q:str=Query('',max_length=200),view:str=Query('all',pattern='^(all|eligible|applied|incomplete|active|upcoming|closed|drafts)$'),company_id:str=Query('',max_length=36),location:str=Query('',max_length=120),mode:str=Query('',pattern='^(|on_campus|off_campus|hybrid|virtual|online)$'),status:str=Query('',pattern='^(|active|upcoming|closed)$'),actor=Depends(current),session=Depends(db)):
     from collections import defaultdict
     from ..lifecycle.models import PlacementPolicy,PolicyException
     owner=await session.scalar(select(Student).where(Student.user_id==actor.id,Student.institution_id==actor.institution_id))
     if not owner:raise HTTPException(403,'A linked student account is required')
     if owner.status!='active':raise HTTPException(403,'Only active students may access recruitment opportunities')
     query=select(JobRole,Drive,JobOpening,Company).join(Drive,Drive.id==JobRole.drive_id).join(JobOpening,JobOpening.id==JobRole.job_opening_id).join(Company,Company.id==Drive.company_id).where(Drive.institution_id==actor.institution_id,JobRole.institution_id==actor.institution_id,Company.institution_id==actor.institution_id,JobOpening.institution_id==actor.institution_id,Drive.status.in_(['published','applications_open','applications_closed','in_progress','completed']))
-    if q:query=query.where(or_(Company.name.ilike('%'+q+'%'),JobRole.title.ilike('%'+q+'%')))
     rows=(await session.execute(query.order_by(Drive.scheduled_at.desc(),JobRole.id))).all()
-    if not rows:return {'items':[],'total':0,'page':page,'counts':{'all':0,'eligible':0,'applied':0,'incomplete':0}}
+    if not rows:return {'items':[],'total':0,'page':page,'counts':dict.fromkeys(['all','eligible','applied','incomplete','active','upcoming','closed','drafts'],0),'summary':dict.fromkeys(['total','active','applications','shortlisted','offers'],0),'filter_options':{'companies':[],'locations':[],'modes':[]}}
     ids=[row[0].id for row in rows]
     rules=(await session.scalars(select(EligibilityRule).where(EligibilityRule.job_role_id.in_(ids),EligibilityRule.institution_id==actor.institution_id,EligibilityRule.draft==False).order_by(EligibilityRule.version.desc()))).all()
     latest={}
     for rule in rules:latest.setdefault(rule.job_role_id,rule)
     locations=defaultdict(list)
-    for location in(await session.scalars(select(JobLocation).where(JobLocation.job_opening_id.in_([row[2].id for row in rows]),JobLocation.institution_id==actor.institution_id))).all():locations[location.job_opening_id].append(location.city)
+    for job_location in(await session.scalars(select(JobLocation).where(JobLocation.job_opening_id.in_([row[2].id for row in rows]),JobLocation.institution_id==actor.institution_id))).all():locations[job_location.job_opening_id].append(job_location.city)
     apps=(await session.execute(select(Application,Drive.company_id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).where(Application.student_id==owner.id,Application.institution_id==actor.institution_id).order_by(Application.applied_at))).all()
     application_by_role={app.job_role_id:app for app,_ in apps};history=defaultdict(list)
-    for app,company_id in apps:history[company_id].append(app)
+    for app,app_company_id in apps:history[app_company_id].append(app)
     facts=await bulk_facts(session,actor.institution_id,[owner.id])
     policy=await session.scalar(select(PlacementPolicy).where(PlacementPolicy.institution_id==actor.institution_id).order_by(PlacementPolicy.version.desc()).limit(1))
     exceptions=(await session.scalars(select(PolicyException).where(PolicyException.policy_id==policy.id,PolicyException.student_id==owner.id,PolicyException.institution_id==actor.institution_id,PolicyException.expires_at>now()))).all()if policy else []
-    result=[];counts={'all':0,'eligible':0,'applied':0,'incomplete':0}
+    result=[];counts=dict.fromkeys(['all','eligible','applied','incomplete','active','upcoming','closed','drafts'],0)
+    companies={};available_locations=set();available_modes=set();instant=now()
     for role,drive,opening,company in rows:
         rule=latest.get(role.id)
         if not rule:continue
@@ -559,9 +586,22 @@ async def opportunities(page:int=Query(1,ge=1),size:int=Query(20,ge=1,le=100),q:
         evaluated=(await svc.run_evaluation(session,actor,rule,persist=False,facts_override={owner.id:record},context=(role,drive,policy,exceptions)))[0]
         application=application_by_role.get(role.id)
         counts['all']+=1;counts['eligible']+=int(evaluated['outcome']=='eligible');counts['incomplete']+=int(evaluated['outcome']=='pending');counts['applied']+=int(application is not None)
+        starts=drive.application_start if drive.application_start.tzinfo else drive.application_start.replace(tzinfo=timezone.utc)
+        ends=drive.application_end if drive.application_end.tzinfo else drive.application_end.replace(tzinfo=timezone.utc)
+        window='active' if drive.status in {'published','applications_open'} and starts<=instant<ends else 'upcoming' if drive.status in {'published','applications_open'} and instant<starts else 'closed'
+        counts[window]+=1;companies[company.id]=company.name;available_locations.update(locations[opening.id]);available_modes.add(drive.mode)
+        if view in {'active','upcoming','closed','drafts'} and view!=window:continue
         if view=='eligible'and evaluated['outcome']!='eligible'or view=='applied'and not application or view=='incomplete'and evaluated['outcome']!='pending':continue
-        result.append({'application_status':application.status if application else None,'job_role':svc.raw(role),'drive':{key:value for key,value in svc.raw(drive).items()if key in {'id','company_id','title','description','academic_year','mode','venue','meeting_url','application_start','application_end','scheduled_at','status'}},'opening':svc.raw(opening),'company':{key:getattr(company,key)for key in ['id','name','website','industry','headquarters','company_size']},'locations':locations[opening.id],'eligibility':evaluated,'criteria':rule.expression,'rule_version_id':rule.id})
-    return {'items':result[(page-1)*size:page*size],'total':len(result),'page':page,'counts':counts}
+        if status and status!=window or company_id and company.id!=company_id or mode and drive.mode!=mode or location and location not in locations[opening.id]:continue
+        if q and q.casefold() not in ' '.join([company.name,role.title,opening.description or '',*locations[opening.id],str(opening.requirements or {})]).casefold():continue
+        result.append({'opportunity_status':window,'application_status':application.status if application else None,'job_role':svc.raw(role),'drive':{key:value for key,value in svc.raw(drive).items()if key in {'id','company_id','title','description','academic_year','mode','venue','meeting_url','application_start','application_end','scheduled_at','status'}},'opening':svc.raw(opening),'company':{key:getattr(company,key)for key in ['id','name','website','industry','headquarters','company_size']},'locations':locations[opening.id],'eligibility':evaluated,'criteria':rule.expression,'rule_version_id':rule.id})
+    result.sort(key=lambda item:{'active':0,'upcoming':1,'closed':2}[item['opportunity_status']])
+    from ..student360.placement_models import Offer
+    own_apps=[app.id for app,_ in apps if app.job_role_id in ids]
+    offers=await session.scalar(select(func.count()).select_from(Offer).where(Offer.institution_id==actor.institution_id,Offer.student_id==owner.id,Offer.application_id.in_(own_apps),Offer.status.in_(['released','viewed','accepted','joined']))) if own_apps else 0
+    return {'items':result[(page-1)*size:page*size],'total':len(result),'page':page,'counts':counts,
+        'summary':{'total':counts['all'],'active':counts['active'],'applications':len(own_apps),'shortlisted':sum(app.status=='shortlisted' for app,_ in apps if app.job_role_id in ids),'offers':offers},
+        'filter_options':{'companies':[{'id':key,'name':value}for key,value in sorted(companies.items(),key=lambda item:item[1])],'locations':sorted(available_locations),'modes':sorted(available_modes)}}
 
 @router.post('/job-roles/{id}/apply',status_code=201)
 

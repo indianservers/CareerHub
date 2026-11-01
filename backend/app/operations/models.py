@@ -12,6 +12,7 @@ add_columns(Company, {'hiring_preferences':Text,'record_version':__import__('sql
 setattr(Company, 'relationship_owner_id', fk('users.id'))
 Index('uq_company_website',Company.institution_id,Company.website,unique=True,postgresql_where=text("website <> ''"),sqlite_where=text("website <> ''"))
 HR = COMPANY_MODELS['hr_contacts']
+HR.__table__.c.company_id.nullable = True
 add_columns(HR, {key: String(length) for key,length in {'full_name':160,'designation':120,'department':120,'official_email':254,'business_phone':30,'whatsapp_number':30,'preferred_channel':30,'office_location':180,'contact_status':30}.items()})
 add_columns(HR, {'record_version':__import__('sqlalchemy').Integer,'is_primary':Boolean,'archived_at':DateTime(timezone=True)})
 setattr(HR,'person_id',fk('company_hr_contacts.id'))
@@ -22,7 +23,7 @@ setattr(Drive,'backup_hr_contact_id',fk('company_hr_contacts.id'))
 
 class RelationshipEvent(Scoped, Base):
     __tablename__='company_relationship_events'
-    company_id: Mapped[str]=mapped_column(ForeignKey('companies.id'),index=True)
+    company_id: Mapped[str|None]=mapped_column(ForeignKey('companies.id'),index=True)
     contact_id: Mapped[str|None]=mapped_column(ForeignKey('company_hr_contacts.id'))
     actor_id: Mapped[str]=mapped_column(ForeignKey('users.id'))
     event_type: Mapped[str]=mapped_column(String(40))

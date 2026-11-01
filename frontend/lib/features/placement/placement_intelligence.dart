@@ -189,7 +189,9 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
       final c = await api.request('$intelligenceRoot/catalog');
       if (mounted) setState(() => catalog = Map.from(c));
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (mounted) {
+        setState(() => error = e is FormatException ? e.message : errorText(e));
+      }
     }
   }
 
@@ -236,7 +238,9 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
     try {
       await fn();
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (mounted) {
+        setState(() => error = e is FormatException ? e.message : errorText(e));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -373,12 +377,26 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
   }
 
   Future<void> save() async {
-    final data = Map<String, dynamic>.from(criteria);
+    final title = controller('role_title').text.trim();
+    if (title.length < 2 || title.length > 200) {
+      throw FormatException(
+        'Enter a role title between 2 and 200 characters on the Essentials tab.',
+      );
+    }
+    final data = Map<String, dynamic>.from(criteria)..['role_title'] = title;
     for (final key in ['graduation_years', 'required_semesters']) {
       final value = controller(key).text.trim();
       data[key] = value.isEmpty
           ? <int>[]
-          : value.split(',').map((x) => int.parse(x.trim())).toList();
+          : value.split(',').map((x) {
+              final number = int.tryParse(x.trim());
+              if (number == null) {
+                throw FormatException(
+                  'Enter ${key == 'graduation_years' ? 'graduation years' : 'semester numbers'} as whole numbers separated by commas.',
+                );
+              }
+              return number;
+            }).toList();
     }
     for (final key in [
       'active_backlog_limit',
@@ -386,7 +404,14 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
       'openings',
     ]) {
       final v = controller(key).text.trim();
-      data[key] = v.isEmpty ? null : int.parse(v);
+      final number = v.isEmpty ? null : int.tryParse(v);
+      if (v.isNotEmpty &&
+          (number == null || number < (key == 'openings' ? 1 : 0))) {
+        throw FormatException(
+          '${fieldLabel(key)} must be a ${key == 'openings' ? 'positive' : 'non-negative'} whole number.',
+        );
+      }
+      data[key] = number;
     }
     for (final key in [
       'compensation_min',
@@ -492,13 +517,13 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
                   widget.initial == null
                       ? 'Create Hiring Requirement'
                       : 'Edit requirement · new version',
-                  'Save a draft, review evidence, then approve separately.',
+                  'Start with a role title and company. Add optional details now or finish them later.',
                 ),
               ),
               const TabBar(
                 isScrollable: true,
                 tabs: [
-                  Tab(text: 'Role & Company'),
+                  Tab(text: 'Essentials'),
                   Tab(text: 'Academic Rules'),
                   Tab(text: 'Skills & Work'),
                   Tab(text: 'Source & Review'),
@@ -532,45 +557,57 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
                             onChanged: (v) =>
                                 setState(() => companyId = v == '' ? null : v),
                           ),
-                          DropdownButtonFormField<String>(
-                            initialValue: prospectId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Saved company prospect (optional)',
+                          ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            title: const Text(
+                              'Use a prospect or assign an owner',
                             ),
-                            items: [
-                              const DropdownMenuItem(
-                                value: '',
-                                child: Text('None'),
+                            children: [
+                              DropdownButtonFormField<String>(
+                                initialValue: prospectId,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Saved company prospect (optional)',
+                                ),
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: '',
+                                    child: Text('None'),
+                                  ),
+                                  for (final c in catalog!['company_prospects'])
+                                    DropdownMenuItem(
+                                      value: '${c['id']}',
+                                      child: Text('${c['name']}'),
+                                    ),
+                                ],
+                                onChanged: (v) => setState(
+                                  () => prospectId = v == '' ? null : v,
+                                ),
                               ),
-                              for (final c in catalog!['company_prospects'])
-                                DropdownMenuItem(
-                                  value: '${c['id']}',
-                                  child: Text('${c['name']}'),
+                              if (api.can('admin.write'))
+                                DropdownButtonFormField<String>(
+                                  initialValue: ownerId,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Owner (defaults to you)',
+                                  ),
+                                  items: [
+                                    for (final u in catalog!['users'])
+                                      DropdownMenuItem(
+                                        value: '${u['id']}',
+                                        child: Text('${u['name']}'),
+                                      ),
+                                  ],
+                                  onChanged: (v) => ownerId = v,
                                 ),
                             ],
-                            onChanged: (v) =>
-                                setState(() => prospectId = v == '' ? null : v),
                           ),
-                          if (api.can('admin.write'))
-                            DropdownButtonFormField<String>(
-                              initialValue: ownerId,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Owner (defaults to you)',
-                              ),
-                              items: [
-                                for (final u in catalog!['users'])
-                                  DropdownMenuItem(
-                                    value: '${u['id']}',
-                                    child: Text('${u['name']}'),
-                                  ),
-                              ],
-                              onChanged: (v) => ownerId = v,
-                            ),
                         ],
                         input('role_title', 'Role title'),
-                        input('description', 'Role description', lines: 5),
+                        const Text(
+                          'Only the role title is required to save a draft. Eligibility and approval can be completed later.',
+                        ),
                         choice('hiring_type', 'Hiring type', const {
                           'unknown': 'Unknown / clarify',
                           'full_time': 'Full time',
@@ -578,14 +615,32 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
                           'apprenticeship': 'Apprenticeship',
                           'other': 'Other',
                         }),
+                        input('location', 'Work location (optional)'),
+                        choice('work_mode', 'Work mode', const {
+                          'unknown': 'Not decided yet',
+                          'onsite': 'Onsite',
+                          'hybrid': 'Hybrid',
+                          'remote': 'Remote',
+                        }),
+                        input('openings', 'Number of openings (optional)'),
+                        input(
+                          'graduation_years',
+                          'Graduation years (optional, e.g. 2026, 2027)',
+                        ),
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          title: const Text('Add a job description (optional)'),
+                          children: [
+                            input('description', 'Role description', lines: 5),
+                          ],
+                        ),
+                        const Text(
+                          'Need more detail? Use Academic Rules for eligibility, Skills & Work for skills and pay, or Source & Review to import a job description.',
+                        ),
                       ],
                     ),
                     PageContent(
                       children: [
-                        input(
-                          'graduation_years',
-                          'Eligible graduation years (comma separated)',
-                        ),
                         multi('course_ids', 'Eligible courses', 'courses'),
                         multi(
                           'department_ids',
@@ -676,13 +731,7 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
                         const Text(
                           'Declared skills are not proven competence. Proficiency/evidence requirements are evaluated separately.',
                         ),
-                        input('location', 'Work location'),
-                        choice('work_mode', 'Work mode', const {
-                          'unknown': 'Not supplied',
-                          'onsite': 'Onsite',
-                          'hybrid': 'Hybrid',
-                          'remote': 'Remote',
-                        }),
+
                         input(
                           'compensation_min',
                           'Minimum compensation (optional)',
@@ -703,7 +752,6 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
                             'total': 'Total',
                           },
                         ),
-                        input('openings', 'Number of openings (optional)'),
                         input(
                           'deadline',
                           'Deadline ISO 8601 with offset (optional)',
@@ -717,7 +765,7 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
                           controller: text,
                           maxLines: 6,
                           decoration: const InputDecoration(
-                            labelText: 'Paste job description · treated as untrusted source text',
+                            labelText: 'Paste a job description',
                           ),
                         ),
                         Wrap(
@@ -729,7 +777,7 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
                                   ? null
                                   : () => act(() => extract()),
                               icon: const Icon(Icons.auto_awesome_outlined),
-                              label: const Text('Save source & propose fields'),
+                              label: const Text('Fill fields from description'),
                             ),
                             OutlinedButton.icon(
                               onPressed: busy
@@ -741,7 +789,7 @@ class _HiringRequirementEditorState extends State<HiringRequirementEditor> {
                           ],
                         ),
                         const Text(
-                          'AI is optional. Without credentials, enter the requirement manually. 5 MB / 60 PDF pages / 50,000 extracted characters. Scanned documents need OCR and are not silently interpreted.',
+                          'Import an optional PDF or Word document up to 5 MB. Review suggested fields before applying them. Scanned PDFs need OCR.',
                         ),
                         if (source != null) ...[
                           Text(
@@ -1572,7 +1620,19 @@ class _RequirementMatchingPageState extends State<RequirementMatchingPage> {
     try {
       final r = await api.request('$intelligenceRoot/runs/$runId');
       if (!mounted || !context.mounted) return;
-      setState(() => run = Map.from(r));
+      setState(() {
+        run = Map.from(r);
+        final history = data?['runs'] as List?;
+        if (history != null) {
+          data!['runs'] = [
+            for (final item in history)
+              if (item['id'] == r['id'])
+                {...Map<String, dynamic>.from(item), ...r}
+              else
+                item,
+          ];
+        }
+      });
       if (r['status'] == 'complete') {
         timer?.cancel();
         await fetch();

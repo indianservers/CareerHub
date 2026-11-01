@@ -39,8 +39,13 @@ async def test_two_officers_cannot_approve_the_same_offer_twice(client):
     current=(await client.get(LIFE+'/applications/'+application['id'])).json()
     await post(client,LIFE+'/applications/'+application['id']+'/status',{'status':'selected','expected_version':current['record_version']})
     offer=await post(client,LIFE+'/offers',offer_data(application))
+    import io
+    from pypdf import PdfWriter
+    writer=PdfWriter();writer.add_blank_page(width=72,height=72);buffer=io.BytesIO();writer.write(buffer)
+    letter=await client.post(LIFE+'/offers/'+offer['id']+'/letter',files={'file':('synthetic.pdf',buffer.getvalue(),'application/pdf')},data={'expected_version':str(offer['record_version'])})
+    assert letter.status_code==201
     first=(await sign_in(client)).json()['access_token'];second=await second_actor('officer')
-    responses=await asyncio.gather(*(client.post(LIFE+'/offers/'+offer['id']+'/status',json={'status':'approved','expected_version':1},headers={'Authorization':'Bearer '+token})for token in [first,second]))
+    responses=await asyncio.gather(*(client.post(LIFE+'/offers/'+offer['id']+'/status',json={'status':'approved','expected_version':letter.json()['record_version']},headers={'Authorization':'Bearer '+token})for token in [first,second]))
     assert sorted(r.status_code for r in responses)==[200,409]
 
 pytestmark=[pytest.mark.asyncio,pytest.mark.skipif('postgresql' not in os.environ.get('TEST_DATABASE_URL',''),reason='Requires PostgreSQL row-lock semantics')]

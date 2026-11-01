@@ -134,7 +134,26 @@ class ParticipationInput(Strict):
     capacity: int | None = Field(default=None, ge=1, le=100000)
 
 
+class SemesterResult(Strict):
+    sgpa: float | None = Field(default=None, ge=0, le=10)
+    cgpa: float | None = Field(default=None, ge=0, le=10)
+
+
 class AcademicProfile(Strict):
+    department: str = Field(default='', max_length=100)
+    batch: str = Field(default='', max_length=100)
+    diploma: float | None = Field(default=None, ge=0, le=100)
+    current_semester: int | None = Field(default=None, ge=1, le=20)
+    semesters: dict[str, SemesterResult] = Field(default_factory=dict, max_length=20)
+
+    @model_validator(mode='after')
+    def semester_numbers(self):
+        if any(key not in {str(n) for n in range(1,21)} for key in self.semesters):
+            raise ValueError('Semester numbers must be between 1 and 20')
+        if self.current_semester and any(int(key) > self.current_semester for key in self.semesters):
+            raise ValueError('Semester results cannot exceed the current semester')
+        return self
+
     degree: str = Field(default='', max_length=100)
     branch: str = Field(default='', max_length=100)
     graduation_year: int | None = Field(default=None, ge=1950, le=2100)
@@ -207,6 +226,7 @@ class CandidateUpdate(Strict):
 
 
 class DirectoryFilters(Strict):
+    academic_filters: str | None = Field(default=None,max_length=16000)
     city: str = Field(default='', max_length=100)
     state: str = Field(default='', max_length=100)
     roll_number: str = Field(default='', max_length=100)

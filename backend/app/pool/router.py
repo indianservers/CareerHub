@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 from fastapi.responses import StreamingResponse
 from starlette.responses import Response
-from sqlalchemy import select, func, or_, cast, String, case
+from sqlalchemy import and_, select, func, or_, cast, String, case
 from sqlalchemy.exc import IntegrityError
 from pydantic import ValidationError
 from ..core import db, settings, Session
@@ -269,6 +269,9 @@ async def external_candidates(q: str = Query('', max_length=200), college_id: UU
     if placed is not None:
         exists = select(PoolApplication.id).where(scope(PoolApplication,actor),PoolApplication.external_id==ExternalCandidate.id,PoolApplication.stage.in_(['offered','joined'])).exists()
         query=query.where(exists if placed else ~exists)
+    from ..student360.academic_filters import external_columns, compile_expression
+    condition=await compile_expression(session,actor,filters.academic_filters,external_columns(ExternalCandidate))
+    if condition is not None:query=query.where(condition)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (await session.scalars(query.order_by(ExternalCandidate.created_at.desc(), ExternalCandidate.id).offset((page - 1) * size).limit(size))).all()
     all_rows = (await session.scalars(select(ExternalCandidate).where(scope(ExternalCandidate, actor)))).all()
@@ -360,7 +363,7 @@ async def external_detail(identity: UUID, actor=Depends(require('students.read')
 
 @router.get('/applications')
 async def applications(drive_id: UUID | None = None, stage: str = '', source: Literal['internal', 'external'] | None = None,
-                       q:str=Query('',max_length=200),eligibility:Literal['','eligible','ineligible']='',company_id:UUID|None=None,college_id:UUID|None=None,department_id:UUID|None=None,batch_id:UUID|None=None,
+                       q:str=Query('',max_length=200),academic_filters:str|None=Query(None,max_length=16000),eligibility:Literal['','eligible','ineligible']='',company_id:UUID|None=None,college_id:UUID|None=None,department_id:UUID|None=None,batch_id:UUID|None=None,
                        date_from:date|None=None,date_to:date|None=None,format:Literal['','csv','xlsx']='',page: int = Query(1, ge=1), size: int = Query(25, ge=1, le=100), actor=Depends(require('students.read')), session=Depends(db)):
     query=select(PoolApplication,ExternalCandidate,Student,College,PoolDrive,Drive,Company).select_from(PoolApplication).join(PoolDrive,(PoolDrive.id==PoolApplication.drive_id)&scope(PoolDrive,actor)).join(Drive,(Drive.id==PoolDrive.drive_id)&scope(Drive,actor)).join(Company,(Company.id==Drive.company_id)&scope(Company,actor)).outerjoin(ExternalCandidate,(ExternalCandidate.id==PoolApplication.external_id)&scope(ExternalCandidate,actor)).outerjoin(Student,(Student.id==PoolApplication.student_id)&scope(Student,actor)).outerjoin(College,(College.id==ExternalCandidate.college_id)&scope(College,actor)).where(scope(PoolApplication,actor))
     if eligibility:query=query.where(PoolApplication.eligibility['outcome'].as_string()==eligibility)
@@ -377,17 +380,25 @@ async def applications(drive_id: UUID | None = None, stage: str = '', source: Li
     if q.strip():
         value='%'+q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
         query=query.where(or_(ExternalCandidate.full_name.ilike(value,escape='\\'),ExternalCandidate.email.ilike(value,escape='\\'),ExternalCandidate.mobile.ilike(value,escape='\\'),Student.full_name.ilike(value,escape='\\'),Student.roll_number.ilike(value,escape='\\')))
+    from ..student360.academic_filters import external_columns, internal_columns, compile_expression
+    if academic_filters:
+        internal=await compile_expression(session,actor,academic_filters,internal_columns(Student.id,actor.institution_id))
+        external=await compile_expression(session,actor,academic_filters,external_columns(ExternalCandidate))
+        if internal is not None and external is not None:
+            query=query.where(or_(and_(PoolApplication.student_id.is_not(None),internal),and_(PoolApplication.external_id.is_not(None),external)))
     scoped=query.with_only_columns(PoolApplication.id).order_by(None).subquery()
     total=await session.scalar(select(func.count()).select_from(scoped))
     if format:
         if 'reports.read' not in await permissions(session,actor):raise HTTPException(403,'Report export permission required')
         if total>10000:raise HTTPException(422,'Narrow the export to at most 10000 applications')
     rows=(await session.execute(query.order_by(PoolApplication.created_at.desc(),PoolApplication.id).offset(0 if format else (page-1)*size).limit(10000 if format else size))).all()
+    from ..student360.contact_summary import summaries
+    contact_details=await summaries(session,actor,[student.id for _,_,student,_,_,_,_ in rows if student])
     items=[]
     for row,candidate,student,college,pool,drive,company in rows:
-        items.append({**public(row),'full_name':candidate.full_name if candidate else student.full_name,'email':candidate.email if candidate else '', 'roll_number':student.roll_number if student else candidate.profile.get('roll_number',''), 'source':'external' if candidate else 'internal','college_name':college.name if college else 'Host institution','college_id':college.id if college else None,'drive_title':drive.title,'drive_code':pool.code,'company_name':company.name,'company_id':company.id,'profile':candidate.profile if candidate else {},'stages':pool.stages})
+        items.append({**public(row),'full_name':candidate.full_name if candidate else student.full_name,'email':candidate.email if candidate else contact_details.get(student.id,{}).get('email'), 'phone':candidate.mobile if candidate else contact_details.get(student.id,{}).get('phone'), 'roll_number':student.roll_number if student else candidate.profile.get('roll_number',''), 'source':'external' if candidate else 'internal','college_name':college.name if college else 'Host institution','college_id':college.id if college else None,'drive_title':drive.title,'drive_code':pool.code,'company_name':company.name,'company_id':company.id,'profile':candidate.profile if candidate else {},'stages':pool.stages})
     if format:
-        headers=['full_name','email','roll_number','college_name','drive_title','company_name','source','stage','created_at']
+        headers=['full_name','email','phone','roll_number','college_name','drive_title','company_name','source','stage','created_at']
         values=[[safe_cell(item.get(k,'')) for k in headers] for item in items]
         if format=='csv':
             output=io.StringIO();writer=csv.writer(output);writer.writerow(headers);writer.writerows(values)
@@ -747,6 +758,8 @@ async def save_view(data: ViewInput, actor=Depends(reader), session=Depends(db))
         except ValidationError:
             raise HTTPException(422, 'Invalid directory filter values')
         validate_directory_dates(parsed)
+        from ..student360.academic_filters import external_columns, compile_expression
+        await compile_expression(session,actor,parsed.academic_filters,external_columns(ExternalCandidate))
     row = await session.scalar(select(SavedView).where(scope(SavedView, actor), SavedView.user_id == actor.id, SavedView.module == data.module, SavedView.name == data.name).with_for_update())
     if not row:
         row = SavedView(institution_id=actor.institution_id, user_id=actor.id, module=data.module, name=data.name)

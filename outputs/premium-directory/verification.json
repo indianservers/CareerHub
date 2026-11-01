@@ -1,0 +1,36 @@
+{
+  "screenshots": [
+    {
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-directory\\desktop.png",
+      "viewport": [
+        1672,
+        941
+      ],
+      "overflow": false
+    },
+    {
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-directory\\tablet.png",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "overflow": false
+    },
+    {
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-directory\\mobile.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "overflow": false
+    }
+  ],
+  "console_errors": [],
+  "api_errors": [],
+  "interaction_checks": [
+    {
+      "action": "edit dialog opens",
+      "passed": true
+    }
+  ]
+}

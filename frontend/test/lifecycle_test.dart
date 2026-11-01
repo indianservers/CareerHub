@@ -9,7 +9,8 @@ import 'package:placement_officer/core/api/client.dart';
 
 class LifecycleAdapter implements HttpClientAdapter {
   final bool staff;
-  LifecycleAdapter(this.staff);
+  final String offerStatus;
+  LifecycleAdapter(this.staff, {this.offerStatus = 'released'});
   @override
   void close({bool force = false}) {}
   @override
@@ -122,8 +123,8 @@ class LifecycleAdapter implements HttpClientAdapter {
             'company_name': 'SYNTHETIC Employer',
             'job_title': 'Software Engineer',
             'student_name': 'SYNTHETIC Candidate',
-            'status': 'released',
-            'effective_status': 'released',
+            'status': offerStatus,
+            'effective_status': offerStatus,
             'record_version': 1,
             'currency': 'INR',
             'annual_ctc': '750000',
@@ -287,6 +288,12 @@ void main() {
       const MaterialApp(home: Scaffold(body: app.OfferWorkspace())),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('SYNTHETIC Employer · Software Engineer'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('SYNTHETIC Employer · Software Engineer'));
     await tester.pumpAndSettle();
     expect(find.text('Accept offer'), findsOneWidget);
@@ -295,4 +302,40 @@ void main() {
     expect(find.text('Upload official letter'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+    'Officer can return an approved offer to draft for letter correction',
+    (tester) async {
+      app.api = SessionController();
+      app.api.dio.interceptors.clear();
+      app.api.dio.httpClientAdapter = LifecycleAdapter(
+        true,
+        offerStatus: 'approved',
+      );
+      app.api.user = {
+        'permissions': ['companies.read', 'companies.write', 'admin.write'],
+      };
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: app.OfferWorkspace())),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('SYNTHETIC Employer · Software Engineer'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('SYNTHETIC Employer · Software Engineer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Return to draft'), findsOneWidget);
+      expect(find.text('Release offer'), findsOneWidget);
+      expect(find.text('Accept offer'), findsNothing);
+      await tester.ensureVisible(find.text('Return to draft'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Return to draft'));
+      await tester.pumpAndSettle();
+      expect(find.text('Confirm Draft'), findsOneWidget);
+      expect(find.text('Reason / authorized note'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

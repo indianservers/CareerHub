@@ -33,7 +33,7 @@ async def test_preview_pages_safe_matching_students_without_persisting(client):
     assert result['matching_total']==1 and len(result['items'])==1
     row=result['items'][0]
     assert row['student_id']==OWN and row['outcome']=='eligible'
-    assert set(row['facts'])=={'name','roll_number','department','degree_cgpa','active_backlogs'}
+    assert set(row['facts'])=={'name','roll_number','email','phone','department','degree_cgpa','active_backlogs'}
     second=await post(client,ROOT+'/rule-sets/'+rule['rule_set_id']+'/preview',{**payload,'page':2})
     assert second['items']==[] and second['matching_total']==1
     missing=await post(client,ROOT+'/rule-sets/'+rule['rule_set_id']+'/preview',{**payload,'q':'no-matching-student'})

@@ -7,6 +7,9 @@ class PlacementDataGrid<T> extends StatefulWidget {
   final List<GridColumnDefinition<T>>? columns;
   final List<GridActionDefinition<T>> actions;
   final Map<String, dynamic> initialQuery;
+  final Widget Function(T row)? rowActionsBuilder;
+  final double actionsWidth;
+  final double maxEmbeddedHeight;
   final bool embedded;
   final bool showColumnGroups;
   final bool reportPresentation;
@@ -28,6 +31,9 @@ class PlacementDataGrid<T> extends StatefulWidget {
     this.columns,
     this.actions = const [],
     this.initialQuery = const {},
+    this.rowActionsBuilder,
+    this.actionsWidth = 80,
+    this.maxEmbeddedHeight = 420,
     this.embedded = false,
     this.showColumnGroups = true,
     this.reportPresentation = false,
@@ -158,6 +164,37 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
     search.dispose();
     searchFocus.dispose();
     super.dispose();
+  }
+
+  bool get supportsAcademicFilters =>
+      widget.adapter is HttpGridDataSourceAdapter &&
+      [
+        'students',
+        'academics',
+        'backlogs',
+        'skills',
+        'certifications',
+        'applications',
+        'interviews',
+        'attendance',
+        'results',
+        'offers',
+        'joining',
+        'reports',
+        'eligible',
+      ].contains(widget.adapter.module);
+  Future<void> academicRules() async {
+    final result = await showAcademicFilters(
+      context,
+      query['academic_filters'],
+      count: (expression, token) async => (await widget.adapter.fetch({
+        ...query,
+        'academic_filters': expression,
+        'page': 1,
+        'size': 1,
+      }, token)).total,
+    );
+    if (result != null) change(() => query['academic_filters'] = result);
   }
 
   Future<void> initialize() async {
@@ -659,6 +696,12 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
             final row = page.rows[index];
             final values = widget.adapter.values(row);
             return Card(
+              shape: premiumRecruitment
+                  ? RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: profileBorder),
+                    )
+                  : null,
               margin: const EdgeInsets.symmetric(vertical: 4),
               child: Padding(
                 padding: const EdgeInsets.all(10),
@@ -683,9 +726,34 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                         ),
                         Expanded(
                           child: TextButton(
+                            style: premiumRecruitment
+                                ? TextButton.styleFrom(
+                                    foregroundColor: profileInk,
+                                    alignment: Alignment.centerLeft,
+                                    textStyle: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  )
+                                : null,
                             onPressed: () => previewRow(row),
                             child: Text(
-                              '${values['name'] ?? values['full_name'] ?? values['title'] ?? values['skill'] ?? page.title}',
+                              premiumRecruitment
+                                  ? [
+                                          values['company_name'] ??
+                                              values['company'] ??
+                                              values['name'] ??
+                                              page.title,
+                                          values['job_title'] ??
+                                              values['job_role'] ??
+                                              values['round_name'],
+                                        ]
+                                        .where(
+                                          (value) =>
+                                              value != null &&
+                                              '$value'.isNotEmpty,
+                                        )
+                                        .join(' · ')
+                                  : '${values['name'] ?? values['full_name'] ?? values['title'] ?? values['skill'] ?? page.title}',
                               maxLines: 2,
                             ),
                           ),
@@ -721,6 +789,49 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                         ),
                       ],
                     ),
+                    if (premiumRecruitment && values['name'] != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '${values['name']}',
+                          style: const TextStyle(
+                            color: profileMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    if (premiumRecruitment)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Wrap(
+                          spacing: 14,
+                          runSpacing: 7,
+                          children: [
+                            for (final field in switch (widget.adapter.module) {
+                              'interviews' => ['scheduled_at', 'venue'],
+                              'offers' || 'joining' => [
+                                'annual_ctc',
+                                'deadline',
+                                'joining_date',
+                              ],
+                              _ => ['applied_at'],
+                            })
+                              if (values[field] != null)
+                                Text(
+                                  '${fieldLabel(field)}: ${field == 'annual_ctc'
+                                      ? '${values['currency'] ?? ''} ${money(values[field])}'
+                                      : ['scheduled_at', 'applied_at', 'deadline'].contains(field)
+                                      ? localTime(values[field])
+                                      : values[field]}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: profileInk,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                          ],
+                        ),
+                      ),
                     Wrap(
                       spacing: 20,
                       runSpacing: 8,
@@ -926,7 +1037,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
         field: '__actions',
         type: TrinaColumnType.text(),
         readOnly: true,
-        width: 80,
+        width: widget.actionsWidth,
         minWidth: 70,
         frozen: TrinaColumnFrozen.end,
         enableSorting: false,
@@ -936,63 +1047,66 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
           return Semantics(
             label: 'Record actions',
             explicitChildNodes: true,
-            child: PopupMenuButton<String>(
-              tooltip: 'Row actions',
-              onSelected: (value) {
-                if (value == 'preview') {
-                  previewRow(row);
-                } else if (value == 'company') {
-                  context.go(
-                    '/companies/${widget.adapter.values(row)['company_id']}',
-                  );
-                } else if (value == 'workflow' && data!.workflow.isNotEmpty) {
-                  context.go(data!.workflow);
-                } else {
-                  for (final action in widget.actions) {
-                    if (action.label == value) action.execute(row);
-                  }
-                }
-              },
-              itemBuilder: (_) => [
-                if (widget.adapter.values(row)['company_id'] != null &&
-                    api.can('companies.read'))
-                  const PopupMenuItem(
-                    value: 'company',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.business_outlined),
-                      title: Text('Open Company 360'),
-                    ),
-                  ),
-                const PopupMenuItem(
-                  value: 'preview',
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.visibility_outlined),
-                    title: Text('Quick preview'),
-                  ),
-                ),
-                if (page.workflow.isNotEmpty)
-                  const PopupMenuItem(
-                    value: 'workflow',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.account_tree_outlined),
-                      title: Text('Open workflow'),
-                    ),
-                  ),
-                for (final action in widget.actions)
-                  if (action.allowed?.call(row) ?? true)
-                    PopupMenuItem(
-                      value: action.label,
+            child:
+                widget.rowActionsBuilder?.call(row) ??
+                PopupMenuButton<String>(
+                  tooltip: 'Row actions',
+                  onSelected: (value) {
+                    if (value == 'preview') {
+                      previewRow(row);
+                    } else if (value == 'company') {
+                      context.go(
+                        '/companies/${widget.adapter.values(row)['company_id']}',
+                      );
+                    } else if (value == 'workflow' &&
+                        data!.workflow.isNotEmpty) {
+                      context.go(data!.workflow);
+                    } else {
+                      for (final action in widget.actions) {
+                        if (action.label == value) action.execute(row);
+                      }
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (widget.adapter.values(row)['company_id'] != null &&
+                        api.can('companies.read'))
+                      const PopupMenuItem(
+                        value: 'company',
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(Icons.business_outlined),
+                          title: Text('Open Company 360'),
+                        ),
+                      ),
+                    const PopupMenuItem(
+                      value: 'preview',
                       child: ListTile(
                         dense: true,
-                        leading: Icon(action.icon),
-                        title: Text(action.label),
+                        leading: Icon(Icons.visibility_outlined),
+                        title: Text('Quick preview'),
                       ),
                     ),
-              ],
-            ),
+                    if (page.workflow.isNotEmpty)
+                      const PopupMenuItem(
+                        value: 'workflow',
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(Icons.account_tree_outlined),
+                          title: Text('Open workflow'),
+                        ),
+                      ),
+                    for (final action in widget.actions)
+                      if (action.allowed?.call(row) ?? true)
+                        PopupMenuItem(
+                          value: action.label,
+                          child: ListTile(
+                            dense: true,
+                            leading: Icon(action.icon),
+                            title: Text(action.label),
+                          ),
+                        ),
+                  ],
+                ),
           );
         },
       ),
@@ -1028,7 +1142,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                           ? tokens.comfortableRow
                           : tokens.spaciousRow) +
                   96)
-              .clamp(180, widget.embedded ? 420 : 560)
+              .clamp(180, widget.embedded ? widget.maxEmbeddedHeight : 560)
               .toDouble(),
       child: TrinaGrid(
         key: ValueKey('$revision:$density:${hidden.join(',')}'),
@@ -1271,6 +1385,56 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
     }
   }
 
+  bool get premiumRecruitment =>
+      !widget.embedded &&
+      [
+        'applications',
+        'interviews',
+        'offers',
+        'joining',
+      ].contains(widget.adapter.module);
+
+  String get recruitmentTitle => switch (widget.adapter.module) {
+    'interviews' => 'Scheduled Interviews',
+    'offers' || 'joining' => 'Offers & joining',
+    _ => 'Applications',
+  };
+
+  IconData get recruitmentIcon => switch (widget.adapter.module) {
+    'interviews' => Icons.event_available_outlined,
+    'offers' || 'joining' => Icons.handshake_outlined,
+    _ => Icons.assignment_outlined,
+  };
+
+  Widget workspaceHeading(String title, String subtitle, {Widget? action}) =>
+      premiumRecruitment
+      ? RecruitmentHeading(
+          recruitmentTitle,
+          switch (widget.adapter.module) {
+            'interviews' => 'Stay prepared for every interview. Track appointments, attendance and results.',
+            'offers' || 'joining' => 'Your next chapter starts here. Track offers, decisions and joining milestones.',
+            _ => 'Follow every opportunity from application to selection.',
+          },
+          icon: recruitmentIcon,
+          action: action,
+        )
+      : Heading(title, subtitle, action: action);
+
+  Widget mobileRecruitmentHeader(Widget child) => premiumRecruitment
+      ? Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFFEAF1FF), Color(0xFFF3EEFF)],
+            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: profileBorder),
+          ),
+          child: child,
+        )
+      : child;
+
   Widget mobileManagementGrid() => Padding(
     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
     child: Column(
@@ -1290,106 +1454,132 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
               ),
             ],
           ),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                data?.title ?? fieldLabel(widget.adapter.module),
-                style: Theme.of(context).textTheme.headlineSmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        mobileRecruitmentHeader(
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  premiumRecruitment
+                      ? recruitmentTitle
+                      : data?.title ?? fieldLabel(widget.adapter.module),
+                  style: premiumRecruitment
+                      ? const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                          color: profileInk,
+                        )
+                      : Theme.of(context).textTheme.headlineSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-            if (data?.workflow.isNotEmpty ?? false)
-              IconButton(
-                tooltip: 'Manage records',
-                onPressed: () => context.go(data!.workflow),
-                icon: const Icon(Icons.open_in_new),
-              ),
-            PopupMenuButton<String>(
-              tooltip: 'List tools',
-              onSelected: mobileGridCommand,
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'sort', child: Text('Sort')),
-                const PopupMenuItem(
-                  value: 'columns',
-                  child: Text('Columns / layout'),
+              if (data?.workflow.isNotEmpty ?? false)
+                IconButton(
+                  tooltip: 'Manage records',
+                  onPressed: () => context.go(data!.workflow),
+                  icon: const Icon(Icons.open_in_new),
                 ),
-                const PopupMenuItem(value: 'save', child: Text('Save view')),
-                const PopupMenuItem(
-                  value: 'layout',
-                  child: Text('Save layout'),
-                ),
-                for (
-                  var i = 0;
-                  i < (views?['items'] as List? ?? []).length;
-                  i++
-                )
-                  PopupMenuItem(
-                    value: 'view:$i',
-                    child: Text('View: ${views['items'][i]['name']}'),
-                  ),
-                for (final size in [25, 50, 100])
-                  PopupMenuItem(
-                    value: 'size:$size',
-                    child: Text('$size records per page'),
-                  ),
-                const PopupMenuItem(
-                  value: 'group:',
-                  child: Text('No grouping'),
-                ),
-                for (final c in columns.where(
-                  (c) => [
-                    'department',
-                    'batch',
-                    'company',
-                    'currency',
-                    'drive',
-                    'status',
-                    'verification',
-                    'result',
-                  ].contains(c.field),
-                ))
-                  PopupMenuItem(
-                    value: 'group:${c.field}',
-                    child: Text('Group by ${c.title}'),
-                  ),
-                const PopupMenuItem(
-                  value: 'all',
-                  child: Text('Select all matching'),
-                ),
-                if (selection.count > 0)
+              PopupMenuButton<String>(
+                tooltip: 'List tools',
+                onSelected: mobileGridCommand,
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'sort', child: Text('Sort')),
                   const PopupMenuItem(
-                    value: 'clear',
-                    child: Text('Clear selection'),
+                    value: 'columns',
+                    child: Text('Columns / layout'),
                   ),
-                if ((data?.exportAllowed ?? false) &&
-                    (widget.permissions?.canExport ?? true)) ...const [
-                  PopupMenuItem(value: 'csv', child: Text('Export CSV')),
-                  PopupMenuItem(value: 'xlsx', child: Text('Export Excel')),
+                  const PopupMenuItem(value: 'save', child: Text('Save view')),
+                  const PopupMenuItem(
+                    value: 'layout',
+                    child: Text('Save layout'),
+                  ),
+                  for (
+                    var i = 0;
+                    i < (views?['items'] as List? ?? []).length;
+                    i++
+                  )
+                    PopupMenuItem(
+                      value: 'view:$i',
+                      child: Text('View: ${views['items'][i]['name']}'),
+                    ),
+                  for (final size in [25, 50, 100])
+                    PopupMenuItem(
+                      value: 'size:$size',
+                      child: Text('$size records per page'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'group:',
+                    child: Text('No grouping'),
+                  ),
+                  for (final c in columns.where(
+                    (c) => [
+                      'department',
+                      'batch',
+                      'company',
+                      'currency',
+                      'drive',
+                      'status',
+                      'verification',
+                      'result',
+                    ].contains(c.field),
+                  ))
+                    PopupMenuItem(
+                      value: 'group:${c.field}',
+                      child: Text('Group by ${c.title}'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'all',
+                    child: Text('Select all matching'),
+                  ),
+                  if (selection.count > 0)
+                    const PopupMenuItem(
+                      value: 'clear',
+                      child: Text('Clear selection'),
+                    ),
+                  if ((data?.exportAllowed ?? false) &&
+                      (widget.permissions?.canExport ?? true)) ...const [
+                    PopupMenuItem(value: 'csv', child: Text('Export CSV')),
+                    PopupMenuItem(value: 'xlsx', child: Text('Export Excel')),
+                  ],
+                  if (selection.count > 0 &&
+                      columns.any((c) => c.field == 'status' && c.editable))
+                    const PopupMenuItem(
+                      value: 'status',
+                      child: Text('Change selected status'),
+                    ),
+                  if (selection.count > 0 &&
+                      widget.adapter.module == 'eligible')
+                    const PopupMenuItem(
+                      value: 'shortlist',
+                      child: Text('Shortlist selected'),
+                    ),
+                  if (selection.count > 0 &&
+                      columns.any((c) => c.field == 'drive_id') &&
+                      api.can('companies.write'))
+                    const PopupMenuItem(
+                      value: 'communicate',
+                      child: Text('Communicate with selected'),
+                    ),
                 ],
-                if (selection.count > 0 &&
-                    columns.any((c) => c.field == 'status' && c.editable))
-                  const PopupMenuItem(
-                    value: 'status',
-                    child: Text('Change selected status'),
-                  ),
-                if (selection.count > 0 && widget.adapter.module == 'eligible')
-                  const PopupMenuItem(
-                    value: 'shortlist',
-                    child: Text('Shortlist selected'),
-                  ),
-                if (selection.count > 0 &&
-                    columns.any((c) => c.field == 'drive_id') &&
-                    api.can('companies.write'))
-                  const PopupMenuItem(
-                    value: 'communicate',
-                    child: Text('Communicate with selected'),
-                  ),
+              ),
+            ],
+          ),
+        ),
+        if (premiumRecruitment && data != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                profileTag('${data!.total} matching records'),
+                profileTag(
+                  '${data!.rows.length} on this page',
+                  color: const Color(0xFF7444F4),
+                ),
               ],
             ),
-          ],
-        ),
+          ),
         Row(
           children: [
             Expanded(
@@ -1515,6 +1705,12 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
           },
         ),
       ),
+      if (supportsAcademicFilters)
+        OutlinedButton.icon(
+          onPressed: academicRules,
+          icon: const Icon(Icons.school_outlined, size: 16),
+          label: const Text('Academic rules'),
+        ),
       OutlinedButton.icon(
         onPressed: () async {
           final value = await gridAdvancedFilters(
@@ -1677,7 +1873,7 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!widget.embedded)
-          Heading(
+          workspaceHeading(
             data?.title ?? fieldLabel(widget.adapter.module),
             'Search, filter and act on the complete authorized result set.',
             action: Wrap(
@@ -1697,7 +1893,23 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
               ],
             ),
           ),
+        if (premiumRecruitment && data != null)
+          RecruitmentSummary(
+            kind: widget.adapter.module == 'joining'
+                ? 'offers'
+                : widget.adapter.module,
+            data: {
+              'total': data!.total,
+              'items': data!.rows.map(widget.adapter.values).toList(),
+            },
+          ),
         Card(
+          shape: premiumRecruitment
+              ? RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: profileBorder),
+                )
+              : null,
           margin: EdgeInsets.zero,
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -1764,6 +1976,12 @@ class _PlacementDataGridState<T> extends State<PlacementDataGrid<T>> {
                         icon: const Icon(Icons.sort, size: 16),
                         label: const Text('Sort'),
                       ),
+                      if (supportsAcademicFilters)
+                        OutlinedButton.icon(
+                          onPressed: academicRules,
+                          icon: const Icon(Icons.school_outlined, size: 16),
+                          label: const Text('Academic rules'),
+                        ),
                       OutlinedButton.icon(
                         onPressed: () async {
                           final value = await gridAdvancedFilters(

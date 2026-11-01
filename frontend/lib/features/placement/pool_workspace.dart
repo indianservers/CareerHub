@@ -517,7 +517,11 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
             children: [
               for (final e in filters.entries)
                 InputChip(
-                  label: Text('${fieldLabel(e.key)}: ${e.value}'),
+                  label: Text(
+                    e.key == 'academic_filters'
+                        ? academicRuleSummary(e.value)
+                        : '${fieldLabel(e.key)}: ${e.value}',
+                  ),
                   onDeleted: () {
                     filters.remove(e.key);
                     page = 1;
@@ -631,8 +635,15 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
   Widget table(List<Map> rows) {
     final names = switch (widget.mode) {
       'external' => ['full_name', 'email', 'mobile', 'source', 'review_status'],
-      'applications' ||
-      'pipeline' => ['full_name', 'source', 'college_name', 'stage', 'id'],
+      'applications' || 'pipeline' => [
+        'full_name',
+        'email',
+        'phone',
+        'source',
+        'college_name',
+        'stage',
+        'id',
+      ],
       'forms' || 'published' => [
         'title',
         'published_version',
@@ -650,7 +661,7 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
           for (final name in names)
             GridColumnDefinition(
               field: name,
-              title: fieldLabel(name),
+              title: name == 'phone' ? 'Mobile' : fieldLabel(name),
               value: (r) => r[name],
               sortable: false,
               width: name == 'full_name' || name == 'title' ? 230 : 180,
@@ -671,6 +682,35 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
           ),
       ],
     );
+  }
+
+  Future<void> academicRules() async {
+    final result = await showAcademicFilters(
+      context,
+      filters['academic_filters'],
+      external: true,
+      count: (expression, token) async {
+        final response = await api.request(
+          '$poolRoot/$endpoint',
+          query: {
+            ...filters,
+            'q': search,
+            'size': 1,
+            'page': 1,
+            'academic_filters': jsonEncode(expression),
+          },
+          cancelToken: token,
+        );
+        return response['total'];
+      },
+    );
+    if (result != null) {
+      updatePool(() {
+        filters['academic_filters'] = jsonEncode(result);
+        page = 1;
+      });
+      await load();
+    }
   }
 
   Future<void> advancedFilters() async {
@@ -701,6 +741,14 @@ class _PoolWorkspaceState extends State<PoolWorkspace> {
       body: (panel) => ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
+          OutlinedButton.icon(
+            onPressed: () async {
+              Navigator.pop(panel);
+              await academicRules();
+            },
+            icon: const Icon(Icons.school_outlined),
+            label: const Text('Academic rules · AND / OR'),
+          ),
           for (final group in groups.entries)
             ExpansionTile(
               initiallyExpanded: group.key == 'Academic',

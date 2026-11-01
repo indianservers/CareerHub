@@ -11,6 +11,7 @@ import 'package:placement_officer/core/api/client.dart';
 class MatchingAdapter implements HttpClientAdapter {
   final calls = <RequestOptions>[];
   bool invalidSave = false;
+  bool runStarted = false;
   int versionNumber = 1;
   Map<String, dynamic> get criteria => {
     'role_title': 'Source-backed Graduate',
@@ -94,7 +95,10 @@ class MatchingAdapter implements HttpClientAdapter {
         },
         'versions': [],
         'sources': [],
-        'runs': [],
+        'runs': [
+          if (runStarted)
+            {'id': 'run-1', 'status': 'queued', 'created_at': '2026-10-30T12:00:00Z'},
+        ],
         'shortlists': [],
         'activity': [],
       };
@@ -108,6 +112,7 @@ class MatchingAdapter implements HttpClientAdapter {
       }
     }
     if (o.path.endsWith('/runs') && o.method == 'POST') {
+      runStarted = true;
       r = {'id': 'run-1', 'status': 'queued'};
     }
     if (o.path.endsWith('/runs/run-1')) {
@@ -249,6 +254,8 @@ void main() {
       await t.ensureVisible(find.text('Run / recompute matching'));
       await t.tap(find.text('Run / recompute matching'));
       await t.pumpAndSettle();
+      expect(find.textContaining(' - queued - run-1'), findsNothing);
+      expect(find.textContaining(' - complete - run-1'), findsOneWidget);
       await t.ensureVisible(find.text('Ineligible'));
       await t.tap(find.text('Ineligible'));
       await t.pumpAndSettle();
@@ -257,6 +264,71 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('active_backlogs · fail'), findsOneWidget);
       expect(find.textContaining('Eligibility is independent'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'essentials validates a title and submits optional details together',
+    (t) async {
+      adapter.invalidSave = true;
+      await t.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: app.HiringRequirementEditor(
+              association: {'company_id': 'company-1'},
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Essentials'), findsOneWidget);
+      await t.tap(find.text('Save draft'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Enter a role title'), findsOneWidget);
+      expect(adapter.calls.where((c) => c.method == 'POST'), isEmpty);
+      await t.enterText(
+        find.widgetWithText(TextField, 'Role title'),
+        '  Graduate engineer  ',
+      );
+      final location = find.widgetWithText(
+        TextField,
+        'Work location (optional)',
+      );
+      await t.scrollUntilVisible(
+        location,
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byType(app.PageContent).first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.enterText(location, 'Hyderabad');
+      final openings = find.widgetWithText(
+        TextField,
+        'Number of openings (optional)',
+      );
+      await t.scrollUntilVisible(
+        openings,
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byType(app.PageContent).first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.enterText(openings, '5');
+      await t.tap(find.text('Save draft'));
+      await t.pumpAndSettle();
+      final saved =
+          adapter.calls.singleWhere((c) => c.method == 'POST').data as Map;
+      expect(saved['company_id'], 'company-1');
+      expect(saved['criteria']['role_title'], 'Graduate engineer');
+      expect(saved['criteria']['location'], 'Hyderabad');
+      expect(saved['criteria']['openings'], 5);
+      expect(saved['criteria']['open_eligibility'], false);
       expect(t.takeException(), isNull);
     },
   );
@@ -280,6 +352,10 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Academic Rules'), findsOneWidget);
     expect(find.text('Source & Review'), findsOneWidget);
+    await t.enterText(
+      find.widgetWithText(TextField, 'Role title'),
+      'Graduate engineer',
+    );
     await t.tap(find.text('Save draft'));
     await t.pumpAndSettle();
     expect(find.textContaining('Review the role title'), findsOneWidget);

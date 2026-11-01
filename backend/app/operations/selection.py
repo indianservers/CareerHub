@@ -62,7 +62,11 @@ async def preview(id:UUID,data:Preview,actor=Depends(require('companies.write'))
     matching.sort(key=lambda r:(str(r['facts'].get('name','')).casefold(),str(r['student_id'])))
     # Return only bounded, display-safe facts; never expose the full eligibility
     # fact snapshot (which contains private academic and placement context).
-    fields={'name','roll_number','department','degree_cgpa','active_backlogs'}
+    from ..student360.contact_summary import summaries
+    contacts=await summaries(session,actor,[r['student_id'] for r in matching[(data.page-1)*data.size:data.page*data.size]])
+    for r in matching:
+        r['facts']={**r['facts'],**contacts.get(r['student_id'],{})}
+    fields={'email','phone','name','roll_number','department','degree_cgpa','active_backlogs'}
     if not await students.is_officer(session,actor):
         hidden={(p.section,p.field) for p in await students.policies(session,actor) if p.privacy=='confidential'}
         if any(section=='master' and field in {'full_name','first_name','middle_name','last_name','preferred_name'} for section,field in hidden):fields.discard('name')

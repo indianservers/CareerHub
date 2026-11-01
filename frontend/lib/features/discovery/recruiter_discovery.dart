@@ -807,6 +807,7 @@ class _RecruiterDiscoveryPageState extends State<RecruiterDiscoveryPage> {
       'company_name': 'Company',
       'city': 'Location',
       'email': 'Business email',
+      'phone': 'Mobile / business phone',
       'verification': 'Email deliverability',
       'source': 'Origin/source',
       'employment': 'Employment evidence',
@@ -829,6 +830,7 @@ class _RecruiterDiscoveryPageState extends State<RecruiterDiscoveryPage> {
                     (p['email_available'] == true
                         ? 'Available to enrich'
                         : 'Not supplied'),
+              'phone' => p['work_phone'] ?? 'Not supplied',
               'verification' => r['email_verification'] ?? 'Not checked',
               'source' =>
                 r['demo'] == true
@@ -1148,6 +1150,7 @@ class _RecruiterDiscoveryPageState extends State<RecruiterDiscoveryPage> {
                     'company_name',
                     'city',
                     'email',
+                    'phone',
                     'verification',
                     'source',
                     'employment',

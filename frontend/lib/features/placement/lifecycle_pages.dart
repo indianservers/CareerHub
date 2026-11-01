@@ -2,6 +2,143 @@ part of '../../main.dart';
 
 const lifecycleRoot = '/v1/lifecycle';
 
+Future<void> editRegistrationWindow(
+  BuildContext context,
+  dynamic drive,
+  VoidCallback reload,
+) async {
+  if (await showEditor(
+    context,
+    'Change registration deadline',
+    const [
+      FieldSpec(
+        'application_end',
+        'New deadline with UTC offset',
+        required: true,
+      ),
+      FieldSpec(
+        'reason',
+        'Authorized change reason',
+        required: true,
+        type: 'multiline',
+      ),
+    ],
+    {'application_end': drive['application_end']},
+    (v) => api.request(
+      '$operationsRoot/drives/${drive['id']}/registration-window',
+      method: 'POST',
+      data: {...v, 'expected_version': drive['record_version']},
+    ),
+  )) {
+    reload();
+  }
+}
+
+Future<void> duplicateRecruitmentDrive(
+  BuildContext context,
+  dynamic source,
+) async {
+  final catalog = await api.request('$operationsRoot/catalog');
+  if (!context.mounted) return;
+  final start = DateTime.now().toUtc().add(const Duration(days: 1));
+  await showEditor(
+    context,
+    'Duplicate drive as a draft for review',
+    [
+      const FieldSpec('title', 'New drive title', required: true),
+      FieldSpec(
+        'company_id',
+        'Company',
+        required: true,
+        options: {for (final c in catalog['companies']) c['id']: c['name']},
+      ),
+      FieldSpec(
+        'hr_contact_id',
+        'Primary recruiter association',
+        required: true,
+        options: {
+          for (final r in catalog['contacts'] ?? [])
+            r['id']:
+                '${r['full_name']} · ${(catalog['companies'] as List).where((c) => c['id'] == r['company_id']).firstOrNull?['name'] ?? 'Company'}',
+        },
+      ),
+      const FieldSpec(
+        'application_start',
+        'Registration opens with UTC offset',
+        required: true,
+      ),
+      const FieldSpec(
+        'application_end',
+        'Registration closes with UTC offset',
+        required: true,
+      ),
+      const FieldSpec(
+        'scheduled_at',
+        'New drive time with UTC offset',
+        required: true,
+      ),
+      const FieldSpec(
+        'mode',
+        'Drive mode',
+        options: {
+          'on_campus': 'On campus',
+          'online': 'Online',
+          'hybrid': 'Hybrid',
+          'off_campus': 'Off campus',
+        },
+      ),
+      const FieldSpec('venue', 'Venue'),
+      const FieldSpec('meeting_url', 'Online meeting URL (HTTPS)'),
+      const FieldSpec(
+        'reason',
+        'Template reuse and company criteria review notes',
+        required: true,
+        type: 'multiline',
+      ),
+    ],
+    {
+      'title': '${source['title']} · new drive',
+      'company_id': source['company_id'],
+      'hr_contact_id': source['hr_contact_id'],
+      'application_start': start.toIso8601String(),
+      'application_end': start.add(const Duration(days: 10)).toIso8601String(),
+      'scheduled_at': start.add(const Duration(days: 12)).toIso8601String(),
+      'mode': source['mode'] ?? 'on_campus',
+      'venue': source['venue'] ?? '',
+      'meeting_url': source['meeting_url'] ?? '',
+    },
+    (v) async {
+      final reason = v.remove('reason');
+      final result = await api.request(
+        '$operationsRoot/drives/${source['id']}/clone',
+        method: 'POST',
+        data: {
+          'expected_version': source['record_version'],
+          'reason': reason,
+          'drive': {
+            'description': source['description'] ?? '',
+            'academic_year': source['academic_year'] ?? '',
+            'eligible_batch_ids': source['eligible_batch_ids'] ?? [],
+            'coordinator_id': source['coordinator_id'],
+            'relationship_owner_id': source['relationship_owner_id'],
+            'internal_notes': 'Review copied role criteria and rounds before approval. No registrations or bookings were copied.',
+            ...v,
+            if (v['meeting_url'] == null || v['meeting_url'] == '')
+              'meeting_url': null,
+          },
+        },
+      );
+      if (context.mounted) {
+        toast(
+          context,
+          'Draft copied. Review company requirements, rounds and schedule before approval and publication.',
+        );
+        context.go('/drives/${result['id']}');
+      }
+    },
+  );
+}
+
 String money(dynamic value) {
   final parsed = num.tryParse('$value');
   if (parsed == null) return 'Not recorded';
@@ -395,7 +532,7 @@ Future<void> editDriveDetails(
   dynamic drive,
   VoidCallback reload,
 ) async {
-  if (!['draft', 'scheduled'].contains(drive['status'])) {
+  if (!['draft', 'scheduled', 'postponed'].contains(drive['status'])) {
     toast(
       context,
       'Approved drive details are locked. Use controlled calendar rescheduling.',
@@ -436,6 +573,7 @@ Future<void> editDriveDetails(
         for (final key in [
           'company_id',
           'hr_contact_id',
+          'backup_hr_contact_id',
           'relationship_owner_id',
           'coordinator_id',
           'assistant_id',
@@ -483,13 +621,15 @@ class _LifecycleApplicationsPageState extends State<LifecycleApplicationsPage> {
           '$lifecycleRoot/applications?${Uri(queryParameters: {if (drive.isNotEmpty) 'drive_id': drive, 'status': status, 'q': query, 'page': '$page'}).query}',
       builder: (data, _) => PageContent(
         children: [
-          Heading(
+          RecruitmentHeading(
             api.can('companies.read')
                 ? 'Application operations'
                 : 'My applications',
             'Track each recruitment application and its complete status history.',
+            icon: Icons.assignment_outlined,
           ),
-          Panel(
+          RecruitmentSummary(data: data, kind: 'applications'),
+          ProfileSectionPanel(
             'Search & filter',
             child: Wrap(
               spacing: 12,
@@ -524,8 +664,10 @@ class _LifecycleApplicationsPageState extends State<LifecycleApplicationsPage> {
                 SizedBox(
                   width: 240,
                   child: TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'Name or roll number',
+                    decoration: InputDecoration(
+                      labelText: api.can('companies.read')
+                          ? 'Name, roll number, company or role'
+                          : 'Company, role or drive',
                     ),
                     onSubmitted: (value) => setState(() {
                       query = value;
@@ -608,9 +750,10 @@ class _LifecycleApplicationsPageState extends State<LifecycleApplicationsPage> {
                 ],
               ),
             ),
-          Panel(
+          ProfileSectionPanel(
             'Applications · ${data['total']}',
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if ((data['items'] as List).isEmpty)
                   const Empty(
@@ -618,8 +761,7 @@ class _LifecycleApplicationsPageState extends State<LifecycleApplicationsPage> {
                     'Choose another filter or explore campus opportunities.',
                   ),
                 for (final row in data['items'])
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
+                  RecruitmentRecord(
                     leading: api.can('companies.write')
                         ? Checkbox(
                             semanticLabel:
@@ -634,9 +776,8 @@ class _LifecycleApplicationsPageState extends State<LifecycleApplicationsPage> {
                         : const Icon(Icons.work_outline),
                     title: Text('${row['company_name']} · ${row['job_title']}'),
                     subtitle: Text(
-                      '${row['student_name']} · ${row['roll_number']}\nApplied ${localTime(row['applied_at'])}',
+                      '${row['student_name']} · ${row['roll_number']}\n${listContactText(row)}\nApplied ${localTime(row['applied_at'])}',
                     ),
-                    isThreeLine: true,
                     trailing: Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
@@ -693,7 +834,14 @@ class _LifecycleApplicationsPageState extends State<LifecycleApplicationsPage> {
       target == 'withdraw'
           ? 'Withdraw application'
           : 'Confirm application status',
-      const [FieldSpec('reason', 'Reason / note', type: 'multiline')],
+      [
+        FieldSpec(
+          'reason',
+          'Reason / note',
+          type: 'multiline',
+          required: target == 'withdraw',
+        ),
+      ],
       {},
       (values) => api.request(
         '$lifecycleRoot/applications/${row['id']}/${target == 'withdraw' ? 'withdraw' : 'status'}',
@@ -727,7 +875,9 @@ class _LifecycleApplicationsPageState extends State<LifecycleApplicationsPage> {
                 for (final item in detail['history'])
                   ListTile(
                     title: Text(fieldLabel(item['status'])),
-                    subtitle: Text(localTime(item['created_at'])),
+                    subtitle: Text(
+                      '${localTime(item['created_at'])}${item['reason'] == null ? '' : '\n${item['reason']}'}',
+                    ),
                   ),
               ],
             ),
@@ -1037,21 +1187,15 @@ class _PlacementTimelineState extends State<PlacementTimeline> {
     builder: (data, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Panel(
+        ProfileSectionPanel(
           'Placement journey',
-          child: Wrap(
-            spacing: 20,
-            runSpacing: 20,
-            children: [
-              for (final entry in (data['metrics'] as Map).entries)
-                Info(fieldLabel(entry.key), '${entry.value}'),
-            ],
-          ),
+          child: ProfilePlacementMetrics(metrics: data['metrics'] as Map),
         ),
         const SizedBox(height: 20),
-        Panel(
+        ProfileSectionPanel(
           'Company history & timeline',
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
                 spacing: 12,
@@ -1142,18 +1286,7 @@ class _PlacementTimelineState extends State<PlacementTimeline> {
                   'No placement events yet',
                   'Applications, tests, interviews, offers and joining will appear here.',
                 ),
-              for (final row in data['items'])
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.timeline),
-                  title: Text(
-                    '${row['company_name'] ?? 'Recruitment'} · ${fieldLabel(row['status'])}',
-                  ),
-                  subtitle: Text(
-                    '${row['drive_title'] ?? ''} · ${row['detail']}\n${localTime(row['at'])}',
-                  ),
-                  isThreeLine: true,
-                ),
+              for (final row in data['items']) ProfileJourneyEvent(row: row),
               lifecyclePager(
                 page,
                 data['total'],
@@ -1407,11 +1540,24 @@ class OfferWorkspace extends StatefulWidget {
   State<OfferWorkspace> createState() => _OfferWorkspaceState();
 }
 
-class _OfferWorkspaceState extends State<OfferWorkspace> {
+class _OfferWorkspaceState extends State<OfferWorkspace>
+    with StudentLiveRefresh<OfferWorkspace> {
+  final deciding = <String>{};
+  @override
+  void refreshStudentData() {
+    if (mounted && deciding.isEmpty) reload();
+  }
+
+  bool expired(dynamic row) =>
+      row['effective_status'] == 'expired' ||
+      (DateTime.tryParse('${row['acceptance_deadline']}')
+              ?.isBefore(DateTime.now()) ??
+          false);
   @override
   void initState() {
     super.initState();
     status = widget.initialStatus;
+    if (!api.can('companies.read')) startStudentRefresh();
   }
 
   String drive = '', status = '', query = '';
@@ -1424,233 +1570,289 @@ class _OfferWorkspaceState extends State<OfferWorkspace> {
       key: ValueKey('$drive:$status:$query:$page:$revision'),
       path:
           '$lifecycleRoot/offers?${Uri(queryParameters: {if (drive.isNotEmpty) 'drive_id': drive, 'status': status, 'q': query, 'page': '$page'}).query}',
-      builder: (data, _) => PageContent(
-        children: [
-          Heading(
-            data['staff'] == true ? 'Offers & joining' : 'My offers',
-            'Secure offer letters, decisions, deadlines and joining confirmations.',
-            action: data['staff'] == true
-                ? FilledButton.icon(
-                    onPressed: drive.isEmpty ? null : () => prepare(),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Prepare offers'),
-                  )
-                : null,
-          ),
-          Panel(
-            'Offer filters',
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                if (data['staff'] == true)
+      builder: (data, _) {
+        scheduleStudentBoundary(
+          (data['items'] as List? ?? [])
+              .where((row) => ['released', 'viewed'].contains(row['status']))
+              .map((row) => row['acceptance_deadline']),
+        );
+        return PageContent(
+          children: [
+            RecruitmentHeading(
+              data['staff'] == true ? 'Offers & joining' : 'My offers',
+              'Secure offer letters, decisions, deadlines and joining confirmations.',
+              icon: Icons.handshake_outlined,
+              action: data['staff'] == true
+                  ? FilledButton.icon(
+                      onPressed: drive.isEmpty ? null : () => prepare(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Prepare offers'),
+                    )
+                  : null,
+            ),
+            RecruitmentSummary(data: data, kind: 'offers'),
+            ProfileSectionPanel(
+              'Offer filters',
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  if (data['staff'] == true)
+                    SizedBox(
+                      width: 300,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: drive,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Recruitment drive',
+                        ),
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('All drives'),
+                          ),
+                          ...(catalog['drives'] as List).map(
+                            (row) => DropdownMenuItem(
+                              value: row['id'] as String,
+                              child: Text(row['title']),
+                            ),
+                          ),
+                        ],
+                        onChanged: (value) => setState(() {
+                          drive = value!;
+                          page = 1;
+                        }),
+                      ),
+                    ),
                   SizedBox(
-                    width: 300,
+                    width: 200,
                     child: DropdownButtonFormField<String>(
-                      initialValue: drive,
+                      initialValue: status,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Recruitment drive',
+                        labelText: 'Offer status',
                       ),
-                      items: [
-                        const DropdownMenuItem(
-                          value: '',
-                          child: Text('All drives'),
-                        ),
-                        ...(catalog['drives'] as List).map(
-                          (row) => DropdownMenuItem(
-                            value: row['id'] as String,
-                            child: Text(row['title']),
-                          ),
-                        ),
-                      ],
+                      items:
+                          [
+                                '',
+                                'draft',
+                                'approved',
+                                'released',
+                                'viewed',
+                                'accepted',
+                                'declined',
+                                'expired',
+                                'withdrawn',
+                                'joined',
+                              ]
+                              .map(
+                                (value) => DropdownMenuItem(
+                                  value: value,
+                                  child: Text(
+                                    value.isEmpty
+                                        ? 'All statuses'
+                                        : fieldLabel(value),
+                                  ),
+                                ),
+                              )
+                              .toList(),
                       onChanged: (value) => setState(() {
-                        drive = value!;
+                        status = value!;
                         page = 1;
                       }),
                     ),
                   ),
-                SizedBox(
-                  width: 200,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: status,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Offer status',
+                  if (data['staff'] == true)
+                    SizedBox(
+                      width: 240,
+                      child: TextField(
+                        decoration: const InputDecoration(
+                          labelText: 'Name or roll number',
+                        ),
+                        onSubmitted: (value) => setState(() {
+                          query = value;
+                          page = 1;
+                        }),
+                      ),
                     ),
-                    items:
-                        [
-                              '',
-                              'draft',
-                              'approved',
-                              'released',
-                              'viewed',
-                              'accepted',
-                              'declined',
-                              'expired',
-                              'withdrawn',
-                              'joined',
-                            ]
-                            .map(
-                              (value) => DropdownMenuItem(
-                                value: value,
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            ProfileSectionPanel(
+              'Offers · ${data['total']}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if ((data['items'] as List).isEmpty)
+                    const Empty(
+                      'No matching offers',
+                      'Official offers appear after authorized preparation and release.',
+                    ),
+                  for (final row in data['items'])
+                    RecruitmentRecord(
+                      leading: const Icon(
+                        Icons.description_outlined,
+                        color: profileBlue,
+                      ),
+                      title: Text(
+                        '${row['company_name']} · ${row['job_title']}',
+                      ),
+                      subtitle: Text(
+                        '${row['student_name']} · ${row['currency']} ${money(row['annual_ctc'])} / year',
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Status(
+                            ['released', 'viewed'].contains(row['status']) &&
+                                    expired(row)
+                                ? 'expired'
+                                : row['effective_status'] ??
+                                      row['status'] ??
+                                      'draft',
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.unfold_more, size: 18),
+                        ],
+                      ),
+                      children: [
+                        Wrap(
+                          spacing: 20,
+                          runSpacing: 16,
+                          children: [
+                            Info(
+                              'Fixed compensation',
+                              money(row['fixed_compensation']),
+                            ),
+                            Info(
+                              'Variable compensation',
+                              money(row['variable_compensation']),
+                            ),
+                            Info('Joining bonus', money(row['joining_bonus'])),
+                            Info(
+                              'Location',
+                              row['offered_location'] ?? 'Not recorded',
+                            ),
+                            Info(
+                              'Acceptance deadline',
+                              localTime(row['acceptance_deadline']),
+                            ),
+                            Info(
+                              'Joining date',
+                              '${row['joining_date'] ?? 'Not recorded'}',
+                            ),
+                            if (row['benefits'] != null)
+                              Info('Benefits', row['benefits']),
+                            if (row['service_agreement'] != null)
+                              Info(
+                                'Service agreement',
+                                row['service_agreement'],
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            OutlinedButton(
+                              onPressed: () => detail(row),
+                              child: const Text('Timeline & letters'),
+                            ),
+                            if (data['officer'] == true) ...[
+                              if (row['status'] == 'draft')
+                                OutlinedButton(
+                                  onPressed: () => uploadLetter(row),
+                                  child: const Text('Upload official letter'),
+                                ),
+                              if (row['status'] == 'draft')
+                                FilledButton.tonal(
+                                  onPressed: () => transition(row, 'approved'),
+                                  child: const Text('Approve'),
+                                ),
+                              if (row['status'] == 'approved')
+                                OutlinedButton(
+                                  onPressed: () => transition(row, 'draft'),
+                                  child: const Text('Return to draft'),
+                                ),
+                              if (row['status'] == 'approved')
+                                FilledButton(
+                                  onPressed: () => transition(row, 'released'),
+                                  child: const Text('Release offer'),
+                                ),
+                              if ([
+                                'draft',
+                                'approved',
+                                'released',
+                                'viewed',
+                                'accepted',
+                              ].contains(row['status']))
+                                TextButton(
+                                  onPressed: () => transition(row, 'withdrawn'),
+                                  child: const Text('Withdraw offer'),
+                                ),
+                              if (row['status'] == 'accepted')
+                                FilledButton.tonal(
+                                  onPressed: () => joining(row),
+                                  child: const Text('Confirm joining'),
+                                ),
+                            ],
+                            if (data['staff'] != true &&
+                                [
+                                  'released',
+                                  'viewed',
+                                ].contains(row['status']) &&
+                                !expired(row)) ...[
+                              FilledButton(
+                                onPressed:
+                                    deciding.contains('${row['id']}') ||
+                                        (row['acceptance_blockers'] as List? ??
+                                                [])
+                                            .isNotEmpty
+                                    ? null
+                                    : () => decide(row, 'accepted'),
                                 child: Text(
-                                  value.isEmpty
-                                      ? 'All statuses'
-                                      : fieldLabel(value),
+                                  deciding.contains('${row['id']}')
+                                      ? 'Submitting…'
+                                      : 'Accept offer',
                                 ),
                               ),
-                            )
-                            .toList(),
-                    onChanged: (value) => setState(() {
-                      status = value!;
-                      page = 1;
-                    }),
-                  ),
-                ),
-                if (data['staff'] == true)
-                  SizedBox(
-                    width: 240,
-                    child: TextField(
-                      decoration: const InputDecoration(
-                        labelText: 'Name or roll number',
-                      ),
-                      onSubmitted: (value) => setState(() {
-                        query = value;
-                        page = 1;
-                      }),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Panel(
-            'Offers · ${data['total']}',
-            child: Column(
-              children: [
-                if ((data['items'] as List).isEmpty)
-                  const Empty(
-                    'No matching offers',
-                    'Official offers appear after authorized preparation and release.',
-                  ),
-                for (final row in data['items'])
-                  ExpansionTile(
-                    title: Text('${row['company_name']} · ${row['job_title']}'),
-                    subtitle: Text(
-                      '${row['student_name']} · ${row['currency']} ${money(row['annual_ctc'])} / year',
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Status(
-                          row['effective_status'] ?? row['status'] ?? 'draft',
+                              OutlinedButton(
+                                onPressed: deciding.contains('${row['id']}')
+                                    ? null
+                                    : () => decide(row, 'declined'),
+                                child: const Text('Decline offer'),
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        const Icon(Icons.unfold_more, size: 18),
+                        if (data['staff'] != true &&
+                            ['released', 'viewed'].contains(row['status'])) ...[
+                          if (expired(row))
+                            const Text(
+                              'The acceptance deadline has passed. Contact the placement office for help.',
+                            ),
+                          if (!expired(row))
+                            for (final blocker
+                                in row['acceptance_blockers'] ?? [])
+                              Text(
+                                '${blocker['message']}. Contact the placement office to request a policy exception. Declining remains available.',
+                              ),
+                        ],
                       ],
                     ),
-                    childrenPadding: const EdgeInsets.all(16),
-                    children: [
-                      Wrap(
-                        spacing: 20,
-                        runSpacing: 16,
-                        children: [
-                          Info(
-                            'Fixed compensation',
-                            money(row['fixed_compensation']),
-                          ),
-                          Info(
-                            'Variable compensation',
-                            money(row['variable_compensation']),
-                          ),
-                          Info('Joining bonus', money(row['joining_bonus'])),
-                          Info(
-                            'Location',
-                            row['offered_location'] ?? 'Not recorded',
-                          ),
-                          Info(
-                            'Acceptance deadline',
-                            localTime(row['acceptance_deadline']),
-                          ),
-                          Info(
-                            'Joining date',
-                            '${row['joining_date'] ?? 'Not recorded'}',
-                          ),
-                          if (row['benefits'] != null)
-                            Info('Benefits', row['benefits']),
-                          if (row['service_agreement'] != null)
-                            Info('Service agreement', row['service_agreement']),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          OutlinedButton(
-                            onPressed: () => detail(row),
-                            child: const Text('Timeline & letters'),
-                          ),
-                          if (data['officer'] == true) ...[
-                            if (row['status'] == 'draft')
-                              OutlinedButton(
-                                onPressed: () => uploadLetter(row),
-                                child: const Text('Upload official letter'),
-                              ),
-                            if (row['status'] == 'draft')
-                              FilledButton.tonal(
-                                onPressed: () => transition(row, 'approved'),
-                                child: const Text('Approve'),
-                              ),
-                            if (row['status'] == 'approved')
-                              FilledButton(
-                                onPressed: () => transition(row, 'released'),
-                                child: const Text('Release offer'),
-                              ),
-                            if ([
-                              'draft',
-                              'approved',
-                              'released',
-                              'viewed',
-                              'accepted',
-                            ].contains(row['status']))
-                              TextButton(
-                                onPressed: () => transition(row, 'withdrawn'),
-                                child: const Text('Withdraw offer'),
-                              ),
-                            if (row['status'] == 'accepted')
-                              FilledButton.tonal(
-                                onPressed: () => joining(row),
-                                child: const Text('Confirm joining'),
-                              ),
-                          ],
-                          if (data['staff'] != true &&
-                              ['released', 'viewed'].contains(row['status']) &&
-                              row['effective_status'] != 'expired') ...[
-                            FilledButton(
-                              onPressed: () => decide(row, 'accepted'),
-                              child: const Text('Accept offer'),
-                            ),
-                            OutlinedButton(
-                              onPressed: () => decide(row, 'declined'),
-                              child: const Text('Decline offer'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
+                  lifecyclePager(
+                    page,
+                    data['total'],
+                    (value) => setState(() => page = value),
                   ),
-                lifecyclePager(
-                  page,
-                  data['total'],
-                  (value) => setState(() => page = value),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     ),
   );
   Future<void> prepare() async {
@@ -1762,35 +1964,42 @@ class _OfferWorkspaceState extends State<OfferWorkspace> {
   }
 
   Future<void> decide(dynamic row, String state) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('${fieldLabel(state)} offer?'),
-        content: Text(
-          '${row['company_name']} · ${row['job_title']}\n${row['currency']} ${row['annual_ctc']} per year\nReview the official letter and terms before confirming.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Confirm decision'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+    final id = '${row['id']}';
+    if (deciding.contains(id)) return;
+    setState(() => deciding.add(id));
     try {
-      await api.request(
-        '$lifecycleRoot/offers/${row['id']}/decision',
-        method: 'POST',
-        data: {'status': state, 'expected_version': row['record_version']},
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('${fieldLabel(state)} offer?'),
+          content: Text(
+            '${row['company_name']} · ${row['job_title']}\n${row['currency']} ${row['annual_ctc']} per year\nReview the official letter and terms before confirming.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Confirm decision'),
+            ),
+          ],
+        ),
       );
-      reload();
-    } catch (e) {
-      if (mounted) toast(context, errorText(e));
+      if (confirmed != true || !mounted) return;
+      try {
+        await api.request(
+          '$lifecycleRoot/offers/${row['id']}/decision',
+          method: 'POST',
+          data: {'status': state, 'expected_version': row['record_version']},
+        );
+        reload();
+      } catch (e) {
+        if (mounted) toast(context, errorText(e));
+      }
+    } finally {
+      if (mounted) setState(() => deciding.remove(id));
     }
   }
 
@@ -2102,7 +2311,7 @@ class _CandidatePickerState extends State<_CandidatePicker> {
                             }),
                             title: Text(row['student_name']),
                             subtitle: Text(
-                              '${row['roll_number']} · ${row['job_title']}',
+                              '${row['roll_number']} · ${row['job_title']}\n${listContactText(row)}',
                             ),
                           ),
                       ],
@@ -2193,7 +2402,7 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
           '$lifecycleRoot/${widget.mode == 'rounds' ? 'rounds' : 'interviews'}?${Uri(queryParameters: {if (drive.isNotEmpty) 'drive_id': drive, if (roundId.isNotEmpty) 'round_id': roundId, 'q': query, 'attendance': attendanceFilter, 'page': '$page'}).query}',
       builder: (data, _) => PageContent(
         children: [
-          Heading(
+          RecruitmentHeading(
             widget.mode == 'rounds'
                 ? 'Recruitment rounds'
                 : widget.mode == 'attendance'
@@ -2204,6 +2413,7 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
             staff
                 ? 'Configure rounds, coordinate schedules and retain candidate history.'
                 : 'Your tests, interview appointments and released results.',
+            icon: Icons.event_available_outlined,
             action: widget.mode == 'rounds' && staff
                 ? FilledButton.icon(
                     onPressed: drive.isEmpty ? null : () => addRound(),
@@ -2212,6 +2422,8 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
                   )
                 : null,
           ),
+          if (widget.mode != 'rounds')
+            RecruitmentSummary(data: data, kind: 'interviews'),
           if (staff)
             Wrap(
               spacing: 10,
@@ -2230,7 +2442,7 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
               ],
             ),
           const SizedBox(height: 16),
-          Panel(
+          ProfileSectionPanel(
             'Find recruitment records',
             child: Wrap(
               spacing: 12,
@@ -2392,9 +2604,10 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
               ),
             ),
           const SizedBox(height: 16),
-          Panel(
+          ProfileSectionPanel(
             '${widget.mode == 'rounds' ? 'Configured rounds' : 'Appointments'} · ${data['total']}',
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if ((data['items'] as List).isEmpty)
                   Empty(
@@ -2446,6 +2659,13 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
               ),
             ),
           if (!staff)
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text(
+                'Get your attendance code from the interviewer or placement coordinator. Each code expires after five minutes and can be used once. Check-in is allowed from 30 minutes before your interview until 30 minutes after it ends. Open the interview details to see your local check-in window.',
+              ),
+            ),
+          if (!staff)
             Padding(
               padding: const EdgeInsets.only(top: 16),
               child: OutlinedButton.icon(
@@ -2458,12 +2678,12 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
       ),
     ),
   );
-  Widget roundCard(dynamic row) => ExpansionTile(
+  Widget roundCard(dynamic row) => RecruitmentRecord(
+    leading: const Icon(Icons.layers_outlined, color: profileBlue),
     title: Text('${row['sequence']}. ${row['name']}'),
     subtitle: Text(
       '${row['job_title']} · ${fieldLabel(row['assessment_type'] ?? 'round')}',
     ),
-    childrenPadding: const EdgeInsets.all(16),
     children: [
       Wrap(
         spacing: 20,
@@ -2499,7 +2719,7 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
       ),
     ],
   );
-  Widget interviewCard(dynamic row) => ExpansionTile(
+  Widget interviewCard(dynamic row) => RecruitmentRecord(
     leading: widget.mode == 'attendance' && staff
         ? Checkbox(
             semanticLabel:
@@ -2516,9 +2736,8 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
       '${staff ? row['student_name'] : row['company_name']} · ${row['round_name']}',
     ),
     subtitle: Text(
-      '${localTime(row['scheduled_at'])} · ${row['venue'] ?? 'Online'}\n${fieldLabel(row['attendance'])} · ${fieldLabel(row['result'] ?? row['status'] ?? 'scheduled')}',
+      '${localTime(row['scheduled_at'])} · ${row['venue'] ?? 'Online'}\n${listContactText(row)}\n${fieldLabel(row['attendance'])} · ${fieldLabel(row['result'] ?? row['status'] ?? 'scheduled')}',
     ),
-    childrenPadding: const EdgeInsets.all(16),
     children: [
       Wrap(
         spacing: 20,
@@ -2528,7 +2747,24 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
           Info('Ends', localTime(row['ends_at'])),
           Info('Interviewer', row['interviewer_name'] ?? 'To be assigned'),
           if (row['meeting_url'] != null)
-            Info('Meeting link', row['meeting_url']),
+            OutlinedButton.icon(
+              onPressed:
+                  Uri.tryParse('${row['meeting_url']}')?.scheme == 'https'
+                  ? () => discoveryOpenUrl(context, row['meeting_url'])
+                  : null,
+              icon: const Icon(Icons.video_call_outlined),
+              label: const Text('Join interview'),
+            ),
+          if (row['meeting_url'] != null &&
+              Uri.tryParse('${row['meeting_url']}')?.scheme != 'https')
+            const Text(
+              'Meeting link is unavailable or invalid. Contact the placement office.',
+            ),
+          if (!staff && row['status'] == 'scheduled')
+            Info(
+              'Check-in window (local time)',
+              '${localTime(DateTime.tryParse("${row['scheduled_at']}")?.subtract(const Duration(minutes: 30)))} – ${localTime(DateTime.tryParse("${row['ends_at']}")?.add(const Duration(minutes: 30)))}',
+            ),
         ],
       ),
       const SizedBox(height: 14),
@@ -2992,7 +3228,7 @@ class _InterviewWorkspaceState extends State<InterviewWorkspace> {
       const [
         FieldSpec(
           'token',
-          'Signed attendance code',
+          'Code from your interviewer (single use; expires in 5 minutes)',
           required: true,
           type: 'multiline',
         ),

@@ -1,0 +1,73 @@
+{
+  "date": "2026-11-01",
+  "environment": "localhost:5188 / synthetic institution only",
+  "browser_verified": [
+    "HR relationship verification with reason",
+    "one individual mapped to two companies",
+    "company engagement participants and facility",
+    "meeting outcome and follow-up task",
+    "reviewed company consolidation",
+    "two-role drive template duplication",
+    "drive approval and publication",
+    "calendar drive search",
+    "insufficient capacity rejected",
+    "corrected capacity booking saved",
+    "published drive deadline extension with authorized reason"
+  ],
+  "persistent_checks": {
+    "merged_source_retained": true,
+    "duplicate_hr_mapping_retained": true,
+    "meeting_status": "completed",
+    "internal_participants": 2,
+    "follow_up_task_retained": true,
+    "cloned_roles": 2,
+    "role_criteria_preserved": true,
+    "original_drive_unchanged": true,
+    "cloned_drive_status": "published",
+    "capacity_rejected": 120,
+    "facility_capacity": 100,
+    "accepted_audience": 80,
+    "role_deadlines_synchronized": true,
+    "external_delivery_enabled": false,
+    "deadline_local_display": "13 Nov 2026, 07:30 PM IST"
+  },
+  "not_certified": [
+    "all workflows 87-141 end-to-end",
+    "external delivery and receipt confirmation",
+    "real platform access and assessment submissions",
+    "waiting-list promotion policy",
+    "student invitation RSVP and announcement acknowledgment",
+    "departmental nomination approval"
+  ],
+  "evidence_images": [
+    "hr-multiple-company-relationships.png",
+    "company-meeting-outcome.png",
+    "drive-cloned-published.png",
+    "calendar-capacity-rejected.png",
+    "drive-final-live-verification.png"
+  ],
+  "checks": {
+    "hr_lifecycle_tests": 8,
+    "drive_lifecycle_tests": 6,
+    "calendar_drive_regression_run": 34,
+    "communication_drive_regression_run": 14,
+    "phase2_regression_run": 12,
+    "note": "Test groups overlap; counts are not additive.",
+    "flutter_targeted_tests": 38,
+    "flutter_analysis": "No issues found",
+    "web_build": "passed"
+  },
+  "additional_fixes": [
+    "HR verification resets when work contacts change",
+    "Drive primary and backup recruiter mappings",
+    "Verified-only HR exports with selected fields",
+    "Internship duration, monthly stipend and conversion terms",
+    "Published registration deadline updates synchronize role openings",
+    "Postponement releases bookings and requires reconfirmation",
+    "Withdrawal reasons retained in history and coordinator inbox",
+    "Deadline reminders include eligible non-applicants",
+    "Drive search honors title/company query",
+    "Company URL selection updates the active profile"
+  ],
+  "final_browser_verification": "Final rebuilt app loaded; published cloned drive and extended deadline visible in institution-local time."
+}

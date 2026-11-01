@@ -34,11 +34,12 @@ class StudentRecruitmentRecords extends StatelessWidget {
     key: ValueKey('$section:$page'),
     path:
         '/v1/students/$studentId/recruitment-records?kind=${studentRecruitmentKinds[section]}&page=$page',
-    builder: (data, _) => Panel(
+    builder: (data, _) => ProfileSectionPanel(
       section == 'shortlisted-applications'
           ? 'Shortlisted applications'
           : fieldLabel(section.replaceFirst('placement-', '')),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if ((data['items'] as List).isEmpty)
             const Empty(
@@ -46,13 +47,13 @@ class StudentRecruitmentRecords extends StatelessWidget {
               'Only recorded recruitment activity is shown.',
             ),
           for (final row in data['items'])
-            ExpansionTile(
+            ProfileRecordCard(
               key: ValueKey(row['id']),
-              title: Text('${row['company_name']} · ${row['job_title']}'),
+              icon: Icons.business_outlined,
+              title: '${row['company_name']} · ${row['job_title']}',
               subtitle: Text(
                 '${row['drive_title']} · ${fieldLabel(row['outcome'] ?? row['status'] ?? 'not_recorded')}',
               ),
-              childrenPadding: const EdgeInsets.all(16),
               children: [
                 Wrap(
                   spacing: 20,
@@ -105,226 +106,186 @@ class StudentProfileHeader extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final student = overview['student'];
-    final labels = overview['reference_labels'] ?? {};
-    final completeness = (overview['profile_completeness'] as num? ?? 0)
-        .toDouble();
-    if (UiLayout.mobile(context)) {
-      final primary = actions.whereType<OutlinedButton>().firstOrNull;
-      final secondary = actions
-          .where((w) => w != primary)
-          .whereType<ButtonStyleButton>()
-          .toList();
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
+    final student = overview['student'] ?? {},
+        labels = <String, dynamic>{
+          ...(overview['reference_labels'] ?? {}),
+          ...(overview['reference_codes'] ?? {}),
+        };
+    final summary = (overview['academic_summaries'] as List? ?? []).firstOrNull;
+    final contact = overview['primary_contact'] ?? {};
+    final readiness = overview['placement_readiness']?['status'] ?? 'unknown';
+    final identity = Row(
+      children: [
+        ClipOval(
+          child: StudentPhoto(
+            name: student['full_name'] ?? '',
+            studentId: studentId,
+            version: student['record_version'] ?? 1,
+            hasPhoto: student['profile_photo_reference'] != null,
+            size: UiLayout.mobile(context) ? 66 : 94,
+          ),
+        ),
+        const SizedBox(width: 22),
+        Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  StudentPhoto(
-                    name: student['full_name'] ?? '',
-                    studentId: studentId,
-                    version: student['record_version'] ?? 1,
-                    hasPhoto: student['profile_photo_reference'] != null,
-                    size: 44,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${student['full_name'] ?? 'Student'}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          [student['roll_number'], student['student_code']]
-                              .where((v) => v != null && '$v'.isNotEmpty)
-                              .toSet()
-                              .join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
               Text(
-                [
-                  labels['course_id'],
-                  student['branch'] ?? labels['department_id'],
-                  student['expected_graduation_year'],
-                ].where((v) => v != null && '$v'.isNotEmpty).join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: muted),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  Status(student['student_status'] ?? 'Not recorded'),
-                  Status(student['profile_verification_status'] ?? 'pending'),
-                  Status(
-                    overview['placement_summary']?['status'] ??
-                        'Placement not recorded',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Semantics(
-                label: 'Profile completeness ${completeness.round()} percent',
-                child: LinearProgressIndicator(
-                  value: (completeness / 100).clamp(0, 1),
-                  minHeight: 3,
+                '${student['full_name'] ?? 'Student'}',
+                style: const TextStyle(
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800,
+                  color: profileInk,
                 ),
               ),
-              if (primary != null || secondary.isNotEmpty)
-                Row(
+              const SizedBox(height: 7),
+              Text(
+                [student['roll_number'], student['student_code']]
+                    .where((v) => v != null && '$v'.isNotEmpty)
+                    .toSet()
+                    .join(' · '),
+                style: const TextStyle(color: profileMuted, fontSize: 12),
+              ),
+              if (contact['email'] != null || contact['phone'] != null) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 6,
                   children: [
-                    if (primary != null) Expanded(child: primary),
-                    if (secondary.isNotEmpty)
-                      PopupMenuButton<int>(
-                        tooltip: 'Profile actions',
-                        onSelected: (i) => secondary[i].onPressed?.call(),
-                        itemBuilder: (_) => [
-                          for (var i = 0; i < secondary.length; i++)
-                            PopupMenuItem(
-                              value: i,
-                              enabled: secondary[i].onPressed != null,
-                              child:
-                                  secondary[i].child ??
-                                  const Text('Profile action'),
-                            ),
-                        ],
+                    if (contact['email'] != null)
+                      profileContact(Icons.mail_outline, '${contact['email']}'),
+                    if (contact['phone'] != null)
+                      profileContact(
+                        Icons.phone_outlined,
+                        '${contact['phone']}',
                       ),
                   ],
                 ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  StudentPhoto(
-                    name: student['full_name'] ?? '',
-                    studentId: studentId,
-                    version: student['record_version'] ?? 1,
-                    hasPhoto: student['profile_photo_reference'] != null,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SelectableText(
-                          student['full_name'] ?? 'Student',
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: navy,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        SelectableText(
-                          '${student['roll_number'] ?? 'Roll number not recorded'}  |  ${student['student_code'] ?? ''}',
-                          style: const TextStyle(color: muted),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          [
-                                labels['course_id'],
-                                student['branch'] ?? labels['department_id'],
-                                labels['academic_batch_id'] ??
-                                    student['expected_graduation_year'],
-                              ]
-                              .where((v) => v != null && '$v'.isNotEmpty)
-                              .join(' · '),
-                          style: const TextStyle(color: muted),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            Status(student['student_status'] ?? 'Not recorded'),
-                            Status(
-                              student['profile_verification_status'] ??
-                                  'pending',
-                            ),
-                            Status(
-                              overview['placement_summary']?['status'] ??
-                                  'Placement not recorded',
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+              ],
+              const SizedBox(height: 12),
               Wrap(
-                spacing: 20,
-                runSpacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  SizedBox(
-                    width: constraints.maxWidth.clamp(0, 240),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Profile completeness · ${completeness.round()}%',
-                          style: const TextStyle(color: muted, fontSize: 12),
-                        ),
-                        const SizedBox(height: 6),
-                        Semantics(
-                          label:
-                              overview['completeness_definition'] ??
-                              'Recorded profile information',
-                          child: LinearProgressIndicator(
-                            value: (completeness / 100).clamp(0, 1),
-                            minHeight: 5,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ],
+                  for (final value in [
+                    labels['department_id'] ?? student['branch'],
+                    labels['course_id'],
+                    labels['academic_batch_id'],
+                    if (student['current_semester'] != null)
+                      'Semester ${student['current_semester']}',
+                  ])
+                    if (value != null) profileTag('$value'),
+                  profileTag(
+                    fieldLabel(
+                      student['student_status'] ??
+                          student['status'] ??
+                          'not_recorded',
                     ),
+                    color: const Color(0xFF079669),
                   ),
-                  ...actions,
-                  if (!api.can('students.read'))
-                    const Text(
-                      'Read-only profile · contact your placement office for corrections',
-                      style: TextStyle(color: muted, fontSize: 12),
-                    ),
                 ],
               ),
             ],
           ),
         ),
+      ],
+    );
+    final metrics = <(String, String, IconData, Color)>[
+      (
+        'Current CGPA',
+        profileNumber(summary?['cgpa']),
+        Icons.school_outlined,
+        const Color(0xFF7444F4),
       ),
+      (
+        'Credits Earned',
+        profileNumber(summary?['earned_credits']),
+        Icons.check,
+        const Color(0xFF079669),
+      ),
+      (
+        'Semesters Completed',
+        summary?['completed_semesters']?.toString() ?? '—',
+        Icons.menu_book_outlined,
+        const Color(0xFFEA790A),
+      ),
+      (
+        'Placement Readiness',
+        readiness == 'ready'
+            ? 'Ready'
+            : readiness == 'not_ready'
+            ? 'Not ready'
+            : 'Not assessed',
+        Icons.verified_outlined,
+        const Color(0xFF009BCC),
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (actions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 10,
+              runSpacing: 8,
+              children: actions,
+            ),
+          ),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: profileDecoration(),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final wide = box.maxWidth >= 1100;
+              Widget cards(double width) => Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final metric in metrics)
+                    SizedBox(
+                      width: (width - (wide ? 36 : 12)) / (wide ? 4 : 2),
+                      child: ProfileMetric(
+                        label: metric.$1,
+                        value: metric.$2,
+                        icon: metric.$3,
+                        color: metric.$4,
+                        tooltip: metric.$1 == 'Placement Readiness'
+                            ? (overview['placement_readiness']?['definition'] ??
+                                  'No current eligibility assessment is available.')
+                            : (metric.$1 == 'Semesters Completed'
+                                  ? 'Only semesters with resolved results for every recorded subject are counted.'
+                                  : null),
+                      ),
+                    ),
+                ],
+              );
+              return wide
+                  ? Row(
+                      children: [
+                        Expanded(flex: 5, child: identity),
+                        const SizedBox(width: 24),
+                        Expanded(
+                          flex: 7,
+                          child: LayoutBuilder(
+                            builder: (c, b) => cards(b.maxWidth),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        identity,
+                        const SizedBox(height: 18),
+                        cards(box.maxWidth),
+                      ],
+                    );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -346,12 +307,12 @@ class StudentProfileOverview extends StatelessWidget {
     final counts = overview['section_counts'] ?? {};
     final missing = <String, String>{
       for (final entry in {
-        'contacts': 'Contact information',
-        'qualifications': 'School qualifications',
-        'degrees': 'Degree enrollment',
-        'skills': 'Skills',
-        'projects': 'Projects',
-        'documents': 'Documents',
+        'contacts': 'Add contact details',
+        'qualifications': 'Add school qualifications',
+        'degrees': 'Add degree enrollment',
+        'skills': 'Add skills',
+        'projects': 'Add projects',
+        'documents': 'Upload documents',
       }.entries)
         if ((counts[entry.key] ?? 0) == 0) entry.key: entry.value,
     };
@@ -403,7 +364,12 @@ class StudentProfileOverview extends StatelessWidget {
               spacing: 24,
               runSpacing: 16,
               children: [
-                for (final key in ['applications', 'interviews', 'offers'])
+                for (final key in [
+                  'applications',
+                  'shortlisted',
+                  'interviews',
+                  'offers',
+                ])
                   Info(
                     fieldLabel(key),
                     placement[key]?.toString() ?? 'Not recorded',
@@ -420,11 +386,11 @@ class StudentProfileOverview extends StatelessWidget {
         const SizedBox(height: 16),
         StudentQuickContact(overview: overview, studentId: studentId),
         const SizedBox(height: 16),
-        StudentQuickRecords(studentId: studentId),
+        StudentOverviewHighlights(overview: overview, onOpen: onOpen),
         const SizedBox(height: 16),
         AdaptivePair(
           left: Panel(
-            'Missing information',
+            'Complete these next',
             child: missing.isEmpty
                 ? const Empty(
                     'Core sections recorded',
@@ -473,8 +439,11 @@ class StudentProfileOverview extends StatelessWidget {
             children: [
               if (overview['student']['profile_verification_status'] !=
                   'verified')
-                const Text(
-                  'Profile verification is pending. Unverified information may affect eligibility.',
+                Text(
+                  overview['student']['profile_verification_status'] ==
+                          'rejected'
+                      ? 'Profile verification was rejected. Review your records and request a correction for inaccurate protected information, or contact the placement office for the rejection details and resubmission.'
+                      : 'Profile verification is ${fieldLabel(overview['student']['profile_verification_status'] ?? 'pending')}. Unverified information may affect eligibility. Review your records or contact the placement office.',
                   style: TextStyle(color: muted),
                 ),
               if (academic == null)
@@ -533,6 +502,7 @@ class AcademicMiniChart extends StatelessWidget {
               child: SizedBox(
                 width: 40,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
                       double.tryParse('${result['sgpa']}')
@@ -602,6 +572,28 @@ class StudentQuickContact extends StatelessWidget {
             children: [
               if ((data['items'] as List? ?? []).isEmpty)
                 const Text('Contact details not recorded or unavailable.'),
+              if (api.can('admin.write'))
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    if (!(data['items'] as List? ?? []).any(
+                      (row) => row['contact_type'] == 'email',
+                    ))
+                      TextButton(
+                        onPressed: () =>
+                            context.go('/students/$studentId?section=contacts'),
+                        child: const Text('Add email address'),
+                      ),
+                    if (!(data['items'] as List? ?? []).any(
+                      (row) => row['contact_type'] == 'phone',
+                    ))
+                      TextButton(
+                        onPressed: () =>
+                            context.go('/students/$studentId?section=contacts'),
+                        child: const Text('Add phone number'),
+                      ),
+                  ],
+                ),
               for (final contact in data['items'] ?? [])
                 ListTile(
                   contentPadding: EdgeInsets.zero,

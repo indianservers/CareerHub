@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:placement_officer/main.dart' as app;
@@ -128,6 +128,37 @@ class CRMAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  testWidgets('URL selection updates the existing company workspace', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1586, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final adapter = CRMAdapter();
+    app.api = SessionController();
+    app.api.dio.interceptors.clear();
+    app.api.dio.httpClientAdapter = adapter;
+    app.api.user = {
+      'id': 'officer',
+      'permissions': ['companies.read'],
+    };
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: app.CRMWorkspace(kind: 'companies', initialId: 'company-1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    adapter.requests.clear();
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: app.CRMWorkspace(kind: 'companies', initialId: 'company-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(adapter.requests, contains('/v1/crm/companies/company-2'));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'Company HR tab exposes contact details without duplicate action',
     (tester) async {
@@ -215,6 +246,12 @@ void main() {
         find.widgetWithText(TextFormField, 'Email address'),
         'new@example.com',
       );
+      await tester.ensureVisible(find.text('Overview').last);
+      await tester.tap(find.text('Overview').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Discard unsaved CRM details?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Save contact details'));
       await tester.tap(find.text('Save contact details'));
       await tester.pumpAndSettle();
@@ -274,6 +311,114 @@ void main() {
     expect(find.text('Set primary'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Contact card flags missing data, validates edits and handles save errors',
+    (tester) async {
+      tester.view.physicalSize = const Size(700, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var calls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: app.CompanyHRContactCard(
+                contact: {
+                  'id': 'hr',
+                  'full_name': 'Test Recruiter',
+                  'contact_status': 'active',
+                },
+                canEdit: true,
+                busy: false,
+                save: (_) async {
+                  calls++;
+                  throw Exception('Save failed');
+                },
+                open: () {},
+                launch: (_) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Missing mobile'), findsOneWidget);
+      expect(find.text('Missing email'), findsOneWidget);
+      expect(find.text('Contact details not yet verified'), findsOneWidget);
+      await tester.tap(find.text('Edit phone & email'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email address'),
+        'bad address',
+      );
+      await tester.tap(find.text('Save contact details'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid email address'), findsOneWidget);
+      expect(calls, 0);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email address'),
+        'valid@example.com',
+      );
+      await tester.tap(find.text('Save contact details'));
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(
+        find.text('The action could not be completed. Please try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Save contact details'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Contact copy works and inactive contacts cannot become primary',
+    (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: app.CompanyHRContactCard(
+                contact: {
+                  'id': 'hr',
+                  'full_name': 'Test Recruiter',
+                  'contact_status': 'inactive',
+                  'official_email': 'copy@example.com',
+                },
+                canEdit: true,
+                busy: false,
+                save: (_) async {},
+                open: () {},
+                launch: (_) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Set primary'), findsNothing);
+      await tester.tap(find.byTooltip('Copy Email'));
+      await tester.pumpAndSettle();
+      expect(copied, 'copy@example.com');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'HR research backlink closes narrow-screen preview before routing',

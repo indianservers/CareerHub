@@ -54,12 +54,12 @@ Map<String, String>? studentMasterOptions(
   } else {
     list = choices['lists']?[key];
   }
-  if (list == null) return null;
+  if (list == null || (list as List).isEmpty) return null;
   return {
     for (final value in list) '$value': '$value',
     if (values[key] != null &&
         '${values[key]}'.isNotEmpty &&
-        !(list as List).contains(values[key]))
+        !list.contains(values[key]))
       '${values[key]}': '${values[key]} (existing value)',
   };
 }
@@ -83,6 +83,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
   final fixedPlaceholders = <String, Map<String, dynamic>>{};
   final entryForm = GlobalKey<FormState>();
   bool compactEntry = false, showEntryTips = true;
+  bool essentialsOnly = true;
   bool sameAddress = false;
   int addressRevision = 0;
   int tab = 0, version = 0;
@@ -275,7 +276,7 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
       if (!mounted) return false;
       setState(() {
         dirty = false;
-        saved = 'Draft saved just now';
+        saved = 'Draft saved. Use Create & close to add the student.';
         error = null;
       });
       return true;
@@ -291,6 +292,25 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
     bool close = false,
   }) async {
     String? destination;
+    if (submit && studentId == null) {
+      final missing = [
+        'first_name',
+        'roll_number',
+        'university_registration_number',
+      ].where((field) => '${master[field] ?? ''}'.trim().isEmpty).toList();
+      if (missing.isNotEmpty) {
+        setState(() {
+          tab = 0;
+          error =
+              'Complete the required fields: ${missing.map(fieldLabel).join(', ')}.';
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) entryForm.currentState?.validate();
+        });
+        toast(context, error!);
+        return;
+      }
+    }
     setState(() => busy = true);
     try {
       if (studentId == null) {
@@ -309,6 +329,8 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
       }
       if (submit && studentId != null) {
         dirty = false;
+        directoryReturnStates.remove('${api.user?['id']}');
+        if (mounted) toast(context, 'Student created successfully.');
         destination = close ? '/students' : '/students/$studentId';
       } else if (next && mounted) {
         setState(() => tab = math.min(tab + 1, 14));
@@ -2135,6 +2157,24 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                     (schema['sections']['master']['properties'] as Map).keys
                         .cast<String>()
                         .where(
+                          (key) =>
+                              !essentialsOnly ||
+                              {
+                                'student_code',
+                                'first_name',
+                                'last_name',
+                                'roll_number',
+                                'university_registration_number',
+                                'department_id',
+                                'course_id',
+                                'academic_batch_id',
+                                'expected_graduation_year',
+                                'college_email',
+                                'personal_email',
+                                'contact_number',
+                              }.contains(key),
+                        )
+                        .where(
                           (key) => tab == 0
                               ? (schema['personal_fields'] as List).contains(
                                   key,
@@ -2260,7 +2300,10 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                             title: Text(schema['tabs'][i]['title']),
                             subtitle: Text(entryKeywords(i)),
                             onTap: () {
-                              setState(() => tab = i);
+                              setState(() {
+                                tab = i;
+                                essentialsOnly = false;
+                              });
                               Navigator.pop(c);
                             },
                           ),
@@ -2300,6 +2343,14 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
               onPressed: busy ? null : findEntryField,
               icon: const Icon(Icons.search),
               label: const Text('Find field / section'),
+            ),
+            FilterChip(
+              label: const Text('Essential fields'),
+              selected: essentialsOnly,
+              onSelected: (value) => setState(() => essentialsOnly = value),
+            ),
+            const Text(
+              'Create with essentials, then complete optional sections from the student profile.',
             ),
             FilterChip(
               label: const Text('Compact spacing'),
@@ -2780,8 +2831,8 @@ class _StudentIntakePageState extends State<StudentIntakePage> {
                   spacing: 20,
                   runSpacing: 10,
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Icon(
                           dirty ? Icons.edit_outlined : Icons.check_circle,

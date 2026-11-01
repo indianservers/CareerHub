@@ -391,6 +391,7 @@ async def create_series(data: SeriesInput, request: Request, actor=Depends(requi
     values = svc.values(data.event.model_dump())
     drive = await svc.get(session, Drive, values['drive_id'], actor)
     await svc.validate_event(session, actor, values, drive)
+    expected_attendees=values.pop('expected_attendees',0)
     result = []
     for index in range(data.count):
         start = values['starts_at'] + timedelta(days=data.interval_days * index)
@@ -401,7 +402,7 @@ async def create_series(data: SeriesInput, request: Request, actor=Depends(requi
         if collisions or planning:
             raise HTTPException(409, {'message': f'Occurrence {index + 1} conflicts; nothing was created',
                 'conflicts': [svc.raw(row) for row in collisions] + planning})
-        row = CalendarEvent(institution_id=actor.institution_id, **{**values, 'starts_at': start, 'ends_at': end})
+        row = CalendarEvent(institution_id=actor.institution_id, participants={'expected_attendees':expected_attendees}, **{**values, 'starts_at': start, 'ends_at': end})
         session.add(row)
         await session.flush()
         session.add(CalendarDetail(institution_id=actor.institution_id, event_id=row.id,

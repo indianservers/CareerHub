@@ -36,6 +36,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(Checkbox).first);
       await tester.tap(find.byType(Checkbox).hitTestable().first);
       await tester.pumpAndSettle();
       final verify = find.widgetWithText(OutlinedButton, 'Verify records');
@@ -49,6 +50,9 @@ void main() {
       final export = find.widgetWithText(OutlinedButton, 'Export selected');
       await tester.ensureVisible(export);
       await tester.tap(export);
+      await tester.pumpAndSettle();
+      expect(find.text('Choose students to export'), findsOneWidget);
+      await tester.tap(find.textContaining('Selected students ('));
       await tester.pumpAndSettle();
       expect(find.text('Download reviewed export'), findsOneWidget);
       expect(tester.takeException(), isNull);

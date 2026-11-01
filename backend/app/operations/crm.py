@@ -92,11 +92,11 @@ async def directory_query(session,actor,data,kind):
     last=last.correlate(model).scalar_subquery();pending=pending.correlate(model).scalar_subquery()
     query=select(model,last.label('last_activity'),pending.label('next_follow_up'))
     if kind=='companies':query=query.add_columns(count.label('contacts'))
-    else:query=query.add_columns(Company.name.label('company_name')).join(Company,Company.id==HR.company_id)
+    else:query=query.add_columns(Company.name.label('company_name')).outerjoin(Company,and_(Company.id==HR.company_id,scope(Company,actor)))
     query=query.where(scope(model,actor),model.archived_at.is_(None))
     if kind=='contacts' and data.verified_only:query=query.where(HR.verified_at.is_not(None),HR.contact_status=='active')
     if kind=='companies':query=query.where(Company.status!='archived')
-    if kind!='companies':query=query.where(scope(Company,actor),Company.status!='archived')
+    if kind!='companies':query=query.where(or_(HR.company_id.is_(None),and_(scope(Company,actor),Company.status!='archived')))
     if data.q:
         fields=[Company.name,Company.industry,Company.headquarters] if kind=='companies' else [HR.full_name,HR.official_email,HR.alternate_email,HR.business_phone,HR.office_phone,Company.name]
         conditions=[field.ilike('%'+data.q+'%') for field in fields]
@@ -118,6 +118,17 @@ async def query(kind:Literal['companies','contacts'],data:CRMQuery,actor=Depends
     total=await session.scalar(select(func.count()).select_from(statement.subquery()))
     rows=(await session.execute(statement.order_by(sort,(Company.id if kind=='companies' else HR.id)).offset((data.page-1)*data.size).limit(data.size))).all()
     items=[{**svc.raw(row[0]),'last_activity':row[1],'next_follow_up':row[2],('contacts' if kind=='companies' else 'company_name'):row[3]} for row in rows]
+    if kind == 'companies' and items:
+        ids=[item['id'] for item in items]
+        contacts=(await session.scalars(select(HR).where(scope(HR,actor),HR.company_id.in_(ids),HR.archived_at.is_(None)).order_by(HR.is_primary.desc().nulls_last(),HR.updated_at.desc(),HR.id))).all()
+        primary={}
+        for contact in contacts:
+            primary.setdefault(contact.company_id,contact)
+        for item in items:
+            contact=primary.get(item['id'])
+            item.update(primary_hr=contact.full_name if contact else None,
+                        primary_hr_email=contact.official_email if contact else None,
+                        primary_hr_phone=contact.business_phone if contact else None)
     return {'items':await present(session,actor,items),'total':total,'page':data.page,'size':data.size}
 
 @router.get('/summary')
@@ -157,8 +168,8 @@ async def company_detail(id:UUID,actor=Depends(require('companies.read')),sessio
     row=await svc.get(session,Company,str(id),actor)
     contacts=(await session.scalars(select(HR).where(scope(HR,actor),HR.company_id==row.id,HR.archived_at.is_(None)).order_by(HR.is_primary.desc(),HR.full_name))).all()
     active_role=select(JobRole.id).join(Drive,Drive.id==JobRole.drive_id).where(scope(JobRole,actor),scope(Drive,actor),JobRole.job_opening_id==JobOpening.id,Drive.company_id==row.id,Drive.status.in_(['published','applications_open','applications_closed','in_progress'])).exists()
-    jobs=(await session.scalars(select(JobOpening).where(scope(JobOpening,actor),JobOpening.company_id==row.id,or_(JobOpening.status=='published',active_role),JobOpening.application_deadline>=now()).limit(50))).all()
-    past_jobs=(await session.scalars(select(JobOpening).where(scope(JobOpening,actor),JobOpening.company_id==row.id,or_(JobOpening.status.in_(['closed','archived']),JobOpening.application_deadline<now()),JobOpening.id.not_in([j.id for j in jobs])).order_by(JobOpening.application_deadline.desc()).limit(50))).all()
+    jobs=(await session.scalars(select(JobOpening).where(scope(JobOpening,actor),JobOpening.company_id==row.id,or_(JobOpening.status.in_(['open','published']),active_role),JobOpening.status.not_in(['closed','archived']),JobOpening.application_deadline>=now()).limit(50))).all()
+    past_jobs=(await session.scalars(select(JobOpening).where(scope(JobOpening,actor),JobOpening.company_id==row.id,or_(JobOpening.status.in_(['closed','archived']),and_(JobOpening.status!='draft',JobOpening.application_deadline<now())),JobOpening.id.not_in([j.id for j in jobs])).order_by(JobOpening.application_deadline.desc()).limit(50))).all()
     drives=(await session.scalars(select(Drive).where(scope(Drive,actor),Drive.company_id==row.id,Drive.scheduled_at>=now(),Drive.status.not_in(['cancelled','draft','completed'])).limit(50))).all()
     upcoming=await session.scalar(select(FollowUp).where(scope(FollowUp,actor),FollowUp.company_id==row.id,FollowUp.status=='pending').order_by(FollowUp.due_at).limit(1))
     primary=next((c for c in contacts if c.is_primary and c.contact_status=='active'),None)
@@ -170,14 +181,14 @@ async def company_detail(id:UUID,actor=Depends(require('companies.read')),sessio
 @router.get('/contacts/{id}')
 async def contact_detail(id:UUID,actor=Depends(require('companies.read')),session=Depends(db)):
     row=await svc.get(session,HR,str(id),actor)
-    company=await svc.get(session,Company,row.company_id,actor)
+    company=await svc.get(session,Company,row.company_id,actor) if row.company_id else None
     from ..recruiters.models import Prospect as RecruiterProspect
     prospects=(await session.scalars(select(RecruiterProspect.id).where(scope(RecruiterProspect,actor),RecruiterProspect.contact_id==row.id))).all()
     root=row.person_id or row.id
-    relationships=(await session.execute(select(HR,Company.name).join(Company,Company.id==HR.company_id).where(scope(HR,actor),scope(Company,actor),or_(HR.id==root,HR.person_id==root)).order_by(HR.created_at))).all()
+    relationships=(await session.execute(select(HR,Company.name).outerjoin(Company,and_(Company.id==HR.company_id,scope(Company,actor))).where(scope(HR,actor),or_(HR.id==root,HR.person_id==root)).order_by(HR.created_at))).all()
     contact_ids=[contact.id for contact,_ in relationships]
     history=(await session.execute(select(Event,User.name).join(User,User.id==Event.actor_id).where(scope(Event,actor),scope(User,actor),Event.contact_id.in_(contact_ids)).order_by(event_time().desc()).limit(200))).all()
-    return await present(session,actor,{**svc.raw(row),'recruiter_prospects':list(prospects),'company':svc.raw(company),
+    return await present(session,actor,{**svc.raw(row),'recruiter_prospects':list(prospects),'company':svc.raw(company) if company else None,
         'relationships':[{**svc.raw(contact),'company_name':name} for contact,name in relationships],
         'activity':[{**svc.raw(event),'actor_name':name} for event,name in history]})
 
@@ -199,6 +210,7 @@ class FollowInput(Strict):
 
 class CallInput(Strict):
     company_id:UUID
+    drive_id:UUID|None=None
     contact_id:UUID|None=None
     direction:Literal['inbound','outbound']='outbound'
     occurred_at:datetime
@@ -223,7 +235,7 @@ async def check_company_contact(session,actor,company_id,contact_id):
     return company
 
 def add_event(session,actor,company_id,contact_id,type,notes,details=None):
-    row=Event(institution_id=actor.institution_id,company_id=str(company_id),contact_id=str(contact_id) if contact_id else None,
+    row=Event(institution_id=actor.institution_id,company_id=str(company_id) if company_id else None,contact_id=str(contact_id) if contact_id else None,
         actor_id=actor.id,event_type=type,notes=notes,details=details or {},occurred_at=now())
     session.add(row);return row
 
@@ -244,12 +256,16 @@ async def make_followup(session,actor,data,event=None):
 async def call(data:CallInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
     # Company lock serializes retries before the unique request key is checked.
     await check_company_contact(session,actor,data.company_id,data.contact_id)
+    if data.drive_id:
+        drive=await svc.get(session,Drive,str(data.drive_id),actor)
+        if drive.company_id!=str(data.company_id):raise HTTPException(422,'Drive belongs to another company')
+    if data.follow_up and data.follow_up.drive_id!=data.drive_id:raise HTTPException(422,'Conversation and follow-up must use the same drive')
     fingerprint=hashlib.sha256(data.model_dump_json(exclude={'request_key'}).encode()).hexdigest()
     old=await session.scalar(select(Event).where(scope(Event,actor),Event.actor_id==actor.id,Event.request_key==data.request_key))
     if old:
         if (old.details or {}).get('fingerprint')!=fingerprint:raise HTTPException(409,'Request key already belongs to a different call')
         return {'event':svc.raw(old),'replayed':True}
-    row=add_event(session,actor,data.company_id,data.contact_id,'call',data.notes,{'direction':data.direction,'duration_seconds':data.duration_seconds,'outcome':data.outcome,'fingerprint':fingerprint})
+    row=add_event(session,actor,data.company_id,data.contact_id,'call',data.notes,{'direction':data.direction,'duration_seconds':data.duration_seconds,'outcome':data.outcome,'drive_id':str(data.drive_id) if data.drive_id else None,'fingerprint':fingerprint})
     row.occurred_at=data.occurred_at;row.request_key=data.request_key
     await session.flush()
     follow=await make_followup(session,actor,data.follow_up,row) if data.follow_up else None
@@ -353,14 +369,15 @@ async def duplicate_contacts(session,actor,data,exclude=None):
     return [{'id':r.id,'full_name':r.full_name,'company_id':r.company_id} for r in (await session.scalars(statement.limit(20))).all()]
 
 class ContactSave(HRInput):
-    company_id:UUID
+    company_id:UUID|None=None
     existing_person_id:UUID|None=None
     expected_version:int|None=Field(default=None,ge=1)
     acknowledge_duplicates:bool=False
 
 async def save_contact(session,actor,request,data,row=None):
-    await check_company_contact(session,actor,data.company_id,None)
-    if row and row.company_id!=str(data.company_id):raise HTTPException(422,'Move contacts through a reviewed company correction')
+    if data.company_id: await check_company_contact(session,actor,data.company_id,None)
+    if data.is_primary and not data.company_id: raise HTTPException(422,'Map a company before choosing its primary HR')
+    if row and row.company_id!=(str(data.company_id) if data.company_id else None):raise HTTPException(422,'Move contacts through a reviewed company correction')
     identity=None
     if data.existing_person_id:
         if row:raise HTTPException(422,'Use the reviewed relationship workflow to change identity mappings')
@@ -382,7 +399,7 @@ async def save_contact(session,actor,request,data,row=None):
     editing=row is not None
     previous={key:getattr(row,key,None) for key in ['designation','department','official_email','business_phone','reporting_to','contact_status']} if row else {}
     if row:await svc.version(session,row,data.expected_version)
-    else:row=HR(institution_id=actor.institution_id,company_id=str(data.company_id),record_version=1);session.add(row)
+    else:row=HR(institution_id=actor.institution_id,company_id=str(data.company_id) if data.company_id else None,record_version=1);session.add(row)
     if data.is_primary:await session.execute(update(HR).where(scope(HR,actor),HR.company_id==str(data.company_id)).values(is_primary=False))
     for key,value in svc.values(data.model_dump(exclude_unset=editing,exclude={'company_id','existing_person_id','expected_version','acknowledge_duplicates'})).items():setattr(row,key,value)
     if identity:row.person_id=identity
@@ -517,7 +534,7 @@ async def import_template(kind:Literal['companies','contacts'],format:Literal['c
     fields=list(model.model_fields)
     if kind=='contacts':fields=['company_id','existing_person_id',*fields]
     guide=field_guide(model,fields)
-    if kind=='contacts':guide[0]=['company_id','Required','Company ID or exact name','Use an existing company ID or its unique exact company name.']
+    if kind=='contacts':guide[0]=['company_id','Optional','Company ID or exact name','Use an existing company ID or its unique exact company name.']
     return template_response(kind+'-template',fields,format,sheet_name=kind.title(),guide=guide,notes=['Maximum 500 rows and 2 MB. Download a new template when changing the import module.'])
 
 async def apply_import(session,actor,request,kind,rows,ack=False):
@@ -530,8 +547,9 @@ async def apply_import(session,actor,request,kind,rows,ack=False):
                     row=await save_company(session,actor,request,CompanyInput.model_validate(values))
                 else:
                     values=dict(values)
-                    company_value=str(values.get('company_id',''))
-                    try:UUID(company_value)
+                    company_value=str(values.get('company_id') or '')
+                    if not company_value: values.pop('company_id',None)
+                    try:UUID(company_value) if company_value else None
                     except ValueError:
                         matches=list((await session.scalars(select(Company.id).where(scope(Company,actor),func.lower(Company.name)==company_value.lower(),Company.status!='archived'))).all())
                         if len(matches)!=1:raise HTTPException(422,'company_id must match one company ID or exact company name')
@@ -619,7 +637,7 @@ async def onboarding(data:OnboardingInput, request:Request, actor=Depends(requir
                 detail=error.detail if isinstance(error.detail,dict) else {'message':error.detail}
                 raise HTTPException(error.status_code,{**detail,'contact_index':index}) from error
             contacts.append(svc.raw(saved))
-        result=svc.jsonable({'company':svc.raw(company),'contacts':contacts})
+        result=svc.jsonable({'company':svc.raw(company) if company else None,'contacts':contacts})
         session.add(GridToken(institution_id=actor.institution_id,user_id=actor.id,module='crm-onboarding',kind='receipt',payload={'request_key':data.request_key,'result':result},fingerprint=digest,expires_at=now()+timedelta(days=30)))
         await session.commit()
         return result

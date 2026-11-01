@@ -1,7 +1,7 @@
 """Local-only durable outbox processor. Never equates preview with delivery."""
 import asyncio, logging
 from datetime import timedelta
-from sqlalchemy import select,func,cast,String
+from sqlalchemy import select,func,cast,String,or_
 from ..core import WorkerSession as Session
 from ..models import Student,now
 from ..lifecycle.models import NotificationEvent
@@ -49,9 +49,11 @@ async def process(session,limit=100):
                 query=query.where(Student.id.in_(select(ShortlistMember.student_id).where(ShortlistMember.shortlist_id==event.payload['shortlist_id'],ShortlistMember.institution_id==event.institution_id,ShortlistMember.removed.is_(False))))
             else:
                 roles=select(JobRole.id).where(JobRole.drive_id==event.payload['drive_id'],JobRole.institution_id==event.institution_id)
-                if event.payload.get('audience')=='eligible':
+                if event.payload.get('audience') in {'eligible','eligible_and_applicants'}:
                     ranked=select(Evaluation.student_id,Evaluation.outcome,func.row_number().over(partition_by=[Evaluation.student_id,Evaluation.rule_id],order_by=[Evaluation.evaluated_at.desc(),Evaluation.id]).label('rank')).join(EligibilityRule,EligibilityRule.id==Evaluation.rule_id).where(EligibilityRule.job_role_id.in_(roles),Evaluation.institution_id==event.institution_id).subquery()
-                    query=query.where(Student.id.in_(select(ranked.c.student_id).where(ranked.c.rank==1,ranked.c.outcome=='eligible')))
+                    eligible=Student.id.in_(select(ranked.c.student_id).where(ranked.c.rank==1,ranked.c.outcome=='eligible'))
+                    applicants=Student.id.in_(select(Application.student_id).where(Application.job_role_id.in_(roles),Application.institution_id==event.institution_id))
+                    query=query.where(or_(eligible,applicants) if event.payload.get('audience')=='eligible_and_applicants' else eligible)
                 else:query=query.where(Student.id.in_(select(Application.student_id).where(Application.job_role_id.in_(roles),Application.institution_id==event.institution_id)))
             if event.payload.get('cursor'):query=query.where(Student.id>event.payload['cursor'])
             ids=(await session.scalars(query.order_by(Student.id).limit(101))).all()

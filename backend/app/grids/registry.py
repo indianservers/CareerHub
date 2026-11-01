@@ -5,6 +5,7 @@ from ..models import Student,Company,Department,Batch,User,Audit,SECTION_MODELS
 from ..student360.models import AcademicSummary,Semester,Attempt,Subject,Degree
 from ..student360.placement_models import Application,Interview,Attendance,Offer,JobRole,Drive,Assessment,Evaluation
 from ..operations.models import HR,JobOpening,Shortlist,CRMFollowUp
+from ..student360.contact_summary import contact_column
 @dataclass
 class Definition:
     model:object
@@ -20,6 +21,7 @@ def projection(model,columns,permission,title,workflow='',query=None,student=Non
     query=(query if query is not None else select()).add_columns(*[col.label(key)for key,col in cols.items()]).select_from(model).where(model.institution_id==__import__('sqlalchemy').bindparam('institution_id'))
     if hasattr(model,'archived_at'):query=query.where(model.archived_at.is_(None))
     return Definition(model,query,cols,permission,student,editable or {},title,workflow)
+
 def registry():
     d={}
     fresh=and_(Degree.verification=='verified',AcademicSummary.attempted_credits>0,*[~exists(select(model.id).where(model.student_id==Degree.student_id,model.updated_at>AcademicSummary.computed_at).correlate(Degree,AcademicSummary))for model in [Semester,Subject,Attempt]])
@@ -57,4 +59,27 @@ def registry():
     d['eligible']=projection(Evaluation,{'student_id':Evaluation.student_id,'name':Evaluation.facts['name'].as_string(),'roll_number':Evaluation.facts['roll_number'].as_string(),'department':Evaluation.facts['department'].as_string(),'cgpa':cast(Evaluation.facts['degree_cgpa'].as_string(),__import__('sqlalchemy').Numeric),'class10_percentage':cast(Evaluation.facts['class10_percentage'].as_string(),__import__('sqlalchemy').Numeric),'class12_percentage':cast(Evaluation.facts['class12_percentage'].as_string(),__import__('sqlalchemy').Numeric),'active_backlogs':cast(Evaluation.facts['active_backlogs'].as_string(),__import__('sqlalchemy').Numeric),'status':Evaluation.outcome,'rule_version_id':Evaluation.rule_id},'students.read','Eligibility results','/criteria',select().join(latest,and_(latest.c.latest_id==Evaluation.id,latest.c.rank==1)),Evaluation.student_id)
     d['audit']=projection(Audit,{'actor':User.name,'action':Audit.action,'entity':Audit.entity,'entity_id':Audit.entity_id,'occurred_at':Audit.created_at},'audit.read','Audit logs','/settings',select().join(User,User.id==Audit.actor_id))
     d['users']=projection(User,{'name':User.name,'email':User.email,'active':User.active,'created_at':User.created_at},'users.write','User management','/settings')
+    institution = __import__('sqlalchemy').bindparam('institution_id')
+    for key, definition in d.items():
+        if definition.student is not None:
+            added = {kind: contact_column(definition.student, institution, kind) for kind in ['email', 'phone']}
+        elif key == 'contacts':
+            added = {'email': HR.official_email, 'phone': HR.business_phone}
+        elif key == 'companies':
+            def primary(field):
+                return select(getattr(HR, field)).where(HR.company_id == Company.id,
+                    HR.institution_id == institution, HR.archived_at.is_(None)).order_by(
+                    HR.is_primary.desc().nulls_last(), HR.updated_at.desc(), HR.id).limit(1).correlate(Company).scalar_subquery()
+            added = {'primary_hr': primary('full_name'), 'email': primary('official_email'), 'phone': primary('business_phone')}
+        else:
+            continue
+        definition.columns.update(added)
+        ordered={}
+        for field,column in definition.columns.items():
+            if field not in added:
+                ordered[field]=column
+            if field == 'name':
+                ordered.update(added)
+        definition.columns=ordered
+        definition.query = definition.query.with_only_columns(*[column.label(field) for field,column in ordered.items()])
     return d

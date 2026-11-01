@@ -1,0 +1,246 @@
+{
+  "screenshots": [
+    {
+      "page": "applications",
+      "role": "student",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\applications-student-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "interviews",
+      "role": "student",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\interviews-student-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "offers",
+      "role": "student",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\offers-student-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "workflows/applications",
+      "role": "student",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\workflows-applications-student-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "workflows/interviews",
+      "role": "student",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\workflows-interviews-student-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "workflows/offers",
+      "role": "student",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\workflows-offers-student-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "applications",
+      "role": "student",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\applications-student-tablet.png",
+      "overflow": false
+    },
+    {
+      "page": "interviews",
+      "role": "student",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\interviews-student-tablet.png",
+      "overflow": false
+    },
+    {
+      "page": "offers",
+      "role": "student",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\offers-student-tablet.png",
+      "overflow": false
+    },
+    {
+      "page": "applications",
+      "role": "student",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\applications-student-mobile.png",
+      "overflow": false
+    },
+    {
+      "page": "interviews",
+      "role": "student",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\interviews-student-mobile.png",
+      "overflow": false
+    },
+    {
+      "page": "offers",
+      "role": "student",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\offers-student-mobile.png",
+      "overflow": false
+    },
+    {
+      "page": "applications",
+      "role": "officer",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\applications-officer-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "interviews",
+      "role": "officer",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\interviews-officer-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "offers",
+      "role": "officer",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\offers-officer-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "workflows/applications",
+      "role": "officer",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\workflows-applications-officer-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "workflows/interviews",
+      "role": "officer",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\workflows-interviews-officer-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "workflows/offers",
+      "role": "officer",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\workflows-offers-officer-desktop.png",
+      "overflow": false
+    },
+    {
+      "page": "applications",
+      "role": "officer",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\applications-officer-tablet.png",
+      "overflow": false
+    },
+    {
+      "page": "interviews",
+      "role": "officer",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\interviews-officer-tablet.png",
+      "overflow": false
+    },
+    {
+      "page": "offers",
+      "role": "officer",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\offers-officer-tablet.png",
+      "overflow": false
+    },
+    {
+      "page": "applications",
+      "role": "officer",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\applications-officer-mobile.png",
+      "overflow": false
+    },
+    {
+      "page": "interviews",
+      "role": "officer",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\interviews-officer-mobile.png",
+      "overflow": false
+    },
+    {
+      "page": "offers",
+      "role": "officer",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-recruitment\\offers-officer-mobile.png",
+      "overflow": false
+    }
+  ],
+  "console_errors": [],
+  "api_errors": []
+}

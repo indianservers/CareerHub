@@ -85,6 +85,9 @@ void main() {
         const MaterialApp(home: Scaffold(body: app.StudentIntakePage())),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Essential fields'));
+      await tester.tap(find.text('Essential fields'));
+      await tester.pumpAndSettle();
       final nationality = find.widgetWithText(
         DropdownButtonFormField<String>,
         'Nationality',

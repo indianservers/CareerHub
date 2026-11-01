@@ -147,6 +147,7 @@ class DriveInput(Strict):
 
 
 class CalendarInput(Strict):
+    expected_attendees:int=Field(default=0,ge=0,le=20000)
     drive_id:UUID
     title:str=Field(min_length=3,max_length=200)
     event_type:Literal['company_visit','pre_placement_talk','application_deadline','online_assessment','aptitude_test','group_discussion','technical_interview','hr_interview','offer_announcement','joining_deadline']
@@ -200,6 +201,6 @@ class ShortlistInput(Strict):
 
 
 class DriveStatusInput(Strict):
-    status:Literal['scheduled','approved','published','applications_open','applications_closed','in_progress','completed','cancelled','archived']
+    status:Literal['scheduled','approved','published','applications_open','applications_closed','in_progress','completed','postponed','cancelled','archived']
     expected_version:int=Field(ge=1)
     reason:str|None=Field(default=None,max_length=2000)

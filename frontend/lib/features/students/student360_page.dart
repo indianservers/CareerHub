@@ -57,6 +57,7 @@ class _AcademicReviewPageState extends State<AcademicReviewPage> {
         Panel(
           'Semester records · ${data['total']}',
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if ((data['items'] as List).isEmpty)
                 const Empty(
@@ -192,7 +193,7 @@ class _Student360PageState extends State<Student360Page> {
   final sectionState =
       <String, ({int page, String query, String sort, String verification})>{};
   final lastSection = <String, String>{};
-  bool uploadingPhoto = false;
+  bool uploadingPhoto = false, exportingProfile = false;
   int page = 1, revision = 0;
   String sectionQuery = '', sectionSort = 'created_at', verificationFilter = '';
   String get base => '/v1/students/${widget.id}';
@@ -275,6 +276,62 @@ class _Student360PageState extends State<Student360Page> {
     );
   }
 
+  Future<void> shareProfile() async {
+    final link = Uri.base
+        .replace(fragment: '/students/${widget.id}?section=$section')
+        .toString();
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Share authorized profile link'),
+        content: SizedBox(
+          width: 500,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'This link requires sign-in. It grants no access: only people already authorized to view this student can open it.',
+              ),
+              const SizedBox(height: 16),
+              SelectableText(link),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: link));
+              if (dialog.mounted) Navigator.pop(dialog);
+            },
+            icon: const Icon(Icons.copy, size: 17),
+            label: const Text('Copy profile link'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> exportProfile() async {
+    if (exportingProfile) return;
+    setState(() => exportingProfile = true);
+    try {
+      final bytes = await api.request(
+        '$base/profile-export',
+        responseType: ResponseType.bytes,
+      );
+      await saveDownload(List<int>.from(bytes), 'student-${widget.id}.xlsx');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => exportingProfile = false);
+    }
+  }
+
   void reload() => setState(() {
     revision++;
   });
@@ -297,34 +354,66 @@ class _Student360PageState extends State<Student360Page> {
           onSelected: (label) =>
               selectSection(lastSection[label] ?? studentGroups[label]!.first),
           header: [
-            Wrap(
-              spacing: 12,
-              children: [
-                TextButton.icon(
-                  onPressed: () => context.go(
-                    api.can('students.read')
-                        ? (widget.returnTo != null &&
-                                  (widget.returnTo == '/students' ||
-                                      widget.returnTo!.startsWith('/students?'))
-                              ? widget.returnTo!
-                              : '/students')
-                        : '/',
-                  ),
-                  icon: const Icon(Icons.arrow_back, size: 16),
-                  label: const Text('Workspace'),
-                ),
-                if (officer)
+            if (!SharedWorkspaceShell.contains(context) ||
+                widget.returnTo != null)
+              Wrap(
+                spacing: 12,
+                children: [
                   TextButton.icon(
-                    onPressed: () => context.go('/settings/student360'),
-                    icon: const Icon(Icons.tune, size: 16),
-                    label: const Text('Policies & data tools'),
+                    onPressed: () => context.go(
+                      api.can('students.read')
+                          ? (widget.returnTo != null &&
+                                    (widget.returnTo == '/students' ||
+                                        widget.returnTo!.startsWith(
+                                          '/students?',
+                                        ))
+                                ? widget.returnTo!
+                                : '/students')
+                          : '/',
+                    ),
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: const Text('Workspace'),
                   ),
-              ],
-            ),
+                  if (officer)
+                    TextButton.icon(
+                      onPressed: () => context.go('/settings/student360'),
+                      icon: const Icon(Icons.tune, size: 16),
+                      label: const Text('Policies & data tools'),
+                    ),
+                  if (api.can('admin.write'))
+                    TextButton.icon(
+                      onPressed: () => reviewStudentDuplicates(context, widget.id),
+                      icon: const Icon(Icons.merge_type, size: 16),
+                      label: const Text('Review duplicates'),
+                    ),
+                ],
+              ),
             StudentProfileHeader(
               overview: overview,
               studentId: widget.id,
               actions: [
+                OutlinedButton.icon(
+                  onPressed: shareProfile,
+                  icon: const Icon(Icons.share_outlined, size: 17),
+                  label: const Text('Share Profile'),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'More profile actions',
+                  onSelected: selectSection,
+                  itemBuilder: (_) => [
+                    for (final key in studentGroups[group]!)
+                      PopupMenuItem(value: key, child: Text(fieldLabel(key))),
+                  ],
+                  icon: const Icon(Icons.more_horiz),
+                ),
+                if (!api.can('students.read') || api.can('reports.read'))
+                  OutlinedButton.icon(
+                    onPressed: exportingProfile ? null : exportProfile,
+                    icon: const Icon(Icons.file_download_outlined, size: 17),
+                    label: Text(
+                      exportingProfile ? 'Exporting…' : 'Export Profile',
+                    ),
+                  ),
                 if (canUseIntelligence)
                   TextButton.icon(
                     onPressed: () =>
@@ -349,7 +438,7 @@ class _Student360PageState extends State<Student360Page> {
                       }
                     },
                     icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: const Text('Edit personal details'),
+                    label: const Text('Edit Profile'),
                   ),
                 if (officer)
                   TextButton.icon(
@@ -369,31 +458,52 @@ class _Student360PageState extends State<Student360Page> {
                 studentTabIcons[label]!,
                 label == group
                     ? [
-                        if (studentGroups[group]!.length > 1)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: studentGroups[group]!
-                                  .map(
-                                    (key) => ActionChip(
-                                      backgroundColor: section == key
-                                          ? const Color(0xFFE5EDFF)
-                                          : Colors.white,
-                                      label: Text(
-                                        '${fieldLabel(key)}${overview['section_counts'][key] != null ? ' · ${overview['section_counts'][key]}' : ''}',
-                                        style: TextStyle(
-                                          color: section == key ? blue : muted,
-                                        ),
-                                      ),
-                                      onPressed: () => selectSection(key),
+                        if (group == 'Skills & Projects')
+                          ProfileStatsStrip(
+                            metrics: [
+                              for (final entry
+                                  in <(String, String, IconData, Color)>[
+                                    (
+                                      'skills',
+                                      'Skills',
+                                      Icons.auto_awesome_outlined,
+                                      profileBlue,
                                     ),
-                                  )
-                                  .toList(),
-                            ),
+                                    (
+                                      'projects',
+                                      'Projects',
+                                      Icons.code,
+                                      Color(0xFF7444F4),
+                                    ),
+                                    (
+                                      'certifications',
+                                      'Certifications',
+                                      Icons.workspace_premium_outlined,
+                                      Color(0xFF079669),
+                                    ),
+                                    (
+                                      'internships',
+                                      'Internships',
+                                      Icons.work_outline,
+                                      Color(0xFFEA790A),
+                                    ),
+                                  ])
+                                (
+                                  entry.$2,
+                                  '${overview['section_counts'][entry.$1] ?? 0}',
+                                  entry.$3,
+                                  entry.$4,
+                                ),
+                            ],
                           ),
-                        const SizedBox(height: 20),
+                        if (studentGroups[group]!.length > 1 &&
+                            group != 'Academics')
+                          ProfileSectionNav(
+                            group: group,
+                            selected: section,
+                            counts: overview['section_counts'],
+                            onSelected: selectSection,
+                          ),
                         if (section == 'overview')
                           StudentProfileOverview(
                             overview: overview,
@@ -401,7 +511,7 @@ class _Student360PageState extends State<Student360Page> {
                             onOpen: selectSection,
                           ),
                         if (section == 'master')
-                          Panel(
+                          ProfileSectionPanel(
                             'Identity & admissions',
                             trailing: allowed.isNotEmpty
                                 ? TextButton.icon(
@@ -427,21 +537,11 @@ class _Student360PageState extends State<Student360Page> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Wrap(
-                                  spacing: 24,
-                                  runSpacing: 20,
-                                  children:
-                                      (schema['sections']['master']['schema']['properties']
-                                              as Map)
-                                          .keys
-                                          .where((k) => student[k] != null)
-                                          .map<Widget>(
-                                            (key) => Info(
-                                              fieldLabel(key),
-                                              '${overview['reference_labels']?[key] ?? student[key]}',
-                                            ),
-                                          )
-                                          .toList(),
+                                ProfilePersonalDetails(
+                                  student: student,
+                                  properties:
+                                      schema['sections']['master']['schema']['properties'],
+                                  labels: overview['reference_labels'],
                                 ),
                                 const SizedBox(height: 20),
                                 if (officer &&
@@ -470,73 +570,9 @@ class _Student360PageState extends State<Student360Page> {
                         if (section == 'academic-overview')
                           Remote(
                             path: '$base/academics',
-                            builder: (data, _) => Column(
-                              children: [
-                                if ((data['summaries'] as List).isEmpty)
-                                  const Panel(
-                                    'Academic progress',
-                                    child: Empty(
-                                      'No degree enrollment recorded',
-                                      'Create an enrollment with an approved grading scheme before entering semester subjects.',
-                                    ),
-                                  ),
-                                for (final summary in data['summaries'])
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 16),
-                                    child: Panel(
-                                      summary['university'],
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Wrap(
-                                            spacing: 24,
-                                            runSpacing: 20,
-                                            children: [
-                                              Info(
-                                                'CGPA',
-                                                '${summary['cgpa'] ?? 'Unknown'} / ${summary['scale']}',
-                                              ),
-                                              Info(
-                                                'Percentage',
-                                                '${summary['percentage'] ?? 'No conversion policy'}',
-                                              ),
-                                              Info(
-                                                'Credits earned / attempted',
-                                                '${summary['earned_credits']} / ${summary['attempted_credits']}',
-                                              ),
-                                              Info(
-                                                'Semesters recorded',
-                                                '${summary['recorded_semesters']} / ${summary['expected_semesters']}',
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 18),
-                                          Text(
-                                            summary['calculation'],
-                                            style: const TextStyle(
-                                              color: muted,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          for (final semester
-                                              in summary['semester_summaries'] ??
-                                                  [])
-                                            ListTile(
-                                              contentPadding: EdgeInsets.zero,
-                                              title: Text(
-                                                'Semester ${semester['number']} · Computed SGPA ${semester['sgpa'] ?? 'Not computed'}',
-                                              ),
-                                              subtitle: Text(
-                                                '${semester['earned_credits']} / ${semester['credits']} credits · ${semester['subjects_with_results']} of ${semester['subjects_recorded']} subjects have results',
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                StudentSemesterMarks(data: data),
-                              ],
+                            builder: (data, _) => StudentAcademicWorkspace(
+                              data: data,
+                              stateKey: widget.id,
                             ),
                           ),
                         if (section == 'documents')
@@ -556,7 +592,7 @@ class _Student360PageState extends State<Student360Page> {
                         if (section == 'backlogs')
                           Remote(
                             path: '$base/backlogs',
-                            builder: (data, _) => Panel(
+                            builder: (data, _) => ProfileSectionPanel(
                               'Subject-wise backlog timeline',
                               child: (data['items'] as List).isEmpty
                                   ? const Empty(
@@ -594,36 +630,18 @@ class _Student360PageState extends State<Student360Page> {
                         if (section == 'activity')
                           Remote(
                             path: '$base/activity?page=$page',
-                            builder: (data, _) => Panel(
+                            builder: (data, _) => ProfileSectionPanel(
                               'Student change history',
                               child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  for (final row in data['items'])
-                                    ExpansionTile(
-                                      title: Text(
-                                        '${fieldLabel(row['section'])} · ${row['action']}',
-                                      ),
-                                      subtitle: Text('${row['created_at']}'),
-                                      children: [
-                                        Padding(
-                                          padding: const EdgeInsets.all(12),
-                                          child: SelectableText(
-                                            const JsonEncoder.withIndent(
-                                              '  ',
-                                            ).convert(
-                                              row['after_values'] ??
-                                                  {
-                                                    'changed_fields':
-                                                        row['changed_fields'],
-                                                  },
-                                            ),
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                  if ((data['items'] as List).isEmpty)
+                                    const Empty(
+                                      'No activity recorded',
+                                      'Profile changes and verification events will appear here.',
                                     ),
+                                  for (final row in data['items'])
+                                    ProfileActivityEvent(row: row),
                                   pager(data['total']),
                                 ],
                               ),
@@ -632,7 +650,7 @@ class _Student360PageState extends State<Student360Page> {
                         if (section == 'correction-requests')
                           Remote(
                             path: '$base/correction-requests',
-                            builder: (data, _) => Panel(
+                            builder: (data, _) => ProfileSectionPanel(
                               'Correction requests',
                               child: (data['items'] as List).isEmpty
                                   ? const Empty(
@@ -708,7 +726,7 @@ class _Student360PageState extends State<Student360Page> {
                             ),
                             path:
                                 '$base/$section?${Uri(queryParameters: {'page': '$page', 'q': sectionQuery, 'sort': sectionSort, 'verification': verificationFilter}).query}',
-                            builder: (data, _) => Panel(
+                            builder: (data, _) => ProfileSectionPanel(
                               fieldLabel(section),
                               trailing: allowed.isNotEmpty
                                   ? TextButton.icon(
@@ -729,6 +747,7 @@ class _Student360PageState extends State<Student360Page> {
                                     )
                                   : null,
                               child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Wrap(
                                     spacing: 12,
@@ -843,200 +862,171 @@ class _Student360PageState extends State<Student360Page> {
                                       'Unknown information remains blank until it is recorded.',
                                     ),
                                   for (final row in data['items'])
-                                    Card(
-                                      margin: const EdgeInsets.only(bottom: 12),
-                                      child: ExpansionTile(
-                                        title: Text(
-                                          '${row['title'] ?? row['name'] ?? row['institution_name'] ?? row['subject_name'] ?? row['employer'] ?? row['member_name'] ?? row['language'] ?? row['value'] ?? row['university'] ?? row['line1'] ?? row['reason'] ?? (row['number'] != null ? 'Semester ${row['number']}' : 'Attempt ${row['attempt_number']}')}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                        subtitle: row['verification'] != null
-                                            ? Text(
-                                                'Verification: ${row['verification']}',
-                                                style: const TextStyle(
-                                                  color: muted,
-                                                  fontSize: 12,
-                                                ),
-                                              )
-                                            : null,
-                                        childrenPadding: const EdgeInsets.all(
-                                          16,
-                                        ),
-                                        children: [
-                                          Wrap(
-                                            spacing: 20,
-                                            runSpacing: 18,
-                                            children:
-                                                (schema['sections'][section]['schema']['properties']
-                                                        as Map)
-                                                    .keys
-                                                    .where(
-                                                      (key) =>
-                                                          row[key] != null &&
-                                                          '${row[key]}'
-                                                              .isNotEmpty,
-                                                    )
-                                                    .map<Widget>(
-                                                      (key) => Info(
-                                                        fieldLabel(
-                                                          key
-                                                              .toString()
-                                                              .replaceAll(
-                                                                '_id',
-                                                                '',
-                                                              ),
-                                                        ),
-                                                        '${row['reference_labels']?[key] ?? row[key]}',
-                                                      ),
-                                                    )
-                                                    .toList(),
-                                          ),
-                                          if (section == 'subjects')
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                top: 16,
-                                              ),
-                                              child: Wrap(
-                                                spacing: 20,
-                                                runSpacing: 16,
-                                                children: [
-                                                  Info(
-                                                    'Attempts',
-                                                    '${row['attempt_count'] ?? 0}',
-                                                  ),
-                                                  if (row['latest_attempt'] !=
-                                                      null) ...[
-                                                    Info(
-                                                      'Latest internal / external marks',
-                                                      '${row['latest_attempt']['internal_marks']} / ${row['latest_attempt']['external_marks']}',
-                                                    ),
-                                                    Info(
-                                                      'Grade / points',
-                                                      '${row['latest_attempt']['grade']} / ${row['latest_attempt']['grade_points']}',
-                                                    ),
-                                                    Info(
-                                                      'Result',
-                                                      '${row['latest_attempt']['result_status']}',
-                                                    ),
-                                                  ],
-                                                ],
-                                              ),
-                                            ),
-                                          const SizedBox(height: 16),
-                                          Wrap(
-                                            spacing: 10,
-                                            runSpacing: 10,
-                                            children: [
-                                              if (allowed.isNotEmpty &&
-                                                  section != 'attempts')
-                                                TextButton.icon(
-                                                  onPressed: () async {
-                                                    if (await editStudentRecord(
-                                                      context,
-                                                      widget.id,
-                                                      section,
-                                                      schema,
-                                                      row,
-                                                      allowed,
-                                                    )) {
-                                                      reload();
-                                                    }
-                                                  },
-                                                  icon: const Icon(
-                                                    Icons.edit_outlined,
-                                                    size: 16,
-                                                  ),
-                                                  label: const Text('Edit'),
-                                                ),
-                                              if (officer &&
-                                                  row['verification'] != null &&
-                                                  row['verification'] !=
-                                                      'verified')
-                                                TextButton.icon(
-                                                  onPressed: () => action(
-                                                    '$base/$section/${row['id']}/verify?expected_version=${row['record_version']}',
-                                                  ),
-                                                  icon: const Icon(
-                                                    Icons.verified_outlined,
-                                                    size: 16,
-                                                  ),
-                                                  label: const Text('Verify'),
-                                                ),
-                                              if (!officer &&
-                                                  api.can('students.read'))
-                                                TextButton(
-                                                  onPressed: () => correction(
-                                                    schema,
-                                                    section,
-                                                    row,
-                                                  ),
-                                                  child: const Text(
-                                                    'Request a correction',
-                                                  ),
-                                                ),
-                                              if (allowed.isNotEmpty &&
-                                                  ![
-                                                    'qualifications',
-                                                    'degrees',
-                                                    'semesters',
-                                                    'subjects',
-                                                    'attempts',
-                                                    'academic-gaps',
-                                                  ].contains(section))
-                                                TextButton(
-                                                  onPressed: () async {
-                                                    final confirmed =
-                                                        await showDialog<bool>(
-                                                          context: context,
-                                                          builder: (c) => AlertDialog(
-                                                            title: const Text(
-                                                              'Archive this record?',
-                                                            ),
-                                                            content: const Text(
-                                                              'The record remains in the audit history.',
-                                                            ),
-                                                            actions: [
-                                                              TextButton(
-                                                                onPressed: () =>
-                                                                    Navigator.pop(
-                                                                      c,
-                                                                      false,
-                                                                    ),
-                                                                child:
-                                                                    const Text(
-                                                                      'Cancel',
-                                                                    ),
-                                                              ),
-                                                              FilledButton(
-                                                                onPressed: () =>
-                                                                    Navigator.pop(
-                                                                      c,
-                                                                      true,
-                                                                    ),
-                                                                child:
-                                                                    const Text(
-                                                                      'Archive',
-                                                                    ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        );
-                                                    if (confirmed == true) {
-                                                      await action(
-                                                        '$base/$section/${row['id']}?expected_version=${row['record_version']}',
-                                                        method: 'DELETE',
-                                                      );
-                                                    }
-                                                  },
-                                                  child: const Text('Archive'),
-                                                ),
-                                            ],
-                                          ),
-                                        ],
+                                    ProfileRecordCard(
+                                      icon: profileSectionIcon(section),
+                                      title:
+                                          '${row['title'] ?? row['name'] ?? row['full_name'] ?? row['institution_name'] ?? row['subject_name'] ?? row['employer'] ?? row['member_name'] ?? row['language'] ?? row['value'] ?? row['university'] ?? row['line1'] ?? row['reason'] ?? (row['number'] != null
+                                                  ? 'Semester ${row['number']}'
+                                                  : row['attempt_number'] != null
+                                                  ? 'Attempt ${row['attempt_number']}'
+                                                  : '${profileSectionName(section)} record')}',
+                                      subtitle: profileRecordSubtitle(
+                                        section,
+                                        row,
                                       ),
+                                      children: [
+                                        ProfilePropertyGrid(
+                                          values: <String, dynamic>{
+                                            for (final key
+                                                in (schema['sections'][section]['schema']['properties']
+                                                        as Map)
+                                                    .keys)
+                                              if (row[key] != null &&
+                                                  '${row[key]}'.isNotEmpty)
+                                                '$key': row[key],
+                                          },
+                                          labels: row['reference_labels'],
+                                        ),
+                                        if (section == 'subjects')
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 16,
+                                            ),
+                                            child: Wrap(
+                                              spacing: 20,
+                                              runSpacing: 16,
+                                              children: [
+                                                Info(
+                                                  'Attempts',
+                                                  '${row['attempt_count'] ?? 0}',
+                                                ),
+                                                if (row['latest_attempt'] !=
+                                                    null) ...[
+                                                  Info(
+                                                    'Latest internal / external marks',
+                                                    '${row['latest_attempt']['internal_marks']} / ${row['latest_attempt']['external_marks']}',
+                                                  ),
+                                                  Info(
+                                                    'Grade / points',
+                                                    '${row['latest_attempt']['grade']} / ${row['latest_attempt']['grade_points']}',
+                                                  ),
+                                                  Info(
+                                                    'Result',
+                                                    '${row['latest_attempt']['result_status']}',
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        const SizedBox(height: 16),
+                                        Wrap(
+                                          spacing: 10,
+                                          runSpacing: 10,
+                                          children: [
+                                            if (allowed.isNotEmpty &&
+                                                section != 'attempts')
+                                              TextButton.icon(
+                                                onPressed: () async {
+                                                  if (await editStudentRecord(
+                                                    context,
+                                                    widget.id,
+                                                    section,
+                                                    schema,
+                                                    row,
+                                                    allowed,
+                                                  )) {
+                                                    reload();
+                                                  }
+                                                },
+                                                icon: const Icon(
+                                                  Icons.edit_outlined,
+                                                  size: 16,
+                                                ),
+                                                label: const Text('Edit'),
+                                              ),
+                                            if (officer &&
+                                                row['verification'] != null &&
+                                                row['verification'] !=
+                                                    'verified')
+                                              TextButton.icon(
+                                                onPressed: () => action(
+                                                  '$base/$section/${row['id']}/verify?expected_version=${row['record_version']}',
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.verified_outlined,
+                                                  size: 16,
+                                                ),
+                                                label: const Text('Verify'),
+                                              ),
+                                            if (!officer &&
+                                                api.can('students.read'))
+                                              TextButton(
+                                                onPressed: () => correction(
+                                                  schema,
+                                                  section,
+                                                  row,
+                                                ),
+                                                child: const Text(
+                                                  'Request a correction',
+                                                ),
+                                              ),
+                                            if (allowed.isNotEmpty &&
+                                                ![
+                                                  'qualifications',
+                                                  'degrees',
+                                                  'semesters',
+                                                  'subjects',
+                                                  'attempts',
+                                                  'academic-gaps',
+                                                ].contains(section))
+                                              TextButton(
+                                                onPressed: () async {
+                                                  final confirmed =
+                                                      await showDialog<bool>(
+                                                        context: context,
+                                                        builder: (c) => AlertDialog(
+                                                          title: const Text(
+                                                            'Archive this record?',
+                                                          ),
+                                                          content: const Text(
+                                                            'The record remains in the audit history.',
+                                                          ),
+                                                          actions: [
+                                                            TextButton(
+                                                              onPressed: () =>
+                                                                  Navigator.pop(
+                                                                    c,
+                                                                    false,
+                                                                  ),
+                                                              child: const Text(
+                                                                'Cancel',
+                                                              ),
+                                                            ),
+                                                            FilledButton(
+                                                              onPressed: () =>
+                                                                  Navigator.pop(
+                                                                    c,
+                                                                    true,
+                                                                  ),
+                                                              child: const Text(
+                                                                'Archive',
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      );
+                                                  if (confirmed == true) {
+                                                    await action(
+                                                      '$base/$section/${row['id']}?expected_version=${row['record_version']}',
+                                                      method: 'DELETE',
+                                                    );
+                                                  }
+                                                },
+                                                child: const Text('Archive'),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
                                     ),
                                   pager(data['total']),
                                 ],
@@ -1456,6 +1446,10 @@ Future<bool> editStudentRecord(
             values[key] = null;
           }
         }
+        if (row != null && jsonEncode(values[key]) == jsonEncode(row[key])) {
+          values.remove(key);
+          continue;
+        }
         if (row != null &&
             row[key] is String &&
             (row[key] as String).startsWith('••••') &&
@@ -1490,6 +1484,25 @@ class Student360Documents extends StatefulWidget {
 
 class _Student360DocumentsState extends State<Student360Documents> {
   int revision = 0;
+  final documentSearch = TextEditingController();
+  String documentVerification = '';
+  @override
+  void dispose() {
+    documentSearch.dispose();
+    super.dispose();
+  }
+
+  List<dynamic> visibleDocuments(dynamic data) => (data['items'] as List)
+      .where(
+        (row) =>
+            (documentVerification.isEmpty ||
+                row['verification'] == documentVerification) &&
+            '${row['filename']} ${row['document_type_code']}'
+                .toLowerCase()
+                .contains(documentSearch.text.trim().toLowerCase()),
+      )
+      .toList();
+
   Future<void> upload(String code, dynamic previous) async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
@@ -1535,7 +1548,7 @@ class _Student360DocumentsState extends State<Student360Documents> {
     builder: (types, _) => Remote(
       key: ValueKey(revision),
       path: '/v1/students/${widget.studentId}/documents',
-      builder: (data, reload) => Panel(
+      builder: (data, reload) => ProfileSectionPanel(
         'Documents & certificate evidence',
         trailing:
             api.can('students.read') ||
@@ -1575,125 +1588,207 @@ class _Student360DocumentsState extends State<Student360Documents> {
               )
             : null,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            ProfileStatsStrip(
+              metrics: [
+                (
+                  'Documents',
+                  '${(data['items'] as List).length}',
+                  Icons.folder_outlined,
+                  profileBlue,
+                ),
+                for (final status in ['verified', 'pending', 'rejected'])
+                  (
+                    fieldLabel(status),
+                    '${(data['items'] as List).where((r) => r['verification'] == status).length}',
+                    status == 'verified'
+                        ? Icons.verified_outlined
+                        : status == 'rejected'
+                        ? Icons.error_outline
+                        : Icons.schedule,
+                    status == 'verified'
+                        ? const Color(0xFF079669)
+                        : status == 'rejected'
+                        ? const Color(0xFFBC3434)
+                        : const Color(0xFFB56B08),
+                  ),
+              ],
+            ),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 260,
+                  child: TextField(
+                    controller: documentSearch,
+                    decoration: const InputDecoration(
+                      labelText: 'Search documents',
+                      prefixIcon: Icon(Icons.search, size: 18),
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                SizedBox(
+                  width: 200,
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey(documentVerification),
+                    initialValue: documentVerification,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Document verification',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('All statuses'),
+                      ),
+                      for (final status in ['verified', 'pending', 'rejected'])
+                        DropdownMenuItem(
+                          value: status,
+                          child: Text(fieldLabel(status)),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => documentVerification = value ?? ''),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    documentSearch.clear();
+                    documentVerification = '';
+                  }),
+                  child: const Text('Clear filters'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if ((data['items'] as List).isNotEmpty &&
+                visibleDocuments(data).isEmpty)
+              const Empty(
+                'No matching documents',
+                'Try another search or clear the verification filter.',
+              ),
             if ((data['items'] as List).isEmpty)
               const Empty(
                 'No documents submitted',
                 'Certificate files are private. Students can see metadata and verification status.',
               ),
-            for (final row in data['items'])
-              Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ExpansionTile(
-                  title: Text(row['filename']),
-                  subtitle: Text(
-                    '${fieldLabel(row['document_type_code'] ?? 'other')} · ${row['verification']}',
+            for (final row in visibleDocuments(data))
+              ProfileRecordCard(
+                icon: Icons.picture_as_pdf_outlined,
+                color: const Color(0xFFCF4D55),
+                title: row['filename'],
+                subtitle: profileRecordSubtitle('documents', row),
+                children: [
+                  Wrap(
+                    spacing: 20,
+                    runSpacing: 12,
+                    children: [
+                      Info('Version', '${row['record_version']}'),
+                      Info(
+                        'File size',
+                        '${row['size_bytes'] ?? 'Unknown'} bytes',
+                      ),
+                      if (widget.officer)
+                        Info('Malware scan', '${row['scan_status']}'),
+                    ],
                   ),
-                  childrenPadding: const EdgeInsets.all(16),
-                  children: [
-                    Wrap(
-                      spacing: 20,
-                      runSpacing: 12,
-                      children: [
-                        Info('Version', '${row['record_version']}'),
-                        Info(
-                          'File size',
-                          '${row['size_bytes'] ?? 'Unknown'} bytes',
-                        ),
-                        if (widget.officer)
-                          Info('Malware scan', '${row['scan_status']}'),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 10,
-                      children: [
-                        if (row['can_download'] == true)
-                          TextButton.icon(
-                            onPressed: () async {
-                              try {
-                                final bytes = await api.request(
-                                  '/v1/documents/${row['id']}/download',
-                                  responseType: ResponseType.bytes,
-                                );
-                                await saveDownload(
-                                  List<int>.from(bytes),
-                                  row['filename'],
-                                );
-                              } catch (e) {
-                                if (context.mounted) {
-                                  toast(context, errorText(e));
-                                }
+                  Wrap(
+                    spacing: 10,
+                    children: [
+                      if (row['can_download'] == true)
+                        TextButton.icon(
+                          onPressed: () async {
+                            try {
+                              final bytes = await api.request(
+                                '/v1/documents/${row['id']}/download',
+                                responseType: ResponseType.bytes,
+                              );
+                              await saveDownload(
+                                List<int>.from(bytes),
+                                row['filename'],
+                              );
+                            } catch (e) {
+                              if (context.mounted) {
+                                toast(context, errorText(e));
                               }
-                            },
-                            icon: const Icon(Icons.download_outlined),
-                            label: const Text('Download'),
-                          ),
-                        if (api.can('students.read') ||
-                            (api.user?['student_id'] == widget.studentId &&
-                                row['document_type_code'] == 'resume'))
-                          TextButton(
-                            onPressed: () =>
-                                upload(row['document_type_code'], row),
-                            child: const Text('Submit new version'),
-                          ),
-                        if (widget.officer)
-                          TextButton(
-                            onPressed: () async {
-                              if (await showEditor(
-                                context,
-                                'Verify document',
-                                const [
-                                  FieldSpec(
-                                    'status',
-                                    'Decision',
-                                    required: true,
-                                    options: {
-                                      'verified': 'Verify',
-                                      'rejected': 'Reject',
-                                    },
-                                  ),
-                                  FieldSpec(
-                                    'remarks',
-                                    'Review notes',
-                                    type: 'multiline',
-                                  ),
-                                ],
-                                {},
-                                (values) => api.request(
-                                  '/v1/documents/${row['id']}/verify',
-                                  method: 'POST',
-                                  data: {
-                                    ...values,
-                                    'expected_version': row['record_version'],
+                            }
+                          },
+                          icon: const Icon(Icons.download_outlined),
+                          label: const Text('Download'),
+                        ),
+                      if (api.can('students.read') ||
+                          (api.user?['student_id'] == widget.studentId &&
+                              row['document_type_code'] == 'resume'))
+                        TextButton(
+                          onPressed: () =>
+                              upload(row['document_type_code'], row),
+                          child: const Text('Submit new version'),
+                        ),
+                      if (widget.officer)
+                        TextButton(
+                          onPressed: () async {
+                            if (await showEditor(
+                              context,
+                              'Verify document',
+                              const [
+                                FieldSpec(
+                                  'status',
+                                  'Decision',
+                                  required: true,
+                                  options: {
+                                    'verified': 'Verify',
+                                    'rejected': 'Reject',
                                   },
                                 ),
-                              )) {
-                                reload();
-                              }
-                            },
-                            child: const Text('Verify / reject'),
-                          ),
-                      ],
-                    ),
-                    Remote(
-                      path: '/v1/documents/${row['id']}/versions',
-                      builder: (versions, _) => Column(
-                        children: (versions['versions'] as List)
-                            .map<Widget>(
-                              (v) => ListTile(
-                                dense: true,
-                                title: Text(
-                                  'File version ${v['version_number']}',
+                                FieldSpec(
+                                  'remarks',
+                                  'Review notes',
+                                  type: 'multiline',
                                 ),
-                                subtitle: Text('${v['created_at']}'),
-                                trailing: Text('${v['size_bytes']} bytes'),
+                              ],
+                              {},
+                              (values) => api.request(
+                                '/v1/documents/${row['id']}/verify',
+                                method: 'POST',
+                                data: {
+                                  ...values,
+                                  'expected_version': row['record_version'],
+                                },
                               ),
-                            )
-                            .toList(),
-                      ),
+                            )) {
+                              reload();
+                            }
+                          },
+                          child: const Text('Verify / reject'),
+                        ),
+                    ],
+                  ),
+                  Remote(
+                    path: '/v1/documents/${row['id']}/versions',
+                    builder: (versions, _) => Column(
+                      children: (versions['versions'] as List)
+                          .map<Widget>(
+                            (v) => ListTile(
+                              dense: true,
+                              title: Text(
+                                'File version ${v['version_number']}',
+                              ),
+                              subtitle: Text('${v['created_at']}'),
+                              trailing: Text('${v['size_bytes']} bytes'),
+                            ),
+                          )
+                          .toList(),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
           ],
         ),

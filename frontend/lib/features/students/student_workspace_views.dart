@@ -3,10 +3,12 @@ part of '../../main.dart';
 class StudentWorkspacePreview extends StatelessWidget {
   final String studentId;
   final VoidCallback? onOpenFull;
+  final ValueChanged<String>? onOpenSection;
   const StudentWorkspacePreview({
     super.key,
     required this.studentId,
     this.onOpenFull,
+    this.onOpenSection,
   });
   @override
   Widget build(BuildContext context) => Remote(
@@ -14,17 +16,37 @@ class StudentWorkspacePreview extends StatelessWidget {
     builder: (data, _) => ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            TextButton.icon(
+              onPressed: onOpenFull ?? () => context.go('/students/$studentId'),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Open full profile'),
+            ),
+            if (api.can('admin.write'))
+              TextButton.icon(
+                onPressed: () =>
+                    context.go('/students/$studentId?section=contacts'),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Update contact details'),
+              ),
+          ],
+        ),
         StudentProfileHeader(overview: data, studentId: studentId),
         const SizedBox(height: 16),
         StudentProfileOverview(
           overview: data,
           studentId: studentId,
-          onOpen: (section) => context.go(
-            Uri(
-              path: '/students/$studentId',
-              queryParameters: {'section': section},
-            ).toString(),
-          ),
+          onOpen:
+              onOpenSection ??
+              (section) => context.go(
+                Uri(
+                  path: '/students/$studentId',
+                  queryParameters: {'section': section},
+                ).toString(),
+              ),
         ),
       ],
     ),
@@ -61,6 +83,7 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
                       'qualifications',
                       'degrees',
                       'semesters',
+                      'attempts',
                       'skills',
                       'certifications',
                     ])
@@ -219,6 +242,7 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
     if (completed == true && mounted) {
       clearSelection();
       await fetch();
+      if (mounted) await loadWorkQueues();
     }
   }
 
@@ -445,6 +469,7 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
                           if (mounted) {
                             clearSelection();
                             await fetch();
+                            if (mounted) await loadWorkQueues();
                             if (mounted) {
                               toast(
                                 context,
@@ -502,11 +527,51 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
           final before = '${row['before']['status']}';
           counts[before] = (counts[before] ?? 0) + 1;
         }
-        final approved = await gridConfirm(
-          context,
-          'Confirm ${proposal['changes'].length} student updates',
-          'Current statuses: $counts. Change all to ${values['status']}. Master record changes reset profile verification to Pending. Current permissions and versions will be checked again.',
-        );
+        final approved =
+            await showDialog<bool>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: Text(
+                  'Review ${proposal['changes'].length} student updates',
+                ),
+                content: SizedBox(
+                  width: 600,
+                  height: 400,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Change to ${values['status']}. Current statuses: $counts. Unchanged records are skipped. Master verification resets to Pending.',
+                      ),
+                      Expanded(
+                        child: ListView(
+                          children: [
+                            for (final row in proposal['changes'])
+                              ListTile(
+                                title: Text('${row['name'] ?? row['id']}'),
+                                subtitle: Text(
+                                  '${row['before']['status']} → ${values['status']}',
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog, false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialog, true),
+                    child: const Text('Apply reviewed changes'),
+                  ),
+                ],
+              ),
+            ) ??
+            false;
         if (!approved) return {};
         final result = await api.request(
           '/v1/grids/students/edits/${proposal['token']}/confirm',
@@ -516,13 +581,14 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
         if (mounted) {
           clearSelection();
           await fetch();
+          if (mounted) await loadWorkQueues();
         }
         return result;
       },
     );
   }
 
-  Future<void> notifySelectedStudents() async {
+  Future<void> notifySelectedStudents({String? studentId}) async {
     try {
       final templates = await api.request('$communicationRoot/templates');
       if (!mounted) return;
@@ -557,7 +623,11 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
           final recipients = await api.request(
             '$directoryApi/recipients',
             method: 'POST',
-            data: selection,
+            data: studentId == null
+                ? selection
+                : {
+                    'student_ids': [studentId],
+                  },
           );
           final template = items.firstWhere(
             (row) => row['id'] == values['template_id'],
@@ -641,9 +711,7 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-          title: Text(
-            'Export ${all ? data['total'] : selectionCount} students',
-          ),
+          title: Text('Choose export columns and format'),
           content: SizedBox(
             width: 540,
             height: 500,
@@ -651,6 +719,62 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final entry in <String, List<String>>{
+                        'Company shortlist': [
+                          'student_code',
+                          'name',
+                          'department',
+                          'course',
+                          'cgpa',
+                          'active_backlogs',
+                          'skills',
+                        ],
+                        'Contact sheet': [
+                          'student_code',
+                          'name',
+                          'department',
+                          'email',
+                          'phone',
+                        ],
+                        'Academic details': [
+                          'student_code',
+                          'name',
+                          'class10_percentage',
+                          'class12_percentage',
+                          'diploma_percentage',
+                          'cgpa',
+                          'cgpa_scale',
+                          'active_backlogs',
+                          'historical_backlogs',
+                        ],
+                      }.entries)
+                        ActionChip(
+                          label: Text(entry.key),
+                          onPressed: () => update(() {
+                            fullProfile = false;
+                            chosen
+                              ..clear()
+                              ..addAll(entry.value.where(allowed.contains));
+                            ordered
+                              ..removeWhere(chosen.contains)
+                              ..insertAll(
+                                0,
+                                entry.value.where(allowed.contains),
+                              );
+                          }),
+                        ),
+                    ],
+                  ),
+                  Text(
+                    chosen.any((key) => key == 'email' || key == 'phone') ||
+                            fullProfile
+                        ? 'Includes personal contact details. Aadhaar is always masked.'
+                        : 'No email or phone fields selected. Aadhaar is always masked.',
+                  ),
                   if (api.can('admin.write'))
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -709,7 +833,7 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
                     ),
                   if (!fullProfile)
                     const Text(
-                      'Preview: current page sample',
+                      'Preview: sample from the current page (the full file uses your chosen scope)',
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                   if (!fullProfile)
@@ -726,7 +850,12 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
                                   .map(gridFieldLabel)
                                   .join(' | '),
                             ),
-                            for (final row in rows.take(3))
+                            for (final row
+                                in rows
+                                    .where(
+                                      (row) => all || rowSelected(row['id']),
+                                    )
+                                    .take(3))
                               Text(
                                 ordered
                                     .where(chosen.contains)
@@ -766,8 +895,11 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
     final fields = <(String, String, double)>[
       ('name', 'Student', 260),
       ('roll_number', 'Roll number', 130),
+      ('email', 'Email', 240),
+      ('phone', 'Mobile', 160),
       ('registration_number', 'Registration number', 170),
       ('department', 'Department', 120),
+      ('skills', 'Skills', 170),
       ('course', 'Course', 160),
       ('batch', 'Batch', 120),
       ('linkedin_url', 'LinkedIn Profile', 150),
@@ -799,7 +931,11 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
                     .map((p) => p['title'] ?? 'Restricted title')
                     .join(' · ')
               : row[field],
-          sortable: !['linkedin_url', 'project_details'].contains(field),
+          sortable: ![
+            'skills',
+            'linkedin_url',
+            'project_details',
+          ].contains(field),
           editable: field == 'status' && api.can('admin.write'),
           options: field == 'status'
               ? const ['active', 'passed', 'discontinued']
@@ -833,7 +969,15 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
               ? 'Identity'
               : 'Academic & placement',
           cellBuilder: field == 'name'
-              ? (_, row) => student(row)
+              ? (_, row) => student(row, contacts: false)
+              : field == 'status'
+              ? (_, row) => pill(
+                  fieldLabel(row['status'] ?? 'unknown'),
+                  row['status'] == 'active' ? const Color(0xFF079669) : muted,
+                  icon: Icons.circle,
+                )
+              : field == 'skills'
+              ? (_, row) => skillChips(row)
               : field == 'linkedin_url'
               ? (_, row) => linkedInCell(row)
               : field == 'project_details'
@@ -843,11 +987,39 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
     ];
   }
 
+  Future<void> academicDirectoryFilters() async {
+    final result = await showAcademicFilters(
+      context,
+      state['academic_filters'],
+      count: (expression, token) async {
+        final response = await api.request(
+          '$directoryApi/query',
+          method: 'POST',
+          data: {
+            ...state,
+            'page': 1,
+            'size': 1,
+            'academic_filters': expression,
+          },
+          cancelToken: token,
+        );
+        return response['total'];
+      },
+    );
+    if (result != null) change('academic_filters', result, immediate: true);
+  }
+
   Future<void> advancedDirectoryFilters() async {
     final expression = await gridAdvancedFilters(
       context,
       workspaceColumns
-          .where((c) => !['linkedin_url', 'project_details'].contains(c.field))
+          .where(
+            (c) => ![
+              'skills',
+              'linkedin_url',
+              'project_details',
+            ].contains(c.field),
+          )
           .toList(),
       state['filters'],
       count: (expression, cancellation) async {
@@ -866,13 +1038,11 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
   Map<String, dynamic> get defaultStudentGridLayout {
     const primary = [
       'name',
+      'roll_number',
+      'email',
+      'phone',
       'department',
-      'cgpa',
-      'active_backlogs',
-      'placement_status',
-      'completion',
-      'linkedin_url',
-      'project_details',
+      'status',
     ];
     return {
       'hidden': [
@@ -893,8 +1063,97 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
         'placement_status': 140.0,
         'completion': 100.0,
       },
+      'pins': {'name': 'left', 'roll_number': 'left'},
       'density': 'comfortable',
     };
+  }
+
+  Widget directoryGridTools() {
+    final gridColumns = workspaceColumns;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        TextButton.icon(
+          icon: const Icon(Icons.account_tree_outlined, size: 16),
+          label: const Text('Nested AND / OR criteria'),
+          onPressed: academicDirectoryFilters,
+        ),
+        TextButton(
+          onPressed: advancedDirectoryFilters,
+          child: const Text('Other criteria'),
+        ),
+        TextButton(
+          onPressed: selectMatching,
+          child: Text('Select all ${data?['total'] ?? 0} matching students'),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'Column presets',
+          onSelected: applyColumnPreset,
+          itemBuilder: (_) => [
+            for (final title in [
+              'Contact details',
+              'Academic review',
+              'Placement readiness',
+            ])
+              PopupMenuItem(value: title, child: Text(title)),
+          ],
+          child: const Padding(
+            padding: EdgeInsets.all(10),
+            child: Text('Column presets ▾'),
+          ),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'Row density',
+          icon: const Icon(Icons.density_small, size: 18),
+          onSelected: (value) => updateGridLayout({
+            ...Map<String, dynamic>.from(
+              state['grid_layout'] ?? defaultStudentGridLayout,
+            ),
+            'density': value,
+          }),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'compact', child: Text('Compact')),
+            PopupMenuItem(value: 'comfortable', child: Text('Comfortable')),
+            PopupMenuItem(value: 'spacious', child: Text('Spacious')),
+          ],
+        ),
+        TextButton.icon(
+          onPressed: () async {
+            captureDirectoryGrid();
+            final current = Map<String, dynamic>.from(
+              state['grid_layout'] ?? {},
+            );
+            final hidden = Set<String>.from(current['hidden'] ?? []);
+            final widths = Map<String, double>.from(current['widths'] ?? {});
+            final pins = Map<String, String>.from(current['pins'] ?? {});
+            final order = List<String>.from(
+              current['columns'] ?? gridColumns.map((column) => column.field),
+            );
+            final saved = await gridColumnSettings(
+              context,
+              gridColumns,
+              hidden,
+              widths,
+              pins,
+              order,
+            );
+            if (saved == true && mounted) {
+              updateGridLayout({
+                'hidden': hidden.toList(),
+                'widths': widths,
+                'pins': pins,
+                'columns': order,
+              });
+              writeUrl();
+            }
+          },
+          icon: const Icon(Icons.view_column_outlined, size: 16),
+          label: const Text('Columns'),
+        ),
+      ],
+    );
   }
 
   Widget enterpriseResults(double width) {
@@ -903,77 +1162,13 @@ extension _DirectoryWorkspaceViews on _StudentDirectoryPageState {
     final gridColumns = workspaceColumns;
     return Column(
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            TextButton.icon(
-              icon: const Icon(Icons.account_tree_outlined, size: 16),
-              label: const Text('Nested AND / OR criteria'),
-              onPressed: advancedDirectoryFilters,
-            ),
-            TextButton(
-              onPressed: selectMatching,
-              child: Text('Select all ${data['total']} matching students'),
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'Row density',
-              icon: const Icon(Icons.density_small, size: 18),
-              onSelected: (value) => updateGridLayout({
-                ...Map<String, dynamic>.from(
-                  state['grid_layout'] ?? defaultStudentGridLayout,
-                ),
-                'density': value,
-              }),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'compact', child: Text('Compact')),
-                PopupMenuItem(value: 'comfortable', child: Text('Comfortable')),
-                PopupMenuItem(value: 'spacious', child: Text('Spacious')),
-              ],
-            ),
-            TextButton.icon(
-              onPressed: () async {
-                captureDirectoryGrid();
-                final current = Map<String, dynamic>.from(
-                  state['grid_layout'] ?? {},
-                );
-                final hidden = Set<String>.from(current['hidden'] ?? []);
-                final widths = Map<String, double>.from(
-                  current['widths'] ?? {},
-                );
-                final pins = Map<String, String>.from(current['pins'] ?? {});
-                final order = List<String>.from(
-                  current['columns'] ??
-                      gridColumns.map((column) => column.field),
-                );
-                final saved = await gridColumnSettings(
-                  context,
-                  gridColumns,
-                  hidden,
-                  widths,
-                  pins,
-                  order,
-                );
-                if (saved == true && mounted) {
-                  updateGridLayout({
-                    'hidden': hidden.toList(),
-                    'widths': widths,
-                    'pins': pins,
-                    'columns': order,
-                  });
-                  writeUrl();
-                }
-              },
-              icon: const Icon(Icons.view_column_outlined, size: 16),
-              label: const Text('Grid layout'),
-            ),
-          ],
-        ),
         PlacementDataGrid<Map<String, dynamic>>(
           key: directoryGridKey,
           adapter: HttpGridDataSourceAdapter('students'),
           embedded: true,
+          actionsWidth: 230,
+          maxEmbeddedHeight: 320,
+          rowActionsBuilder: (row) => directoryQuickActions(row),
           showColumnGroups: false,
           columns: gridColumns,
           selectionController: workspaceSelection,
@@ -1386,7 +1581,7 @@ class _DirectoryRecruitmentBoardState extends State<DirectoryRecruitmentBoard> {
                                             ),
                                       title: Text(row['name']),
                                       subtitle: Text(
-                                        '${row['roll_number'] ?? '—'}\n${fieldLabel(row['status'] ?? 'not_applied')}',
+                                        '${row['roll_number'] ?? '—'}\n${listContactText(row)}\n${fieldLabel(row['status'] ?? 'not_applied')}',
                                       ),
                                       onTap: () =>
                                           widget.onPreview(row['student_id']),

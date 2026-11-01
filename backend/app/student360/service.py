@@ -74,7 +74,7 @@ def validate(section, values, partial=False, existing=None):
     except ValidationError as error:
         raise HTTPException(422, [{'field': '.'.join(map(str, e['loc'])), 'message': e['msg']} for e in error.errors()])
     # UUID/Decimal/date stay typed for SQLAlchemy; never round-trip through floating point.
-    result = parsed.model_dump(exclude_unset=not partial)
+    result = parsed.model_dump(exclude_unset=not partial and section != 'master')
     result = {key: str(value) if isinstance(value, uuid.UUID) else value for key, value in result.items()}
     return {key: result[key] for key in values} if partial else result
 
@@ -433,10 +433,12 @@ async def academic_summary(session, actor, student_id, persist=False):
         credits, earned, weighted = Decimal(0), Decimal(0), Decimal(0)
         active = historical = 0
         all_attempts = (await session.scalars(select(Attempt).where(Attempt.subject_id.in_([s.id for s in subjects])).order_by(Attempt.attempt_number))).all() if subjects else []
+        chosen_ids = {}
+        passed_subjects = 0
         by_subject = {}
         for attempt in all_attempts:
             by_subject.setdefault(attempt.subject_id, []).append(attempt)
-        semester_totals = {semester.id: {'semester_id': semester.id, 'number': semester.number, 'credits': Decimal(0), 'earned_credits': Decimal(0), 'weighted': Decimal(0), 'subjects_recorded': 0, 'subjects_with_results': 0} for semester in semesters}
+        semester_totals = {semester.id: {'semester_id': semester.id, 'number': semester.number, 'credits': Decimal(0), 'earned_credits': Decimal(0), 'weighted': Decimal(0), 'subjects_recorded': 0, 'subjects_with_results': 0, 'subjects_completed': 0, 'resolved_results': 0, 'active_backlogs': 0} for semester in semesters}
         for subject in subjects:
             totals = semester_totals[subject.semester_id]
             totals['subjects_recorded'] += 1
@@ -444,6 +446,10 @@ async def academic_summary(session, actor, student_id, persist=False):
             if not attempts:
                 continue
             chosen = max(attempts, key=lambda x: (x.grade_points, x.attempt_number)) if scheme.attempt_policy == 'best' else attempts[-1]
+            chosen_ids[subject.id] = chosen.id
+            passed_subjects += int(chosen.result_status == 'passed')
+            totals['subjects_completed'] += int(chosen.result_status == 'passed')
+            totals['resolved_results'] += int(chosen.result_status in {'passed','failed','absent'})
             credits += subject.credits
             if chosen.result_status == 'passed':
                 earned += subject.credits
@@ -454,7 +460,9 @@ async def academic_summary(session, actor, student_id, persist=False):
             totals['subjects_with_results'] += 1
             historical += int(any(a.result_status in {'failed', 'absent'} for a in attempts))
             resolved = [a for a in attempts if a.result_status in {'passed', 'failed', 'absent'}]
-            active += int(bool(resolved) and resolved[-1].result_status != 'passed')
+            subject_active = int(bool(resolved) and resolved[-1].result_status != 'passed')
+            active += subject_active
+            totals['active_backlogs'] += subject_active
         cgpa = (weighted / credits).quantize(Decimal('.001'), rounding=ROUND_HALF_UP) if credits else None
         percentage = None
         if cgpa is not None and scheme.percentage_multiplier is not None and scheme.percentage_offset is not None:
@@ -468,12 +476,23 @@ async def academic_summary(session, actor, student_id, persist=False):
                 session.add(summary)
             summary.cgpa, summary.attempted_credits, summary.earned_credits = cgpa, credits, earned
             summary.active_backlogs, summary.historical_backlogs, summary.computed_at = active, historical, now()
-        results.append({'degree_id': degree.id, 'university': degree.university, 'grading_scheme': scheme.name,
+        semester_rows=[]
+        cumulative_credits=cumulative_weighted=Decimal(0)
+        for totals in sorted(semester_totals.values(),key=lambda row:row['number']):
+            cumulative_credits+=totals['credits'];cumulative_weighted+=totals['weighted']
+            semester_rows.append({**{key:str(value) if isinstance(value,Decimal) else value for key,value in totals.items() if key!='weighted'},
+                'sgpa':str((totals['weighted']/totals['credits']).quantize(Decimal('.001'),rounding=ROUND_HALF_UP)) if totals['credits'] else None,
+                'cgpa':str((cumulative_weighted/cumulative_credits).quantize(Decimal('.001'),rounding=ROUND_HALF_UP)) if cumulative_credits else None,
+                'completed':totals['subjects_recorded']>0 and totals['resolved_results']==totals['subjects_recorded']})
+        results.append({'attempt_policy':scheme.attempt_policy,'selected_attempt_ids':chosen_ids,
+            'subjects_completed':passed_subjects,'recorded_curriculum_credits':str(sum((subject.credits for subject in subjects),Decimal(0))),
+            'completed_semesters':sum(row['completed'] for row in semester_rows),
+            'degree_id': degree.id, 'university': degree.university, 'grading_scheme': scheme.name,
             'cgpa': str(cgpa) if cgpa is not None else None, 'scale': str(scheme.scale), 'percentage': str(percentage) if percentage is not None else None,
             'attempted_credits': str(credits), 'earned_credits': str(earned), 'active_backlogs': active, 'historical_backlogs': historical,
             'recorded_semesters': len(semesters), 'expected_semesters': degree.semester_count - degree.entry_semester + 1,
             'current_arrears': active,
-            'semester_summaries': [{**{key: str(value) if isinstance(value, Decimal) else value for key, value in totals.items() if key != 'weighted'}, 'sgpa': str((totals['weighted']/totals['credits']).quantize(Decimal('.001'), rounding=ROUND_HALF_UP)) if totals['credits'] else None} for totals in sorted(semester_totals.values(), key=lambda row: row['number'])],
+            'semester_summaries': semester_rows,
             'calculation': f'Credit weighted; {scheme.attempt_policy} attempt; includes only subjects with recorded attempts'})
     if persist:await session.flush()
     return results

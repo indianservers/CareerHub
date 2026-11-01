@@ -86,6 +86,15 @@ void main() {
     return adapter;
   }
 
+  testWidgets('Student management displays Email and Mobile columns', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Mobile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('row edit preserves registration and uses current version', (
     tester,
   ) async {

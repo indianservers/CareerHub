@@ -356,7 +356,7 @@ class _CompanyDirectoryPageState extends State<CompanyDirectoryPage> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    '${row['industry']} · ${row['headquarters'] ?? 'Location not recorded'}',
+                    '${row['industry']} · ${row['headquarters'] ?? 'Location not recorded'}\nPrimary HR: ${row['primary_hr'] ?? '—'}\n${listContactText(row)}',
                   ),
                   trailing: Status(row['status']),
                   onTap: () => context.go('/companies/${row['id']}'),
@@ -828,7 +828,7 @@ class _ContactsPageState extends State<ContactsPage> {
                 ListTile(
                   title: Text(row['full_name'] ?? 'HR contact'),
                   subtitle: Text(
-                    '${row['official_email'] ?? ''} · ${row['designation'] ?? ''}',
+                    '${row['designation'] ?? ''}\n${listContactText(row)}',
                   ),
                   trailing: TextButton(
                     onPressed: () async {

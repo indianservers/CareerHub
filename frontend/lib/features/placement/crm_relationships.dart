@@ -143,8 +143,46 @@ class _CRMRelationshipsDialogState extends State<CRMRelationshipsDialog> {
     );
   }
 
-  Future<void> merge() async {
+  Future<void> editAssociation(Map row) async {
     await showEditor(
+      context,
+      'Edit company association',
+      const [
+        FieldSpec('full_name', 'Name', required: true),
+        FieldSpec('designation', 'Designation'),
+        FieldSpec('department', 'Business unit / department'),
+        FieldSpec('responsibilities', 'Responsibilities', type: 'multiline'),
+        FieldSpec('reporting_to', 'Reports to'),
+        FieldSpec('official_email', 'Company work email'),
+        FieldSpec('business_phone', 'Company work phone'),
+        FieldSpec(
+          'preferred_channel',
+          'Preferred channel',
+          options: {
+            'email': 'Email',
+            'phone': 'Phone',
+            'whatsapp': 'WhatsApp',
+            'other': 'Other',
+          },
+        ),
+        FieldSpec('availability', 'Preferred outreach hours and timezone'),
+      ],
+      row,
+      (values) => api.request(
+        '$crmRoot/contacts/${row['id']}',
+        method: 'PATCH',
+        data: {
+          ...values,
+          'company_id': row['company_id'],
+          'expected_version': row['record_version'],
+        },
+      ),
+    );
+  }
+
+  Future<void> merge() async {
+    String? retainedId;
+    final saved = await showEditor(
       context,
       'Review duplicate company merge',
       [
@@ -203,6 +241,7 @@ class _CRMRelationshipsDialogState extends State<CRMRelationshipsDialog> {
           '$crmRoot/company-merges/${preview['token']}/confirm',
           method: 'POST',
         );
+        retainedId = preview['target_id'];
         if (mounted) {
           toast(
             context,
@@ -211,6 +250,10 @@ class _CRMRelationshipsDialogState extends State<CRMRelationshipsDialog> {
         }
       },
     );
+    if (saved && retainedId != null && mounted) {
+      Navigator.pop(context);
+      context.go('/companies?selected=$retainedId');
+    }
   }
 
   Future<void> engagement(String type, [Map? existing]) async {
@@ -467,7 +510,7 @@ class _CRMRelationshipsDialogState extends State<CRMRelationshipsDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${r['company_name']} · ${r['designation'] ?? ''}',
+                              '${r['company_name'] ?? 'Independent contact'} · ${r['designation'] ?? ''}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                               ),
@@ -480,9 +523,17 @@ class _CRMRelationshipsDialogState extends State<CRMRelationshipsDialog> {
                               Wrap(
                                 spacing: 8,
                                 children: [
+                                  TextButton(
+                                    onPressed: busy
+                                        ? null
+                                        : () => action(
+                                            () => editAssociation(Map.from(r)),
+                                          ),
+                                    child: const Text('Edit association'),
+                                  ),
                                   for (final command in [
                                     'verify',
-                                    'primary',
+                                    if (r['company_id'] != null) 'primary',
                                     'deactivate',
                                   ])
                                     TextButton(

@@ -152,7 +152,8 @@ void main() {
     await tester.enterText(fields, '8');
     await tester.pump(const Duration(milliseconds: 500));
     expect(adapter.requests.length, count);
-    await tester.tap(find.text('Apply filters'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show 12 students'));
     await tester.pumpAndSettle();
     expect(adapter.requests.length, count + 1);
     expect(adapter.requests.last['min_cgpa'], '8');

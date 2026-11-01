@@ -1,9 +1,74 @@
 part of '../../main.dart';
 
-class Dashboard extends StatelessWidget {
+mixin StudentLiveRefresh<T extends StatefulWidget> on State<T> {
+  Timer? _poll, _boundary;
+  AppLifecycleListener? _lifecycle;
+  void refreshStudentData();
+  void startStudentRefresh() {
+    _lifecycle = AppLifecycleListener(onResume: refreshStudentData);
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed ||
+          WidgetsBinding.instance.lifecycleState == null) {
+        refreshStudentData();
+      }
+    });
+  }
+
+  void scheduleStudentBoundary(Iterable<dynamic> values) {
+    _boundary?.cancel();
+    final now = DateTime.now();
+    final future =
+        values
+            .map((v) => DateTime.tryParse('$v'))
+            .whereType<DateTime>()
+            .where((v) => v.isAfter(now))
+            .toList()
+          ..sort();
+    if (future.isNotEmpty) {
+      _boundary = Timer(
+        future.first.difference(now) + const Duration(milliseconds: 10),
+        () {
+          if (mounted) {
+            setState(() {});
+            refreshStudentData();
+          }
+        },
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _boundary?.cancel();
+    _lifecycle?.dispose();
+    super.dispose();
+  }
+}
+
+class Dashboard extends StatefulWidget {
   const Dashboard({super.key});
   @override
+  State<Dashboard> createState() => _DashboardState();
+}
+
+class _DashboardState extends State<Dashboard>
+    with StudentLiveRefresh<Dashboard> {
+  int revision = 0;
+  @override
+  void initState() {
+    super.initState();
+    if (api.user?['student_id'] != null) startStudentRefresh();
+  }
+
+  @override
+  void refreshStudentData() {
+    if (mounted) setState(() => revision++);
+  }
+
+  @override
   Widget build(BuildContext context) => Remote(
+    key: ValueKey(revision),
     path: '/dashboard',
     builder: (data, reload) {
       if (data.containsKey('student')) {
@@ -34,6 +99,32 @@ class StudentHome extends StatelessWidget {
           'Hello, ${student['full_name']}',
           'Your academic journey and placement readiness in one place.',
         ),
+        if ((student['required_actions'] as List? ?? []).isNotEmpty) ...[
+          Panel(
+            'Upcoming deadlines & actions',
+            child: Column(
+              children: [
+                for (final action in student['required_actions'])
+                  ListTile(
+                    leading: Icon(
+                      action['kind'] == 'interview'
+                          ? Icons.event_available
+                          : action['kind'] == 'offer'
+                          ? Icons.verified_outlined
+                          : Icons.work_outline,
+                    ),
+                    title: Text(action['title']),
+                    subtitle: Text(
+                      '${action['kind'] == 'interview' ? 'Interview' : 'Deadline'}: ${localTime(action['at'])} (local time)',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.go(action['route']),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
         Panel(
           'Academic snapshot',
           child: Wrap(

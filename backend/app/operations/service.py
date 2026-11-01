@@ -147,7 +147,12 @@ async def validate_event(session,actor,data,drive):
     await links(session,actor,data,drive.company_id)
     for id in data.get('resource_ids',[]): await get(session,CalendarResource,id,actor)
     for id in data.get('department_ids',[]): await get(session,Department,id,actor)
-    if drive.status in {'cancelled','archived','completed'}: raise HTTPException(409,'This drive cannot be scheduled')
+    if drive.status in {'cancelled','archived','completed','postponed'}: raise HTTPException(409,'This drive cannot be scheduled')
+    expected=data.get('expected_attendees') or (data.get('participants') or {}).get('expected_attendees',0)
+    if expected:
+        resources=(await session.scalars(select(CalendarResource).where(CalendarResource.institution_id==actor.institution_id,CalendarResource.id.in_(data.get('resource_ids',[]))))).all()
+        facilities=[r for r in resources if r.kind in {'venue','room','lab','auditorium','computer_lab'}]
+        if facilities and (any(r.capacity is None for r in facilities) or sum(r.capacity for r in facilities)<expected):raise HTTPException(422,'Selected facilities have insufficient or unconfirmed capacity for the expected audience')
 
 
 async def affected(session,actor,drive_id):

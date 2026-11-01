@@ -1,3 +1,4 @@
+from ..student360.contact_summary import enrich as enrich_student_contacts
 import hashlib, secrets
 from datetime import timedelta, timezone
 from pathlib import Path
@@ -10,7 +11,7 @@ from ..core import db, settings
 from ..security import current, require, permissions
 from ..models import Student, Company, now
 from ..operations import service as ops
-from ..operations.models import JobOpening, CalendarEvent, CalendarResource
+from ..operations.models import JobOpening, CalendarEvent, CalendarResource, DriveEvent
 from ..student360.placement_models import Application, ApplicationStatusEvent, InterviewRound, Interview, Attendance, Offer, OfferDecision, JobRole, Drive
 from ..student360.documents import store
 from .models import *
@@ -67,15 +68,16 @@ async def applications(drive_id:UUID|None=None,job_role_id:UUID|None=None,compan
     if job_role_id:query=query.where(JobRole.id==str(job_role_id))
     if company_id:query=query.where(Company.id==str(company_id))
     if status:query=query.where(Application.status==status)
-    if q:query=query.where(or_(Student.full_name.ilike('%'+q+'%'),Student.roll_number.ilike('%'+q+'%')))
+    if q:query=query.where(or_(Student.full_name.ilike('%'+q+'%'),Student.roll_number.ilike('%'+q+'%'),Company.name.ilike('%'+q+'%'),JobRole.title.ilike('%'+q+'%'),Drive.title.ilike('%'+q+'%')))
     rows,total=await page_rows(session,query.order_by(Application.applied_at.desc(),Application.id),page,size)
-    return {'items':[{**ops.raw(row),'student_name':name,'roll_number':roll,'job_title':title,'company_name':company,'drive_id':drive}for row,name,roll,title,company,drive in rows],'total':total,'page':page,'staff':staff}
+    return {'items':await enrich_student_contacts(session,actor,[{**ops.raw(row),'student_name':name,'roll_number':roll,'job_title':title,'company_name':company,'drive_id':drive}for row,name,roll,title,company,drive in rows]),'total':total,'page':page,'staff':staff}
 
 @router.get('/applications/{id}')
 async def application_detail(id:UUID,actor=Depends(current),session=Depends(db)):
     row=await svc.access(session,actor,Application,str(id))
     history=(await session.scalars(select(ApplicationStatusEvent).where(ApplicationStatusEvent.application_id==row.id,ApplicationStatusEvent.institution_id==actor.institution_id).order_by(ApplicationStatusEvent.created_at))).all()
-    return {**ops.raw(row),'history':[{key:value for key,value in ops.raw(event).items()if key!='actor_id'}for event in history],'allowed_transitions':sorted(svc.APPLICATION_TRANSITIONS.get(row.status,set()))}
+    withdrawal=await session.scalar(select(DriveEvent).where(DriveEvent.institution_id==actor.institution_id,DriveEvent.event_type=='application_withdrawn',DriveEvent.detail['application_id'].as_string()==row.id).order_by(DriveEvent.created_at.desc()).limit(1))
+    return {**ops.raw(row),'history':[{**{key:value for key,value in ops.raw(event).items()if key!='actor_id'},'reason':withdrawal.detail.get('reason') if withdrawal and event.status=='withdrawn' else None}for event in history],'allowed_transitions':sorted(svc.APPLICATION_TRANSITIONS.get(row.status,set()))}
 
 @router.post('/applications/{id}/status')
 async def application_status(id:UUID,data:StateInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
@@ -89,6 +91,16 @@ async def withdraw(id:UUID,data:StateInput,request:Request,actor=Depends(current
     student=await svc.owner(session,actor)
     if row.student_id!=student.id:raise HTTPException(404,'Application not found')
     await svc.application_state(session,actor,row,'withdrawn',request,data.expected_version)
+    role=await ops.get(session,JobRole,row.job_role_id,actor)
+    drive=await ops.get(session,Drive,role.drive_id,actor)
+    reason=data.reason.strip() or 'Student initiated withdrawal; reason not provided'
+    session.add(DriveEvent(institution_id=actor.institution_id,drive_id=drive.id,actor_id=actor.id,event_type='application_withdrawn',detail={'application_id':row.id,'student_id':student.id,'reason':reason}))
+    ops.audit(session,request,actor,'application.withdrawal_reason',row,{'reason':reason})
+    if drive.coordinator_id:
+        from ..models import User
+        from ..communications.models import MessageDelivery
+        coordinator=await session.scalar(select(User).where(User.id==drive.coordinator_id,User.institution_id==actor.institution_id,User.active.is_(True)))
+        if coordinator:session.add(MessageDelivery(institution_id=actor.institution_id,student_id=student.id,user_id=coordinator.id,channel='in_app',subject='Drive application withdrawn',body=f'{student.full_name} withdrew from {drive.title}. Reason: {reason}',category='application.withdrawn.coordinator',status='available'))
     appointments=(await session.scalars(select(Interview).where(Interview.application_id==row.id,Interview.status=='scheduled'))).all()
     for appointment in appointments:
         appointment.status='cancelled'
@@ -117,7 +129,7 @@ async def interviews(drive_id:UUID|None=None,round_id:UUID|None=None,company_id:
         values=ops.raw(row);values.pop('feedback',None)
         if not staff:values.pop('interviewer_id',None)
         items.append({**values,'student_name':name,'roll_number':roll,'round_name':round_name,'company_name':company,'drive_id':drive,'attendance':attendance_row.status if attendance_row else 'not_marked','attendance_version':attendance_row.record_version or 1 if attendance_row else 1,'rubric':rubric or [],'maximum_score':maximum})
-    return {'items':items,'total':total,'page':page,'staff':staff,'attendance_totals':attendance_totals}
+    return {'items':await enrich_student_contacts(session,actor,items),'total':total,'page':page,'staff':staff,'attendance_totals':attendance_totals}
 
 @router.post('/interviews/schedule',status_code=201)
 async def schedule(data:ScheduleInput,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):

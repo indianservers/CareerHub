@@ -125,3 +125,13 @@ async def test_import_existing_identity_and_verified_export_fields(client):
     legacy=await client.patch(OPS+'/companies/'+other['id']+'/contacts/'+mapped['id']+'?expected_version=2',json={'full_name':'Synthetic Recruiter','official_email':'changed@example.local'})
     assert legacy.status_code==200,legacy.text
     assert legacy.json()['verified_at'] is None
+
+async def test_conversation_keeps_drive_context_and_followup_matches(client):
+    await sign_in(client)
+    company,h1,h2,job,drive,role=await recruiting_setup(client)
+    payload={'company_id':company['id'],'contact_id':h1['id'],'drive_id':drive['id'],'direction':'outbound','occurred_at':now().isoformat(),'duration_seconds':120,'outcome':'connected','notes':'Confirmed role-specific technical round','request_key':'drive-call-qa-0001',
+        'follow_up':{'company_id':company['id'],'contact_id':h1['id'],'drive_id':drive['id'],'title':'Share revised round instructions','due_at':(now()+timedelta(days=1)).isoformat(),'assigned_to':ident('officer')}}
+    saved=await post(client,ROOT+'/calls',payload)
+    assert saved['event']['details']['drive_id']==drive['id'] and saved['follow_up']['drive_id']==drive['id']
+    invalid={**payload,'request_key':'drive-call-qa-0002','follow_up':{**payload['follow_up'],'drive_id':None}}
+    assert (await client.post(ROOT+'/calls',json=invalid)).status_code==422

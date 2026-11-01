@@ -670,6 +670,11 @@ extension _ApplicationsReference on _PoolWorkspaceState {
           'external': 'External Candidates',
         }),
         OutlinedButton.icon(
+          onPressed: academicRules,
+          icon: const Icon(Icons.school_outlined, size: 17),
+          label: const Text('Academic rules · AND / OR'),
+        ),
+        OutlinedButton.icon(
           onPressed: applicationMoreFilters,
           icon: const Icon(Icons.filter_alt_outlined, size: 17),
           label: const Text('More Filters'),
@@ -1294,6 +1299,7 @@ extension _ApplicationsReference on _PoolWorkspaceState {
             ),
           ],
         ),
+        ListContactDetails(row),
         const SizedBox(height: 14),
         Text(
           '${row['drive_title'] ?? 'Pool Drive'}',
@@ -1512,6 +1518,8 @@ extension _ApplicationsReference on _PoolWorkspaceState {
       columns: [
         for (final c in [
           'Student',
+          'Email',
+          'Mobile',
           'Drive / Company',
           'College',
           'Source',
@@ -1537,6 +1545,10 @@ extension _ApplicationsReference on _PoolWorkspaceState {
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
+              ),
+              DataCell(SelectableText('${row['email'] ?? '—'}')),
+              DataCell(
+                SelectableText('${row['phone'] ?? row['mobile'] ?? '—'}'),
               ),
               DataCell(
                 SizedBox(

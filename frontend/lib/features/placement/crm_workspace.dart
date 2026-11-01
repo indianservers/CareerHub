@@ -178,8 +178,13 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
   }
 
   static final _companyMemories = Expando<Map<String, dynamic>>();
-  Map<String, dynamic> get companyMemory =>
-      _companyMemories[api] ??= <String, dynamic>{};
+  Map<String, dynamic> get companyMemory {
+    final sessions = _companyMemories[api] ??= <String, dynamic>{};
+    final identity = '${api.user?['institution_id']}:${api.user?['id']}';
+    return sessions.putIfAbsent(identity, () => <String, dynamic>{})
+        as Map<String, dynamic>;
+  }
+
   final contactKeys = <String, GlobalKey<_CompanyHRContactCardState>>{};
   bool get contactDirty =>
       contactKeys.values.any((key) => key.currentState?.dirty == true);
@@ -226,7 +231,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
       builder: (c) => AlertDialog(
         title: const Text('Discard unsaved CRM details?'),
         content: const Text(
-          'Save the call or follow-up draft, or discard it to continue.',
+          'Save the contact, call or follow-up draft, or discard it to continue.',
         ),
         actions: [
           TextButton(
@@ -289,6 +294,9 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
           'headquarters',
           'sector',
           'company_size',
+          'primary_hr',
+          'primary_hr_email',
+          'primary_hr_phone',
           'contact_email',
           'contact_phone',
         ]
@@ -303,8 +311,22 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
   bool visible(String key) =>
       ((state['columns'] as List?) ??
               (company
-                  ? ['contacts', 'hiring', 'last_activity', 'next_follow_up']
-                  : ['company', 'last_activity', 'next_follow_up']))
+                  ? [
+                      'contacts',
+                      'hiring',
+                      'primary_hr',
+                      'primary_hr_email',
+                      'primary_hr_phone',
+                      'last_activity',
+                      'next_follow_up',
+                    ]
+                  : [
+                      'company',
+                      'official_email',
+                      'business_phone',
+                      'last_activity',
+                      'next_follow_up',
+                    ]))
           .contains(key);
   List<dynamic> get rows => result?['items'] ?? [];
   String get title => followPage
@@ -339,6 +361,25 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
     }
     if (widget.companyId != null) state['company_id'] = widget.companyId;
     load();
+  }
+
+  @override
+  void didUpdateWidget(CRMWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialId != widget.initialId && widget.initialId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || !await guardCall() || !mounted) return;
+        callKey = GlobalKey<_CRMCallFormState>();
+        followKey = GlobalKey<_CRMFollowQuickFormState>();
+        await selectRow(widget.initialId!, show: false);
+      });
+    }
+    if (oldWidget.companyId != widget.companyId) {
+      widget.companyId == null
+          ? state.remove('company_id')
+          : state['company_id'] = widget.companyId;
+      fetch();
+    }
   }
 
   @override
@@ -587,17 +628,22 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
     dynamic contact,
     Map<String, dynamic> changes,
   ) async {
-    await api.request(
-      '$crmRoot/contacts/${contact['id']}',
-      method: 'PATCH',
-      data: {
-        'company_id': contact['company_id'] ?? detail['id'],
-        'full_name': contact['full_name'],
-        'expected_version': contact['record_version'],
-        ...changes,
-      },
-    );
-    await reload();
+    updateDetail(() => saving = true);
+    try {
+      await api.request(
+        '$crmRoot/contacts/${contact['id']}',
+        method: 'PATCH',
+        data: {
+          'company_id': contact['company_id'] ?? detail['id'],
+          'full_name': contact['full_name'],
+          'expected_version': contact['record_version'],
+          ...changes,
+        },
+      );
+      await reload();
+    } finally {
+      if (mounted) updateDetail(() => saving = false);
+    }
   }
 
   Future<void> adjacentCompany(int direction) async {
@@ -714,8 +760,7 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
     final fields = [
       FieldSpec(
         'company_id',
-        'Company',
-        required: true,
+        'Company (optional)',
         options: {
           for (final c in catalog?['companies'] ?? []) c['id']: c['name'],
         },
@@ -1492,10 +1537,19 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                       ? [
                           'contacts',
                           'hiring',
+                          'primary_hr',
+                          'primary_hr_email',
+                          'primary_hr_phone',
                           'last_activity',
                           'next_follow_up',
                         ]
-                      : ['company', 'last_activity', 'next_follow_up']),
+                      : [
+                          'company',
+                          'official_email',
+                          'business_phone',
+                          'last_activity',
+                          'next_follow_up',
+                        ]),
             );
             values.contains(key) ? values.remove(key) : values.add(key);
             state['columns'] = values;
@@ -1927,6 +1981,9 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
         tags: [
           ProfileTag('Open profile', onTap: () => selectRow(row['id'])),
           if (company) ProfileTag('${row['contacts']} HR contacts'),
+          if (company) ProfileTag('Primary HR: ${row['primary_hr'] ?? '—'}'),
+          if (company) ProfileTag('Email: ${row['primary_hr_email'] ?? '—'}'),
+          if (company) ProfileTag('Mobile: ${row['primary_hr_phone'] ?? '—'}'),
           if (!company && '${row['official_email'] ?? ''}'.trim().isNotEmpty)
             ProfileTag(
               'Email: ${row['official_email']}',
@@ -2471,7 +2528,9 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
             spacing: 9,
             runSpacing: 8,
             children: [
-              if (!company && api.can('companies.write'))
+              if (!company &&
+                  detail['company_id'] != null &&
+                  api.can('companies.write'))
                 crmButton(
                   'Prepare Outreach',
                   Icons.edit_outlined,
@@ -2486,7 +2545,9 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                     ).toString(),
                   ),
                 ),
-              if (!company && api.can('companies.write'))
+              if (!company &&
+                  detail['company_id'] != null &&
+                  api.can('companies.write'))
                 crmButton(
                   'Schedule Meeting',
                   Icons.event_outlined,
@@ -2522,7 +2583,8 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                         '/companies/recruiters/prospects/$prospectId',
                       ),
                     ),
-              if (api.can('companies.write')) ...[
+              if (api.can('companies.write') &&
+                  (company || (detail != null && detail['company_id'] != null))) ...[
                 crmButton(
                   'Log Call',
                   Icons.call_outlined,
@@ -2741,8 +2803,9 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                               ),
                             ),
                           TextButton(
-                            onPressed: () =>
-                                navigate('/companies/${detail['id']}'),
+                            onPressed: () => navigate(
+                              intelligenceLink(companyId: '${detail['id']}'),
+                            ),
                             child: const Text('View hiring requirements'),
                           ),
                         ],
@@ -2810,7 +2873,11 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
           ],
           if (company && detailTab == 2) activity(detail['activity']),
           if (!company && detailTab == 0) ...[
-            if (api.can('companies.write'))
+            if (detail['company_id'] == null)
+              const Text(
+                'Independent HR contact. Use Company relationships to map an employer.',
+              ),
+            if (api.can('companies.write') && detail['company_id'] != null)
               CRMCallForm(
                 key: callKey,
                 companyId: detail['company_id'],
@@ -3023,7 +3090,8 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
                         style: TextStyle(color: crmMuted, fontSize: 12),
                       ),
                       const SizedBox(height: 22),
-                      if (detail != null) ...[
+                      if (detail != null &&
+                          (company || (detail != null && detail['company_id'] != null))) ...[
                         Text(
                           'For ${crmLabel(detail['full_name'] ?? detail['name'])}',
                           style: const TextStyle(fontSize: 12, color: crmMuted),
@@ -3462,7 +3530,8 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
               ),
             ],
           ),
-        if (api.can('companies.write')) ...[
+        if (api.can('companies.write') &&
+            (company || (detail != null && detail['company_id'] != null))) ...[
           const Divider(color: crmLine),
           const Text(
             'Schedule follow-up',
@@ -4146,6 +4215,7 @@ class CRMCallForm extends StatefulWidget {
 }
 
 class _CRMCallFormState extends State<CRMCallForm> {
+  String? callDriveId;
   String? chosenContact;
   final notes = TextEditingController(),
       duration = TextEditingController(text: '00:00'),
@@ -4209,6 +4279,7 @@ class _CRMCallFormState extends State<CRMCallForm> {
         data: {
           'company_id': widget.companyId,
           'contact_id': chosenContact,
+          'drive_id': callDriveId,
           'direction': direction,
           'occurred_at': await utc(occurred),
           'duration_seconds': minutes * 60 + seconds,
@@ -4219,6 +4290,7 @@ class _CRMCallFormState extends State<CRMCallForm> {
             'follow_up': {
               'company_id': widget.companyId,
               'contact_id': chosenContact,
+              'drive_id': callDriveId,
               'title': followTitle.text,
               'due_at': await utc(due),
               'assigned_to': api.user!['id'],
@@ -4300,6 +4372,20 @@ class _CRMCallFormState extends State<CRMCallForm> {
             occurred = v;
             dirty = true;
           }),
+        ),
+        const SizedBox(height: 12),
+        Remote(
+          path:
+              '$operationsRoot/drives?company_id=${widget.companyId}&size=100',
+          builder: (data, _) => SearchableOptionField(
+            value: callDriveId,
+            label: 'Related recruitment drive (optional)',
+            options: {for (final d in data['items'] ?? []) d['id']: d['title']},
+            onChanged: (v) => setState(() {
+              callDriveId = v;
+              dirty = true;
+            }),
+          ),
         ),
         const SizedBox(height: 12),
         Row(

@@ -682,7 +682,8 @@ class _GridFilterCanvasState<T> extends State<GridFilterCanvas<T>> {
 
   Map<String, dynamic> condition() => {
     'field': widget.columns.firstWhere((c) => !c.hidden).field,
-    'operator': 'contains',
+    'operator': gridOperators(widget.columns.firstWhere((c) => !c.hidden).type)
+        .first,
     'value': '',
   };
   Widget node(Map<String, dynamic> value, VoidCallback? remove) {
@@ -771,7 +772,14 @@ class _GridFilterCanvasState<T> extends State<GridFilterCanvas<T>> {
                 for (final column in widget.columns.where((c) => !c.hidden))
                   DropdownMenuItem(
                     value: column.field,
-                    child: Text(column.title),
+                    child: Tooltip(
+                      message: column.title,
+                      child: Text(
+                        column.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
               ],
               onChanged: (v) => edited(() {
@@ -800,26 +808,34 @@ class _GridFilterCanvasState<T> extends State<GridFilterCanvas<T>> {
               onChanged: (v) => edited(() => value['operator'] = v),
             ),
           ),
-          SizedBox(
-            width: 190,
-            child: TextFormField(
-              key: ValueKey('${identityHashCode(value)}:${col.field}'),
-              initialValue: value['value'] is List
-                  ? (value['value'] as List).join(',')
-                  : '${value['value'] ?? ''}',
-              decoration: const InputDecoration(
-                labelText: 'Value / comma-separated list',
-                isDense: true,
-              ),
-              onChanged: (v) => edited(
-                () => value['value'] = gridFilterValue(
-                  v,
-                  col.type,
-                  value['operator'],
+          if (![
+            'empty',
+            'not_empty',
+            'today',
+            'yesterday',
+            'this_week',
+            'this_month',
+          ].contains(value['operator']))
+            SizedBox(
+              width: 190,
+              child: TextFormField(
+                key: ValueKey('${identityHashCode(value)}:${col.field}'),
+                initialValue: value['value'] is List
+                    ? (value['value'] as List).join(',')
+                    : '${value['value'] ?? ''}',
+                decoration: const InputDecoration(
+                  labelText: 'Value / comma-separated list',
+                  isDense: true,
+                ),
+                onChanged: (v) => edited(
+                  () => value['value'] = gridFilterValue(
+                    v,
+                    col.type,
+                    value['operator'],
+                  ),
                 ),
               ),
             ),
-          ),
           if (remove != null)
             IconButton(
               tooltip: 'Remove condition',

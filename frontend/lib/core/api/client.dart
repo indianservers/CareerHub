@@ -46,9 +46,26 @@ class SessionController extends ChangeNotifier {
     if (_refreshing != null) {
       return _refreshing!;
     }
-    final pending = dio.post('/auth/refresh').then((response) {
+    final expectedUserId = user?['id'];
+    final pending = dio.post('/auth/refresh').then((response) async {
       final value = response.data['access_token'] as String;
       _setToken(value);
+      if (expectedUserId != null) {
+        final refreshedUser = Map<String, dynamic>.from(
+          (await dio.get('/me')).data,
+        );
+        if (refreshedUser['id'] != expectedUserId) {
+          token = null;
+          dio.options.headers.remove('Authorization');
+          user = null;
+          _references.clear();
+          studentEntryDefaults.clear();
+          notifyListeners();
+          throw StateError('The signed-in account changed. Sign in again.');
+        }
+        user = refreshedUser;
+        notifyListeners();
+      }
       return value;
     });
     _refreshing = pending;

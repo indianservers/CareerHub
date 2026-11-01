@@ -31,7 +31,17 @@ async def offers(drive_id:UUID|None=None,company_id:UUID|None=None,student_id:UU
     if q:query=query.where(or_(Student.full_name.ilike('%'+q+'%'),Student.roll_number.ilike('%'+q+'%')))
     total=await session.scalar(select(func.count()).select_from(query.subquery()))
     rows=(await session.execute(query.order_by(Offer.offered_at.desc(),Offer.id).offset((page-1)*size).limit(size))).all()
-    return {'items':[{**safe_offer(row,staff),'student_name':name,'roll_number':roll,'job_title':job,'company_name':company,'drive_id':drive,'effective_status':'expired'if row.status in {'released','viewed'}and row.acceptance_deadline and row.acceptance_deadline.replace(tzinfo=timezone.utc)<now()else row.status}for row,name,roll,job,company,drive in rows],'total':total,'page':page,'staff':staff,'officer':'admin.write'in await permissions(session,actor)}
+    items=[]
+    for row,name,roll,job,company,drive in rows:
+        expired=row.status in {'released','viewed'} and row.acceptance_deadline and row.acceptance_deadline.replace(tzinfo=timezone.utc)<=now()
+        reasons=[]
+        if not staff and row.status in {'released','viewed'} and not expired:
+            application=await ops.get(session,Application,row.application_id,actor)
+            role=await ops.get(session,JobRole,application.job_role_id,actor)
+            reasons=await svc.policy_reasons(session,actor,row.student_id,role,'accept',row.id)
+        items.append({**safe_offer(row,staff),'student_name':name,'roll_number':roll,'job_title':job,'company_name':company,'drive_id':drive,'effective_status':'expired' if expired else row.status,'acceptance_blockers':reasons})
+    return {'items':items,'total':total,'page':page,'staff':staff,'officer':'admin.write' in await permissions(session,actor)}
+
 
 @router.post('/offers',status_code=201)
 async def create_offer(data:OfferInput,request:Request,actor=Depends(require('admin.write')),session=Depends(db)):

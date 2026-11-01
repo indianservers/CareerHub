@@ -131,7 +131,7 @@ void main() {
             expect(find.text('Edit'), findsNothing);
             expect(find.text('Request a correction'), findsNothing);
           } else {
-            expect(find.text('Edit personal details'), findsOneWidget);
+            expect(find.text('Edit Profile'), findsOneWidget);
           }
         },
       );

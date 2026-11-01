@@ -31,11 +31,12 @@ class _CompanyHRContactCardState extends State<CompanyHRContactCard> {
           email.text.trim() !=
               '${widget.contact['official_email'] ?? ''}'.trim());
   void cancelEditing() {
-    if (mounted)
+    if (mounted) {
       setState(() {
         editing = false;
         error = null;
       });
+    }
   }
 
   @override

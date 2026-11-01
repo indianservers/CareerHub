@@ -245,13 +245,15 @@ class CalendarActivityEditor extends StatefulWidget {
 
 class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
   final form = GlobalKey<FormState>();
+  final activityScroll = ScrollController();
   final title = TextEditingController();
   late DateTime start = widget.start,
       end = widget.end ?? widget.start.add(const Duration(hours: 1));
-  String? drive, coordinator, hr;
+  String? drive, coordinator, hr, companyId;
   String type = 'company_visit', repeat = 'none';
   final resources = <String>{}, departments = <String>{};
   int count = 2;
+  int expectedAttendees = 0;
   bool busy = false, dirty = false;
   String? error;
   late final String keyValue =
@@ -268,6 +270,7 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
   @override
   void dispose() {
     title.dispose();
+    activityScroll.dispose();
     workspaceDrafts.remove(this);
     super.dispose();
   }
@@ -311,6 +314,7 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
             'starts_at': calendarInstant(start, widget.zone).toIso8601String(),
             'ends_at': calendarInstant(end, widget.zone).toIso8601String(),
             'resource_ids': resources.toList(),
+            'expected_attendees': expectedAttendees,
             'department_ids': departments.toList(),
             if (coordinator?.isNotEmpty == true) 'coordinator_id': coordinator,
             if (hr?.isNotEmpty == true) 'hr_contact_id': hr,
@@ -324,7 +328,21 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
       dirty = false;
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (mounted) {
+        final payload = e is DioException ? e.response?.data : null;
+        final detail = payload is Map ? payload['detail'] : null;
+        final conflicts = detail is Map ? detail['conflicts'] as List? : null;
+        setState(
+          () => error = [
+            errorText(e),
+            for (final row in conflicts ?? [])
+              '${row['title'] ?? 'Reserved resource'}${row['reason'] == null ? '' : ': ${row['reason']}'}',
+          ].join('\n'),
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && activityScroll.hasClients) activityScroll.jumpTo(0);
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -360,6 +378,7 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
       content: SizedBox(
         width: 620,
         child: SingleChildScrollView(
+          controller: activityScroll,
           child: Form(
             key: form,
             onChanged: () => dirty = true,
@@ -374,10 +393,30 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
                   label: 'Recruitment drive',
                   path: '$operationsRoot/drives',
                   value: drive,
-                  onChanged: (value) => setState(() {
-                    drive = value;
-                    dirty = true;
-                  }),
+                  onChanged: (value) async {
+                    setState(() {
+                      drive = value;
+                      hr = null;
+                      companyId = null;
+                      dirty = true;
+                    });
+                    if (value?.isNotEmpty != true) return;
+                    try {
+                      final selected = await api.request(
+                        '$operationsRoot/drives/$value',
+                      );
+                      if (mounted && drive == value) {
+                        setState(() {
+                          companyId = selected['company_id'];
+                          hr = selected['hr_contact_id'];
+                        });
+                      }
+                    } catch (e) {
+                      if (mounted && drive == value) {
+                        setState(() => error = errorText(e));
+                      }
+                    }
+                  },
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
@@ -446,8 +485,10 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
                 ),
                 const SizedBox(height: 14),
                 CalendarRemoteChoice(
+                  key: ValueKey('calendar-hr-$companyId'),
                   label: 'HR contact',
-                  path: '$operationsRoot/contacts',
+                  path:
+                      '$operationsRoot/contacts${companyId == null ? '' : '?company_id=$companyId'}',
                   value: hr,
                   onChanged: (value) => setState(() {
                     hr = value;
@@ -458,6 +499,21 @@ class _CalendarActivityEditorState extends State<CalendarActivityEditor> {
                 const Text(
                   'Venues & resources',
                   style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                TextFormField(
+                  initialValue: '0',
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Expected attendees (0 if not yet known)',
+                  ),
+                  validator: (v) =>
+                      int.tryParse(v ?? '') == null || int.parse(v!) < 0
+                      ? 'Enter a non-negative attendee count'
+                      : null,
+                  onChanged: (v) => setState(() {
+                    expectedAttendees = int.tryParse(v) ?? 0;
+                    dirty = true;
+                  }),
                 ),
                 Wrap(
                   spacing: 6,
@@ -808,6 +864,12 @@ class _CalendarEventPanelState extends State<CalendarEventPanel> {
                     Text(
                       'Resources: ${(widget.event['resource_ids'] as List? ?? []).map((id) => label('resources', id)).join(', ')}',
                     ),
+                    if ((widget.event['participants']?['expected_attendees'] ??
+                            0) >
+                        0)
+                      Text(
+                        'Expected attendees: ${widget.event['participants']['expected_attendees']}',
+                      ),
                     Text(
                       'Company: ${label('companies', widget.event['company_id'])}',
                     ),

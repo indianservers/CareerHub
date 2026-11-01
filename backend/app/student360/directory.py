@@ -7,13 +7,13 @@ import re
 from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks
 from fastapi.responses import StreamingResponse
 from pydantic import Field, model_validator
 from sqlalchemy import select, func, case, and_, or_, literal, cast, String, Numeric, Integer, union_all, text, Index
 from sqlalchemy.orm import aliased
 from ..core import db
-from ..models import Student, Department, Course, Batch, Institution, Document, Audit, SECTION_MODELS, now
+from ..models import Student, Department, Course, Batch, Institution, Document, Audit, SECTION_MODELS, now, User
 from ..security import require, permissions
 from ..grids.models import GridView, GridToken
 from .schemas import Strict, REGISTRY, Master
@@ -37,13 +37,14 @@ for name,model,columns in [
 
 MAX_SELECTION = 20000
 COLUMNS = {'student','academics','skills','placement','linkedin','projects'}
-FILTER_FIELDS={'name','roll_number','registration_number','student_code','department','course','batch','graduation_year','cgpa','class10_percentage','class12_percentage','active_backlogs','historical_backlogs','documents','readiness','placement_status','completion','status','verification','application_count','interview_count','offer_count','created_at'}
+FILTER_FIELDS={'email','phone','name','roll_number','registration_number','student_code','department','course','batch','graduation_year','cgpa','class10_percentage','class12_percentage','active_backlogs','historical_backlogs','documents','readiness','placement_status','completion','status','verification','application_count','interview_count','offer_count','created_at'}
 EXPORT_FIELDS=['student_code','name','roll_number','department','course','batch','class10_percentage','class12_percentage','diploma_percentage','cgpa','cgpa_scale','active_backlogs','historical_backlogs','skills','placement_status']
 CONTACT_EXPORT_FIELDS={'email','phone'}
 
 MISSING_FIELDS={'branch','department_id','course_id','batch_id','graduation_year','study_year','semester','class10_percentage','class12_percentage','diploma_percentage','cgpa','photo','contacts','guardians','addresses','skills','documents'}
 
 class DirectoryQuery(Strict):
+    needs_verification: bool = False
     missing_fields: list[str] = Field(default_factory=list,max_length=20)
     missing_mode: str = 'any'
     q: str = Field(default='', max_length=200)
@@ -51,6 +52,7 @@ class DirectoryQuery(Strict):
     course_ids: list[str] = Field(default_factory=list, max_length=30)
     branches: list[str] = Field(default_factory=list, max_length=30)
     batch_ids: list[str] = Field(default_factory=list, max_length=30)
+    graduation_years: list[int] = Field(default_factory=list, max_length=30)
     study_years: list[int] = Field(default_factory=list, max_length=10)
     semesters: list[int] = Field(default_factory=list, max_length=20)
     min_cgpa: Decimal | None = Field(default=None, ge=0, le=100)
@@ -66,6 +68,7 @@ class DirectoryQuery(Strict):
     skills: list[str] = Field(default_factory=list, max_length=30)
     skill_mode: str = 'any'
     certifications: list[str] = Field(default_factory=list, max_length=30)
+    student_status: list[str] = Field(default_factory=list, max_length=3)
     placement_status: list[str] = Field(default_factory=list, max_length=10)
     preferred_roles: list[str] = Field(default_factory=list, max_length=30)
     preferred_locations: list[str] = Field(default_factory=list, max_length=30)
@@ -84,6 +87,7 @@ class DirectoryQuery(Strict):
     view: str = 'list'
     grid_layout: dict = Field(default_factory=dict)
     export_layout: dict = Field(default_factory=dict)
+    academic_filters: dict | None = None
     filters: dict | None = None
     sorts: list[dict] = Field(default_factory=list,max_length=5)
     rule_version_id: UUID | None = None
@@ -113,7 +117,9 @@ class DirectoryQuery(Strict):
             for value in getattr(self,key):
                 if value!='__missing__': UUID(value)
         if any(n<1 or n>20 for n in self.semesters) or any(n<1 or n>10 for n in self.study_years): raise ValueError('Invalid year or semester')
+        if any(year < 1950 or year > 2200 for year in self.graduation_years): raise ValueError('Invalid graduation year')
         if not set(self.residence)<={'hosteller','day_scholar','__missing__'}: raise ValueError('Invalid residence')
+        if not set(self.student_status) <= {'active','passed','discontinued'}: raise ValueError('Invalid student status')
         if not set(self.placement_status)<={'eligible','not_assessed','not_ready','shortlisted','interview','offered','placed'}: raise ValueError('Invalid placement status')
         for key in ['branches','skills','certifications','preferred_roles','preferred_locations','cities']:
             if any(not value.strip() or len(value)>200 for value in getattr(self,key)): raise ValueError('Invalid filter text')
@@ -163,7 +169,14 @@ async def preview_status(data:DirectoryStatus,request:Request,actor=Depends(requ
     ids=await resolve(session,actor,data.selection,500)
     records=(await session.scalars(select(Student).where(Student.id.in_(ids),Student.institution_id==actor.institution_id))).all()
     from ..grids.router import preview_edits
-    return await preview_edits('students',{'edits':[{'id':row.id,'expected_version':row.record_version or 1,'values':{'status':data.status}} for row in records]},request,actor,session)
+    changed=[row for row in records if row.status!=data.status]
+    if not changed:raise HTTPException(409,'All selected students already have this status')
+    names={row.id:row.full_name for row in changed}
+    skipped=len(records)-len(changed)
+    result=await preview_edits('students',{'edits':[{'id':row.id,'expected_version':row.record_version or 1,'values':{'status':data.status}} for row in changed]},request,actor,session)
+    result['changes']=[{**row,'name':names.get(row['id'],row['id'])} for row in result['changes']]
+    result['skipped']=skipped
+    return result
 
 @router.post('/recipients')
 async def recipients(selection:Selection,actor=Depends(require('companies.write')),session=Depends(db)):
@@ -248,7 +261,8 @@ def projection(institution, dialect, readiness_rule=None):
     gap_has=or_(present(gap,institution),present(q,institution,q.education_gap_months>0))
     prefs=REGISTRY['placement-preferences']
     relocation=select(prefs.relocation_willing).where(*scoped(prefs,institution),prefs.student_id==Student.id).order_by(prefs.updated_at.desc(),prefs.id.desc()).limit(1).correlate(Student).scalar_subquery()
-    cols={'id':Student.id,'record_version':func.coalesce(Student.record_version,1),'name':Student.full_name,'student_code':Student.student_code,'roll_number':Student.roll_number,
+    from .contact_summary import contact_column
+    cols={'email':contact_column(Student.id,institution,'email'),'phone':contact_column(Student.id,institution,'phone'),'id':Student.id,'record_version':func.coalesce(Student.record_version,1),'name':Student.full_name,'student_code':Student.student_code,'roll_number':Student.roll_number,
         'registration_number':Student.registration_number,'status':Student.status,'verification':Student.profile_verification_status,
         'application_count':select(func.count()).select_from(Application).where(Application.institution_id==institution,Application.student_id==Student.id).correlate(Student).scalar_subquery(),
         'interview_count':select(func.count()).select_from(Interview).where(Interview.institution_id==institution,Interview.student_id==Student.id,select(Attendance.id).where(Attendance.interview_id==Interview.id,Attendance.institution_id==institution,Attendance.status.in_(['present','late'])).exists()).correlate(Student).scalar_subquery(),
@@ -286,6 +300,10 @@ def filtered_query(base, data, institution):
         query=query.where(filter_sql(data.filters,{key:c[key] for key in FILTER_FIELDS}))
     def relation(model,*conditions):
         return select(model.id).where(*scoped(model,institution),model.student_id==c.id,*conditions).correlate(b).exists()
+    if data.needs_verification:
+        pending=[c.verification=='pending',c.documents=='pending']
+        pending.extend(relation(REGISTRY[section],REGISTRY[section].verification=='pending') for section in ['qualifications','degrees','semesters','skills','certifications'])
+        query=query.where(or_(*pending))
     if data.missing_fields:
         missing=[]
         for field in data.missing_fields:
@@ -306,6 +324,8 @@ def filtered_query(base, data, institution):
             compact=pattern(re.sub(r'\s+','',term).lower())
             names=[c.name, c.student_code, c.roll_number, c.registration_number]
             alternatives.append(or_(
+                c.id.in_(select(Student.id).where(Student.institution_id==actor.institution_id,cast(Student.identity['merged_profiles'].as_string(),String).ilike(value,escape='\\'))),
+                func.replace(cast(c.id,String),'-','').ilike(pattern(term.replace('-','')),escape='\\'),
                 *[column.ilike(value,escape='\\') for column in [*names,cast(c.id,String),c.department]],
                 *[func.replace(func.lower(column),' ','').like(compact,escape='\\') for column in names],
                 and_(*[c.name.ilike(pattern(word),escape='\\') for word in term.split()]),
@@ -315,6 +335,7 @@ def filtered_query(base, data, institution):
     for key,column in [('department_ids',c.department_id),('course_ids',c.course_id),('batch_ids',c.batch_id),('residence',c.residence)]:
         values=getattr(data,key)
         if values: query=query.where(or_(column.in_([v for v in values if v!='__missing__']),column.is_(None) if '__missing__' in values else literal(False)))
+    if data.graduation_years: query=query.where(c.graduation_year.in_(data.graduation_years))
     if data.branches:
         branch_ids=[]
         for value in data.branches:
@@ -322,7 +343,7 @@ def filtered_query(base, data, institution):
             except ValueError:pass
         query=query.where(or_(func.lower(c.branch).in_([x.lower() for x in data.branches]),c.specialization_id.in_(branch_ids),
             and_(c.branch.is_(None),c.specialization_id.is_(None)) if '__missing__' in data.branches else literal(False)))
-    for values,col in [(data.study_years,c.study_year),(data.semesters,c.semester),(data.placement_status,c.placement_status)]:
+    for values,col in [(data.study_years,c.study_year),(data.semesters,c.semester),(data.placement_status,c.placement_status),(data.student_status,c.status)]:
         if values: query=query.where(col.in_(values))
     for value,col,minimum in [(data.min_cgpa,c.cgpa,True),(data.max_cgpa,c.cgpa,False),(data.min_class10,c.class10_percentage,True),
         (data.min_class12,c.class12_percentage,True),(data.min_diploma,c.diploma_percentage,True),
@@ -373,13 +394,17 @@ async def queries(session, actor, data):
             if values and any(rule.section==section and rule.field==field for rule in confidential):raise HTTPException(403,'This filter field is confidential')
         if data.missing_fields and any(rule.section in set(data.missing_fields)|{'master','qualifications','semesters','degrees'} for rule in confidential):
             raise HTTPException(403,'Missing-data filters include restricted profile sections')
-        private={rule.field for rule in confidential if rule.section in {'master','degrees','semesters','qualifications'}}
-        aliases={'name':{'first_name','middle_name','last_name','full_name'},'registration_number':{'university_registration_number'},'cgpa':{'degree_cgpa','cgpa'},'class10_percentage':{'percentage'},'class12_percentage':{'percentage'},'department':{'department_id'},'batch':{'academic_batch_id'},'skills':{'name','proficiency'}}
+        private={rule.field for rule in confidential if rule.section in {'master','degrees','semesters','qualifications','contacts'}}
+        aliases={'email':{'value','contact_type','privacy','college_email','personal_email'},'phone':{'value','contact_type','privacy','contact_number','mobile'},'name':{'first_name','middle_name','last_name','full_name'},'registration_number':{'university_registration_number'},'cgpa':{'degree_cgpa','cgpa'},'class10_percentage':{'percentage'},'class12_percentage':{'percentage'},'department':{'department_id'},'batch':{'academic_batch_id'},'skills':{'name','proficiency'}}
         blocked={key for key in FILTER_FIELDS if key in private or aliases.get(key,set())&private}
         if blocked:
             # Mask before filtering and aggregation, so charts/counts cannot leak it.
             base=base.with_only_columns(*[(literal('Restricted') if column.key=='name' else literal(None)).label(column.key) if column.key in blocked else column for column in base.selected_columns])
-    return base,filtered_query(base,data,actor.institution_id)
+    query=filtered_query(base,data,actor.institution_id)
+    from .academic_filters import internal_columns, compile_expression
+    condition=await compile_expression(session,actor,data.academic_filters,internal_columns(query.selected_columns.id,actor.institution_id))
+    if condition is not None:query=query.where(condition)
+    return base,query
 
 def ordered(query,data):
     b=query.subquery('directory_filtered') if hasattr(query,'subquery') else query.alias('directory_filtered'); col={'name':'name','cgpa':'cgpa','backlogs':'active_backlogs','completion':'completion','student_code':'student_code','created_at':'created_at'}[data.sort.lstrip('-')]
@@ -411,8 +436,10 @@ async def enrich(session, actor, rows):
         ranked=select(projects.student_id,*[getattr(projects,field) for field in visible],func.row_number().over(partition_by=projects.student_id,order_by=[projects.updated_at.desc(),projects.id.desc()]).label('position'),func.count().over(partition_by=projects.student_id).label('total')).where(*scoped(projects,actor.institution_id),projects.student_id.in_(ids)).subquery()
         for record in (await session.execute(select(ranked).where(ranked.c.position<=3).order_by(ranked.c.student_id,ranked.c.position))).mappings():
             counts[record['student_id']]=record['total'];project_rows[record['student_id']].append({field:record[field] for field in visible})
+    from .contact_summary import summaries
+    contact_details=await summaries(session,actor,ids)
     hidden={'has_offer','relocation','has_gap'}
-    return [{**{k:v for k,v in row.items() if k not in hidden},'skills':by_id[row['id']],
+    return [{**{k:v for k,v in row.items() if k not in hidden},'skills':by_id[row['id']],**contact_details.get(row['id'],{}),
              'linkedin_url':linkedin[row['id']],'linkedin_restricted':restricted('placement-preferences','linkedin_url'),
              'projects':project_rows[row['id']],'project_count':counts[row['id']] if visible else None,
              'project_restricted_fields':[field for field in fields if field not in visible]} for row in rows]
@@ -438,17 +465,24 @@ async def directory(data:DirectoryQuery,actor=Depends(require('students.read')),
             (data.documents!='any' or data.view=='analytics',['documents']),(data.relocation!='any',['relocation']),
             (data.education_gap!='any',['education_gap_months','has_gap']),(data.internship!='any',['internship'])]:
             if flag:needed.update(fields)
-        row_only={'class10_percentage','class12_percentage','diploma_percentage','completion','documents','relocation','education_gap_months','has_gap','internship','application_count','interview_count','offer_count'}-needed
+        row_only={'email','phone','class10_percentage','class12_percentage','diploma_percentage','completion','documents','relocation','education_gap_months','has_gap','internship','application_count','interview_count','offer_count'}-needed
         deferred={column.key:column for column in base.selected_columns if column.key in row_only}
         base=base.with_only_columns(*[literal(None).label(column.key) if column.key in deferred else column for column in base.selected_columns])
         # Share the academic/readiness CTEs across summaries and page results,
         # while allowing PostgreSQL to prune row-only expressions in counts.
         base=base.cte('directory_base_shared').prefix_with('NOT MATERIALIZED')
-        query=filtered_query(base,data,actor.institution_id).cte('directory_matches').prefix_with('MATERIALIZED')
+        query=filtered_query(base,data,actor.institution_id)
+        from .academic_filters import internal_columns, compile_expression
+        condition=await compile_expression(session,actor,data.academic_filters,internal_columns(query.selected_columns.id,actor.institution_id))
+        if condition is not None:query=query.where(condition)
+        query=query.cte('directory_matches').prefix_with('MATERIALIZED')
         all_rows=base;matches=query
     else:
         all_rows=base.subquery('directory_overall');matches=query.subquery('directory_matches')
     overall_query=select(func.count().label('total'),
+        func.coalesce(func.sum(case((all_rows.c.status=='active',1),else_=0)),0).label('active'),
+        func.count(func.distinct(all_rows.c.department_id)).label('departments'),
+        func.count(func.distinct(all_rows.c.batch_id)).label('batches'),
         func.coalesce(func.sum(case((all_rows.c.readiness=='ready',1),else_=0)),0).label('ready'),
         func.coalesce(func.sum(case((all_rows.c.active_backlogs>0,1),else_=0)),0).label('backlogs'),
         func.coalesce(func.sum(case((all_rows.c.has_offer,1),else_=0)),0).label('placed'))
@@ -508,6 +542,7 @@ async def options(actor=Depends(require('students.read')),session=Depends(db)):
         values=(await session.scalars(select(col).where(*scoped(model,actor.institution_id),col.is_not(None),col!='',
             *([model.address_type=='current'] if key=='cities' else [])).distinct().order_by(col).limit(500))).all()
         result[key]=sorted(set(item.strip() for value in values for item in (value.split(',') if key.startswith('preferred') else [value]) if item.strip()))[:500]
+    result['graduation_years']=list((await session.scalars(select(Student.expected_graduation_year).where(*scoped(Student,actor.institution_id),Student.expected_graduation_year.is_not(None)).distinct().order_by(Student.expected_graduation_year))).all())
     result['options_limit']=500
     if 'companies.read' not in await permissions(session,actor):result['eligibility_rules']=[];return result
     from .placement_models import Drive,JobRole
@@ -540,13 +575,13 @@ async def recruitment_board(data:BoardQuery,actor=Depends(require('students.read
     stage=case((joined,'placed'),(offered,'offer_released'),(Application.status=='selected','selected'),
         (Application.status.in_(['interview_scheduled','interviewing','interviewed']),'interview_scheduled'),
         (Application.status.in_(['shortlisted','assessment_scheduled','assessment_completed']),'shortlisted'),else_='applied')
-    applications=select(cohort.c.id.label('student_id'),cohort.c.name,cohort.c.roll_number,Application.id.label('application_id'),Application.status,Application.record_version,stage.label('stage')).join(
+    applications=select(cohort.c.id.label('student_id'),cohort.c.name,cohort.c.roll_number,cohort.c.email,cohort.c.phone,Application.id.label('application_id'),Application.status,Application.record_version,stage.label('stage')).join(
         Application,and_(Application.student_id==cohort.c.id,Application.institution_id==actor.institution_id)).join(
         JobRole,and_(JobRole.id==Application.job_role_id,JobRole.institution_id==actor.institution_id,JobRole.drive_id==drive.id)).where(Application.status.not_in(['withdrawn','rejected']),JobRole.id==str(data.job_role_id) if data.job_role_id else literal(True)).subquery('board_applications')
     counts=dict((await session.execute(select(applications.c.stage,func.count()).group_by(applications.c.stage))).all())
     columns=[]
     applied=select(Application.id).join(JobRole,JobRole.id==Application.job_role_id).where(Application.institution_id==actor.institution_id,Application.student_id==cohort.c.id,JobRole.drive_id==drive.id,JobRole.id==str(data.job_role_id) if data.job_role_id else literal(True)).exists()
-    not_applied=select(cohort.c.id.label('student_id'),cohort.c.name,cohort.c.roll_number).where(~applied)
+    not_applied=select(cohort.c.id.label('student_id'),cohort.c.name,cohort.c.roll_number,cohort.c.email,cohort.c.phone).where(~applied)
     pending_count=await session.scalar(select(func.count()).select_from(not_applied.subquery()))
     pending=(await session.execute(not_applied.order_by(cohort.c.name,cohort.c.id).limit(25))).mappings().all()
     columns.append({'title':'Not applied','target':None,'total':pending_count,'items':[{**dict(r),'allowed_transitions':[]} for r in pending]})
@@ -696,7 +731,7 @@ async def delete_search(id:UUID,actor=Depends(require('students.read')),session=
     row=await own_search(session,actor,id);await session.delete(row);await session.commit();return {'deleted':True}
 
 class VerificationReview(Strict):
-    section: str = Field(pattern=r'^(master|qualifications|degrees|semesters|skills|certifications)$')
+    section: str = Field(pattern=r'^(master|qualifications|degrees|semesters|attempts|skills|certifications)$')
     selection: Selection
 
 class VerificationConfirm(Strict):
@@ -712,7 +747,7 @@ async def verification_preview(data:VerificationReview,actor=Depends(require('ad
     rows=(await session.scalars(select(model).where(*scoped(model,actor.institution_id),owner.in_(ids),func.coalesce(status,'pending')!='verified').order_by(owner,model.id).limit(201))).all()
     if len(rows)>200:raise HTTPException(422,'Review at most 200 records; narrow the student selection')
     names=dict((await session.execute(select(Student.id,Student.full_name).where(Student.id.in_(ids),Student.institution_id==actor.institution_id))).all())
-    fields={'full_name','roll_number','registration_number','university','qualification_type','institution_name','board_or_university','passing_year','percentage','cgpa','sgpa','number','academic_year','result_status','total_credits','earned_credits','name','title','issuer','proficiency','assessment_score'}
+    fields={'subject_code','subject_name','credits','maximum_internal_marks','maximum_external_marks','attempt_number','exam_date','internal_marks','external_marks','grade','grade_points','full_name','roll_number','registration_number','university','qualification_type','institution_name','board_or_university','passing_year','percentage','cgpa','sgpa','number','academic_year','result_status','total_credits','earned_credits','name','title','issuer','proficiency','assessment_score'}
     records=[{'id':row.id,'student_id':row.id if data.section=='master' else row.student_id,'expected_version':row.record_version or 1} for row in rows]
     token=GridToken(institution_id=actor.institution_id,user_id=actor.id,module=MODULE,kind='verification_review',payload={'section':data.section,'records':records},fingerprint=hashlib.sha256(json.dumps(records,sort_keys=True).encode()).hexdigest(),expires_at=now()+timedelta(minutes=5),used=False)
     session.add(token);await session.commit()
@@ -738,3 +773,112 @@ async def verification_confirm(id:UUID,data:VerificationConfirm,request:Request,
     token.payload={**token.payload,'confirmed_ids':selected};token.used=True
     await session.commit()
     return {'verified':len(selected),'already_committed':False}
+
+
+@router.post('/count')
+async def directory_count(data:DirectoryQuery,actor=Depends(require('students.read')),session=Depends(db)):
+    _,query=await queries(session,actor,data)
+    return {'total':await session.scalar(select(func.count()).select_from(query.subquery()))}
+
+@router.get('/work-queues')
+async def work_queues(actor=Depends(require('students.read')),session=Depends(db)):
+    presets={
+        'unplaced':{'placement_status':['eligible','not_assessed','not_ready','shortlisted','interview','offered']},
+        'missing_documents':{'documents':'missing'},
+        'verification':{'needs_verification':True},
+        'incomplete':{'max_completion':99},
+    }
+    counts={}
+    for key,values in presets.items():
+        _,query=await queries(session,actor,DirectoryQuery(**values))
+        counts[key]=await session.scalar(select(func.count()).select_from(query.subquery()))
+    return {'counts':counts}
+
+@router.post('/selection-review')
+async def selection_review(data:Selection,page:int=1,actor=Depends(require('students.read')),session=Depends(db)):
+    if page<1:raise HTTPException(422,'Page must be positive')
+    ids=await resolve(session,actor,data,MAX_SELECTION)
+    base,_=await queries(session,actor,DirectoryQuery())
+    page_ids=sorted(ids)[(page-1)*50:page*50]
+    rows=(await session.execute(base.where(Student.id.in_(page_ids)))).mappings().all() if page_ids else []
+    return {'total':len(ids),'items':await enrich(session,actor,rows)}
+
+
+@router.get('/eligibility-explanation/{student_id}')
+async def eligibility_explanation(student_id:UUID,rule_id:UUID,actor=Depends(require('students.read')),session=Depends(db)):
+    if 'companies.read' not in await permissions(session,actor):raise HTTPException(403,'Company eligibility access required')
+    await svc.get(session,Student,str(student_id),actor)
+    await queries(session,actor,DirectoryQuery(rule_version_id=rule_id))
+    evaluation=await session.scalar(select(Evaluation).where(Evaluation.institution_id==actor.institution_id,Evaluation.student_id==str(student_id),Evaluation.rule_id==str(rule_id)).order_by(Evaluation.evaluated_at.desc(),Evaluation.id).limit(1))
+    if not evaluation:return {'outcome':'not_assessed','reasons':['No assessment recorded for this rule. Run eligibility evaluation from the company hiring drive.']}
+    if not await svc.is_officer(session,actor) and any(rule.privacy=='confidential' for rule in await svc.policies(session,actor)):
+        return {'outcome':evaluation.outcome,'reasons':['Detailed assessment reasons are restricted by the current profile privacy policy.'],'evaluated_at':evaluation.evaluated_at}
+    return {'outcome':evaluation.outcome,'reasons':evaluation.reasons,'evaluated_at':evaluation.evaluated_at,'student_record_version':evaluation.student_record_version}
+
+
+def export_job_public(job):
+    return {'id':job.id,'created_at':job.created_at,'expires_at':job.expires_at,**{key:value for key,value in job.payload.items() if key not in {'selection','content'}}}
+
+async def prepare_export_job(engine,job_id,actor_id,correlation_id):
+    import base64
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+    from types import SimpleNamespace
+    async with async_sessionmaker(engine,expire_on_commit=False)() as session:
+        job=await session.get(GridToken,job_id)
+        if not job:return
+        try:
+            actor=await session.get(User,actor_id)
+            if not actor or not {'reports.read','students.read'}<=await permissions(session,actor):raise HTTPException(403,'Export access changed')
+            spec=DirectoryExport(**job.payload['selection'])
+            response=await export(spec,SimpleNamespace(state=SimpleNamespace(correlation_id=correlation_id)),actor,session)
+            content=bytearray()
+            async for chunk in response.body_iterator:
+                content.extend(chunk.encode() if isinstance(chunk,str) else chunk)
+                if len(content)>30_000_000:raise HTTPException(413,'Export exceeds 30 MB; narrow your selection')
+            job.payload={**job.payload,'status':'ready','content':base64.b64encode(content).decode(),'mime':response.media_type}
+        except Exception as error:
+            await session.rollback()
+            job=await session.get(GridToken,job_id)
+            job.payload={**job.payload,'status':'failed','error':str(error.detail) if isinstance(error,HTTPException) else 'Export could not finish. Retry with a smaller selection.'}
+        await session.commit()
+
+@router.post('/export-jobs',status_code=202)
+async def create_export_job(data:DirectoryExport,background:BackgroundTasks,request:Request,actor=Depends(require('reports.read')),session=Depends(db)):
+    access=await permissions(session,actor)
+    if 'students.read' not in access:raise HTTPException(403,'Staff directory access required')
+    if (data.full_profile or set(data.columns)&CONTACT_EXPORT_FIELDS) and not await svc.is_officer(session,actor):raise HTTPException(403,'Contact and full-profile exports require officer permission')
+    await resolve(session,actor,data,1000 if data.full_profile else MAX_SELECTION)
+    jobs=(await session.scalars(select(GridToken).where(GridToken.institution_id==actor.institution_id,GridToken.user_id==actor.id,GridToken.kind=='export_job').order_by(GridToken.created_at.desc()))).all()
+    if sum(job.payload.get('status')=='preparing' and job.expires_at.replace(tzinfo=__import__('datetime').timezone.utc)>now() for job in jobs)>=2:raise HTTPException(409,'Wait for an existing export to finish')
+    for old in jobs[9:]:await session.delete(old)
+    job=GridToken(institution_id=actor.institution_id,user_id=actor.id,module=MODULE,kind='export_job',payload={'status':'preparing','filename':'students-'+now().strftime('%Y%m%d-%H%M%S')+'.'+data.format,'selection':data.model_dump(mode='json')},fingerprint=hashlib.sha256(data.model_dump_json().encode()).hexdigest(),expires_at=now()+timedelta(hours=24))
+    session.add(job);await session.commit()
+    background.add_task(prepare_export_job,session.bind,job.id,actor.id,request.state.correlation_id)
+    return export_job_public(job)
+
+@router.get('/export-jobs')
+async def export_jobs(actor=Depends(require('reports.read')),session=Depends(db)):
+    if 'students.read' not in await permissions(session,actor):raise HTTPException(403,'Staff directory access required')
+    rows=(await session.scalars(select(GridToken).where(GridToken.institution_id==actor.institution_id,GridToken.user_id==actor.id,GridToken.kind=='export_job',GridToken.expires_at>now()).order_by(GridToken.created_at.desc()).limit(10))).all()
+    return {'items':[export_job_public(job) for job in rows]}
+
+@router.get('/export-jobs/{id}/download')
+async def download_export_job(id:UUID,actor=Depends(require('reports.read')),session=Depends(db)):
+    import base64
+    if 'students.read' not in await permissions(session,actor):raise HTTPException(403,'Staff directory access required')
+    job=await session.scalar(select(GridToken).where(GridToken.id==str(id),GridToken.institution_id==actor.institution_id,GridToken.user_id==actor.id,GridToken.kind=='export_job',GridToken.expires_at>now()))
+    if not job:raise HTTPException(404,'Export expired or unavailable')
+    if job.payload['status']!='ready':raise HTTPException(409,'Export is not ready')
+    spec=DirectoryExport(**job.payload['selection'])
+    await resolve(session,actor,spec,MAX_SELECTION)
+    if (spec.full_profile or set(spec.columns)&CONTACT_EXPORT_FIELDS) and not await svc.is_officer(session,actor):raise HTTPException(403,'Export permissions changed')
+    # Revalidate privacy policies at download time as well as generation time.
+    if spec.full_profile:
+        if not await svc.is_officer(session,actor):raise HTTPException(403,'Full profiles require officer permission')
+    else:
+        base,_=await queries(session,actor,DirectoryQuery())
+        if not await svc.is_officer(session,actor):
+            private=await svc.policies(session,actor)
+            if any(rule.privacy=='confidential' for rule in private):
+                raise HTTPException(409,'Privacy policies may have changed; create a fresh export')
+    return StreamingResponse(iter([base64.b64decode(job.payload['content'])]),media_type=job.payload['mime'],headers={'Content-Disposition':'attachment; filename="'+job.payload['filename']+'"'})

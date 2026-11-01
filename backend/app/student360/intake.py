@@ -186,7 +186,7 @@ async def search_filters(actor=Depends(require('students.read'))):
 @router.get('/search')
 async def search(request: Request, q: str = Query('', max_length=200), page: int = Query(1, ge=1),
         size: int = Query(20, ge=1, le=100), sort: str = 'full_name', actor=Depends(require('students.read')), session=Depends(db)):
-    unknown = set(request.query_params) - set(FILTERS) - {'q','page','size','sort'}
+    unknown = set(request.query_params) - set(FILTERS) - {'q','page','size','sort','academic_filters'}
     if unknown:
         raise HTTPException(422, 'Unknown search filter')
     query = select(Student).where(Student.institution_id == actor.institution_id)
@@ -250,6 +250,9 @@ async def search(request: Request, q: str = Query('', max_length=200), page: int
         query = query.where(related.exists())
     if sort.lstrip('-') not in {'full_name','roll_number','student_code','created_at'}:
         raise HTTPException(422, 'Invalid sort')
+    from .academic_filters import internal_columns, compile_expression
+    academic=await compile_expression(session,actor,request.query_params.get('academic_filters'),internal_columns(Student.id,actor.institution_id))
+    if academic is not None:query=query.where(academic)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     order = getattr(Student, sort.lstrip('-'))
     rows = (await session.scalars(query.order_by(order.desc() if sort.startswith('-') else order, Student.id).offset((page-1)*size).limit(size))).all()

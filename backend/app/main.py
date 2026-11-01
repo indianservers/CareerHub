@@ -1,3 +1,4 @@
+from backend.app.student360.contact_summary import enrich as enrich_student_contacts
 from typing import Literal
 import csv
 import hashlib
@@ -13,7 +14,7 @@ from contextlib import asynccontextmanager,suppress
 from collections import defaultdict, deque
 from datetime import timedelta
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, Request, Response, UploadFile, File
+from fastapi import Query, FastAPI, Depends, HTTPException, Request, Response, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from fastapi.encoders import jsonable_encoder
@@ -30,6 +31,7 @@ from .student360 import service as student_service
 from .student360.documents import router as document_router
 from .student360.exchange import router as exchange_router
 from .student360.router import router as student_router
+from .student360.merge import router as student_merge_router
 from .student360.photos import router as photo_router
 from .student360.intake import router as intake_router
 from .student360.directory import router as directory_router
@@ -41,6 +43,7 @@ from .operations.exports import router as operations_export_router
 from .operations.company_files import router as company_files_router
 from .operations.crm import router as crm_router, reminder_worker
 from .operations.crm_lifecycle import router as crm_lifecycle_router
+from .operations.drive_lifecycle import router as drive_lifecycle_router
 from .operations.exports import resume_exports
 from .lifecycle.router import router as lifecycle_router
 from .lifecycle.offers import router as lifecycle_offer_router
@@ -105,12 +108,14 @@ app.include_router(drive_storage_router)
 app.include_router(document_router)
 app.include_router(photo_router)
 app.include_router(exchange_router)
+app.include_router(student_merge_router)
 app.include_router(student_router)
 app.include_router(data_entry_router)
 app.include_router(master_hub_router)
 app.include_router(company_files_router)
 app.include_router(crm_router)
 app.include_router(crm_lifecycle_router)
+app.include_router(drive_lifecycle_router)
 app.include_router(operations_router)
 app.include_router(calendar_router)
 app.include_router(operations_export_router)
@@ -416,7 +421,7 @@ async def validate_references(session, data, user):
 
 
 @app.get('/api/students')
-async def students(q: str = '', department_id: str = '', batch_id: str = '', course_id: str = '', status: str = 'active',
+async def students(q: str = '', academic_filters: str | None = Query(None, max_length=16000), department_id: str = '', batch_id: str = '', course_id: str = '', status: str = 'active',
                    min_cgpa: float | None = None, max_backlogs: int | None = None, verification: str = '',
                    page: int = 1, size: int = 20, sort: str = 'full_name', user=Depends(require('students.read')), session=Depends(db)):
     if page < 1 or not 1 <= size <= 100:
@@ -441,12 +446,15 @@ async def students(q: str = '', department_id: str = '', batch_id: str = '', cou
         if verification not in {'verified', 'pending'}:
             raise HTTPException(422, 'Invalid verification filter')
         query = query.where(select(Semester.id).where(Semester.student_id == Student.id, Semester.verification == verification).exists())
+    from backend.app.student360.academic_filters import internal_columns, compile_expression
+    condition = await compile_expression(session, user, academic_filters, internal_columns(Student.id, user.institution_id))
+    if condition is not None: query = query.where(condition)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     order = getattr(Student, sort.lstrip('-'), None) if sort.lstrip('-') in {'full_name', 'roll_number', 'created_at'} else None
     if order is None:
         raise HTTPException(422, 'Invalid sort')
     rows = (await session.scalars(query.order_by(order.desc() if sort.startswith('-') else order).offset((page - 1) * size).limit(size))).all()
-    return {'items': [await student_service.serialize(session, user, 'master', x) for x in rows], 'total': total, 'page': page}
+    return {'items': await enrich_student_contacts(session, user, [await student_service.serialize(session, user, 'master', x) for x in rows], key='id'), 'total': total, 'page': page}
 
 
 @app.post('/api/students', status_code=201)
@@ -677,6 +685,25 @@ async def dashboard(user=Depends(current), session=Depends(db)):
             return {'student': None}
         detail=await student_detail(student.id,user,session)
         detail['academic_summaries']=await student_service.academic_summary(session,user,student.id)
+        from .student360.placement_models import Application, Interview, InterviewRound, Offer, JobRole, Drive
+        from .operations.models import JobOpening
+        from datetime import timezone, timedelta
+        instant=now(); actions=[]
+        interviews=(await session.execute(select(Interview,Company.name,InterviewRound.name).join(InterviewRound,InterviewRound.id==Interview.round_id).join(JobRole,JobRole.id==InterviewRound.job_role_id).join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id).where(Interview.institution_id==user.institution_id,Interview.student_id==student.id,Interview.status=='scheduled',Interview.ends_at>=instant).order_by(Interview.scheduled_at).limit(3))).all()
+        for row,company,round_name in interviews:
+            actions.append({'kind':'interview','title':f'{company} · {round_name}','at':row.scheduled_at,'route':'/interviews'})
+        offers=(await session.execute(select(Offer,Company.name).join(Application,Application.id==Offer.application_id).join(JobRole,JobRole.id==Application.job_role_id).join(Drive,Drive.id==JobRole.drive_id).join(Company,Company.id==Drive.company_id).where(Offer.institution_id==user.institution_id,Offer.student_id==student.id,Offer.released_by.is_not(None),Offer.status.in_(['released','viewed']),Offer.acceptance_deadline>instant).order_by(Offer.acceptance_deadline).limit(3))).all()
+        for row,company in offers:
+            actions.append({'kind':'offer','title':f'{company} · Offer decision due','at':row.acceptance_deadline,'route':'/offers'})
+        if student.status=='active':
+            applied=select(Application.job_role_id).where(Application.institution_id==user.institution_id,Application.student_id==student.id)
+            openings=(await session.execute(select(JobRole,Drive,JobOpening,Company.name).join(Drive,Drive.id==JobRole.drive_id).join(JobOpening,JobOpening.id==JobRole.job_opening_id).join(Company,Company.id==Drive.company_id).where(Drive.institution_id==user.institution_id,Drive.status.in_(['published','applications_open']),Drive.application_start<=instant,Drive.application_end>instant,JobOpening.application_deadline>instant,JobRole.id.not_in(applied)).order_by(Drive.application_end))).all()
+            for role,drive,opening,company in openings:
+                deadline=min(drive.application_end,opening.application_deadline).replace(tzinfo=timezone.utc)
+                if (drive.eligible_batch_ids and student.batch_id not in drive.eligible_batch_ids) or deadline>instant+timedelta(days=7):continue
+                actions.append({'kind':'application','title':f'{company} · {role.title} · Check eligibility before applying','at':deadline,'route':'/opportunities'})
+        actions.sort(key=lambda row: row['at'].replace(tzinfo=timezone.utc))
+        detail['required_actions']=actions[:9]
         await session.commit()
         return {'student':detail}
     from .operations.models import Drive,Application,CalendarEvent
@@ -839,6 +866,8 @@ async def filter_presets(user=Depends(require('students.read')), session=Depends
 async def save_preset(data: dict, user=Depends(require('students.read')), session=Depends(db)):
     if not data.get('name') or len(data['name']) > 100 or not isinstance(data.get('filters'), dict):
         raise HTTPException(422, 'Preset name and filters required')
+    from .student360.academic_filters import internal_columns,compile_expression
+    await compile_expression(session,user,data['filters'].get('academic_filters'),internal_columns(Student.id,user.institution_id))
     record = FilterPreset(institution_id=user.institution_id, user_id=user.id, name=data['name'], filters=data['filters'])
     session.add(record)
     await session.commit()
@@ -884,3 +913,4 @@ from .operations.calendar_workspace import router as calendar_workspace_router
 app.include_router(calendar_workspace_router)
 from .operations.calendar_connections import router as calendar_connections_router
 app.include_router(calendar_connections_router)
+

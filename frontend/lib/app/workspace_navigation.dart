@@ -16,6 +16,7 @@ class SharedWorkspaceShell extends InheritedWidget {
 List<(String, IconData, String)> workspaceDestinations() {
   final candidates = [
     if (api.can('companies.read')) ...[
+      ('All hiring drives', Icons.work_outline, '/hiring'),
       ('Pool Campus Drives', Icons.groups_outlined, '/pool-drives'),
       ('Forms Dashboard', Icons.dynamic_form_outlined, '/forms'),
       if (api.can('companies.write'))
@@ -42,36 +43,6 @@ List<(String, IconData, String)> workspaceDestinations() {
     ],
     if (api.can('reports.read') && api.can('companies.read'))
       ('Recruitment Analytics', Icons.insights_outlined, '/pool-analytics'),
-    (
-      'Mock Interviews — Coming Soon',
-      Icons.record_voice_over_outlined,
-      '/career-preparation/mock-interviews',
-    ),
-    (
-      'Aptitude Tests — Coming Soon',
-      Icons.psychology_outlined,
-      '/career-preparation/aptitude-tests',
-    ),
-    (
-      'Technical Assessments — Coming Soon',
-      Icons.code_outlined,
-      '/career-preparation/technical-assessments',
-    ),
-    (
-      'Communication Skills — Coming Soon',
-      Icons.forum_outlined,
-      '/career-preparation/communication-skills',
-    ),
-    (
-      'Resume Analyzer — Coming Soon',
-      Icons.description_outlined,
-      '/career-preparation/resume-analyzer',
-    ),
-    (
-      'AI Interview Coach — Coming Soon',
-      Icons.auto_awesome_outlined,
-      '/career-preparation/ai-interview-coach',
-    ),
     ('Dashboard', Icons.home_rounded, '/'),
     if (api.can('students.read'))
       ('Students', Icons.person_search_outlined, '/students'),
@@ -160,7 +131,7 @@ List<(String, IconData, String)> workspaceDestinations() {
     if (api.can('companies.read'))
       ('Saved Prospects', Icons.bookmarks_outlined, '/companies/prospects'),
     (
-      api.can('companies.read') ? 'Placement Drives' : 'Opportunities',
+      api.can('companies.read') ? 'Regular Campus Drives' : 'Opportunities',
       Icons.work_outline,
       api.can('companies.read') ? '/drives' : '/opportunities',
     ),
@@ -235,7 +206,7 @@ List<(String, IconData, String)> workspaceDestinations() {
 List<(String, IconData, String)> primaryWorkspaceDestinations() {
   final available = {for (final d in workspaceDestinations()) d.$3: d};
   final paths = api.can('companies.read')
-      ? ['/', '/pool-drives', '/students', '/companies', '/contacts']
+      ? ['/']
       : [
           '/',
           '/students/${api.user?['student_id']}',
@@ -261,7 +232,7 @@ List<(String, IconData, String)> mobileWorkspaceDestinations() {
     (
       'Drives',
       Icons.work_outline,
-      api.can('companies.read') ? '/drives' : '/opportunities',
+      api.can('companies.read') ? '/hiring' : '/opportunities',
     ),
     if (allowed.contains('/forms'))
       ('Forms', Icons.dynamic_form_outlined, '/forms'),
@@ -314,7 +285,9 @@ bool canOpenWorkspace(String location) {
   if (path == '/pool-analytics') {
     return api.can('reports.read') && api.can('companies.read');
   }
-  if (path == '/pool-drives' || path.startsWith('/forms')) {
+  if (path == '/hiring' ||
+      path == '/pool-drives' ||
+      path.startsWith('/forms')) {
     return api.can('companies.read');
   }
   if (path.startsWith('/placement/resumes')) {

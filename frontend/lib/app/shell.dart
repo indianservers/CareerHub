@@ -57,6 +57,9 @@ class _AppShellState extends State<AppShell> {
             ((pending['offers_awaiting_release'] ?? 0) as num).toInt();
         pendingCounts['/attendance'] =
             ((pending['unmarked_attendance'] ?? 0) as num).toInt();
+        pendingCounts['/hiring'] =
+            (pendingCounts['/offers'] ?? 0) +
+            (pendingCounts['/attendance'] ?? 0);
       });
     } catch (_) {
       if (mounted && generation == countGeneration) {
@@ -112,7 +115,7 @@ class _AppShellState extends State<AppShell> {
     if (path.startsWith('/students/')) return 'Student profile';
     if (path.startsWith('/drives/')) return 'Drive';
     if (path.startsWith('/forms')) return 'Forms';
-    if (path.startsWith('/pool-')) return 'Pool recruitment';
+    if (path == '/hiring' || path.startsWith('/pool-')) return 'Hiring Drives';
     if (path.startsWith('/external-students')) return 'External students';
     final match = destinations.where((d) => d.$3 == path);
     return match.isEmpty
@@ -157,42 +160,7 @@ class _AppShellState extends State<AppShell> {
 
     return [
       (
-        'Recruitment',
-        Icons.groups_outlined,
-        take({
-          '/pool-drives',
-          '/pool-applications',
-          '/pool-pipeline',
-          '/pool-analytics',
-        }),
-      ),
-      (
-        'Forms & Registrations',
-        Icons.dynamic_form_outlined,
-        take({
-          '/forms',
-          '/forms/published',
-          '/forms/templates',
-          '/forms/builder',
-          '/forms/responses',
-          '/forms/campaigns',
-          '/forms/analytics',
-        }),
-      ),
-      (
-        'Career Preparation',
-        Icons.auto_awesome_outlined,
-        take({
-          '/career-preparation/mock-interviews',
-          '/career-preparation/aptitude-tests',
-          '/career-preparation/technical-assessments',
-          '/career-preparation/communication-skills',
-          '/career-preparation/resume-analyzer',
-          '/career-preparation/ai-interview-coach',
-        }),
-      ),
-      (
-        'Student Management',
+        'Students',
         Icons.school_outlined,
         take({
           '/students',
@@ -204,17 +172,16 @@ class _AppShellState extends State<AppShell> {
           '/grids/backlogs',
           '/grids/skills',
           '/grids/certifications',
-          '/criteria',
-          '/exports',
           if (api.user?['student_id'] != null)
             '/students/${api.user!['student_id']}',
         }),
       ),
       (
-        'Company Management',
+        'Companies & Contacts',
         Icons.business_outlined,
         take({
           '/companies',
+          '/contacts',
           '/companies/discover',
           '/companies/prospects',
           '/companies/recruiters/discover',
@@ -223,50 +190,79 @@ class _AppShellState extends State<AppShell> {
           '/companies/watchlists',
           '/placement/intelligence',
           '/placement/requirements',
-          '/contacts',
           '/jobs',
           '/follow-ups',
+          '/placement/outreach',
+          '/placement/follow-ups',
+          '/communications',
         }),
       ),
       (
-        'Placement',
+        'Hiring Drives',
         Icons.work_outline,
         take({
-          '/drives',
-          '/opportunities',
-          '/applications',
-          '/shortlists',
-          '/rounds',
-          '/interviews',
-          '/workflows/interviews',
-          '/attendance',
-          '/offers',
-          '/grids/joining',
-          '/grids/results',
-          '/calendar',
-          '/timeline',
-          '/communications',
-          '/placement/outreach',
-          '/placement/resumes',
-          '/placement/follow-ups',
-          '/operational-imports',
-        }),
+              '/hiring',
+              '/drives',
+              '/pool-drives',
+              '/opportunities',
+              '/forms',
+              '/forms/published',
+              '/forms/templates',
+              '/forms/builder',
+              '/forms/responses',
+              '/forms/campaigns',
+              '/pool-applications',
+              '/pool-pipeline',
+              '/applications',
+              '/criteria',
+              '/shortlists',
+              '/rounds',
+              '/interviews',
+              '/workflows/interviews',
+              '/attendance',
+              '/offers',
+              '/grids/joining',
+              '/grids/results',
+              '/calendar',
+              '/timeline',
+              '/placement/resumes',
+            })
+            .where((d) => {'/hiring', '/forms', '/calendar'}.contains(d.$3))
+            .toList(),
       ),
       (
-        'Reports & Analytics',
+        'Reports',
         Icons.insights_outlined,
         take({
           '/reports',
           '/analytics',
           '/custom-reports',
           '/placement/analytics',
+          '/pool-analytics',
+          '/forms/analytics',
+          '/exports',
         }),
       ),
-      ('Administration & Account', Icons.settings_outlined, remaining),
+      ('Settings', Icons.settings_outlined, remaining),
     ].where((group) => group.$3.isNotEmpty).toList();
   }
 
   bool selectedPage(String target) =>
+      (target == '/hiring' &&
+          {
+            '/drives',
+            '/pool-drives',
+            '/applications',
+            '/pool-applications',
+            '/pool-pipeline',
+            '/shortlists',
+            '/rounds',
+            '/interviews',
+            '/attendance',
+            '/offers',
+            '/grids/joining',
+            '/grids/results',
+          }.any((route) => path == route || path.startsWith('$route/'))) ||
       path == target ||
       (target != '/' &&
           !destinations.any((d) => d.$3 == path) &&

@@ -49,7 +49,7 @@ def download(content, filename, mime):
 
 
 @router.get('/import/template')
-async def template(format:Literal['xlsx','csv']='xlsx',sheet:str='Student master',actor=Depends(require('students.write')), session=Depends(db)):
+async def template(format:Literal['xlsx','csv']='xlsx',sheet:str='Student master',purpose:str='Complete profiles',actor=Depends(require('students.write')), session=Depends(db)):
     if not await svc.is_officer(session, actor): raise HTTPException(403, 'Student import requires officer permission')
     from ..import_templates import template_response,field_guide,style_sheet
     if sheet not in SHEETS:raise HTTPException(422,'Choose a sheet from the Student 360 template')
@@ -58,7 +58,8 @@ async def template(format:Literal['xlsx','csv']='xlsx',sheet:str='Student master
     book=Workbook();book.remove(book.active)
     guide=book.create_sheet('Field guide')
     guide.append(['Sheet','Column','Requirement','Format','Guidance'])
-    for title,section in SHEETS.items():
+    selected_sheets = SHEETS if purpose == 'Complete profiles' else {title: section for title, section in SHEETS.items() if title == ('Student master' if purpose == 'Add students' else 'Contacts' if purpose == 'Update contacts' else sheet)}
+    for title,section in selected_sheets.items():
         page=book.create_sheet(title);columns=headers(title,section);page.append(columns);style_sheet(page)
         model=Master if section=='master' else SCHEMAS[section]
         spec={row[0]:row[1:] for row in field_guide(model)}
@@ -78,7 +79,7 @@ async def template(format:Literal['xlsx','csv']='xlsx',sheet:str='Student master
                  'Maximum 5000 rows per sheet and 10000 linked rows in total. Upload, review errors and matching decisions, then confirm.']:
         instructions.append([text])
     style_sheet(instructions);instructions.column_dimensions['A'].width=110
-    book.move_sheet(book['Student master'],-1)
+    if 'Student master' in book.sheetnames: book.move_sheet(book['Student master'],-1)
     catalog = book.create_sheet('Catalog')
     catalog.append(['Field', 'Name', 'ID'])
     for field in ['campus_id', 'department_id', 'course_id', 'academic_batch_id', 'specialization_id', 'grading_scheme_id', 'skill_catalog_id']:
@@ -95,7 +96,7 @@ async def template(format:Literal['xlsx','csv']='xlsx',sheet:str='Student master
     return download(buffer.getvalue(), 'student360-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
-def parse(content, filename, csv_sheet, sheet_aliases=None):
+def parse(content, filename, csv_sheet, sheet_aliases=None, column_mapping=None):
     sheet_map = {**SHEETS, **(sheet_aliases or {})}
     tables = []
     if not filename.lower().endswith(('.csv', '.xlsx')):
@@ -151,7 +152,44 @@ def parse(content, filename, csv_sheet, sheet_aliases=None):
             prepared.append({'sheet': sheet, 'row': number, 'section': sheet_map[sheet], 'values': data})
     if not 1 <= len(prepared) <= 10000:
         raise HTTPException(422, 'Import must contain 1–10000 linked rows')
+    if column_mapping:
+        for title,mapping in column_mapping.items():
+            if title not in sheet_map:raise HTTPException(422,'Unknown mapped sheet')
+            targets=[target for target in mapping.values() if target!='__skip__']
+            if len(targets)!=len(set(targets)):raise HTTPException(422,'Map each target column only once')
+            if set(targets)-set(headers(title,sheet_map[title])):raise HTTPException(422,'Unknown mapped target column')
+        for row in prepared:
+            mapping = column_mapping.get(row['sheet'], {})
+            permitted = set(headers(row['sheet'], row['section']))
+            values = {}
+            for source, value in row['values'].items():
+                target = mapping.get(source, source)
+                if target == '__skip__': continue
+                if target not in permitted: raise HTTPException(422, f'Unknown target column: {target}')
+                if target in values: raise HTTPException(422, f'Multiple columns map to {target}')
+                values[target] = value
+            row['values'] = values
     return prepared
+
+
+@router.post('/import/columns')
+async def import_columns(file:UploadFile=File(...),csv_sheet:str=Form('Student master'),actor=Depends(require('students.write')),session=Depends(db)):
+    if not await svc.is_officer(session,actor):raise HTTPException(403,'Student import requires officer permission')
+    content=await file.read(10_000_001)
+    if len(content)>10_000_000:raise HTTPException(413,'Import limit is 10 MB')
+    rows=parse(content,file.filename or 'students.csv',csv_sheet)
+    aliases={'registerno':'roll_number','rollno':'roll_number','rollnumber':'roll_number','studentid':'student_code','firstname':'first_name','lastname':'last_name','registrationnumber':'university_registration_number'}
+    def normalized(value):return ''.join(c for c in value.lower() if c.isalnum())
+    sheets=[]
+    for title in dict.fromkeys(row['sheet'] for row in rows):
+        subset=[row for row in rows if row['sheet']==title]
+        allowed=headers(title,subset[0]['section'])
+        lookup={normalized(key):key for key in allowed}
+        source=list(dict.fromkeys(key for row in subset for key in row['values']))
+        suggestions={key:lookup.get(normalized(key),aliases.get(normalized(key),'__skip__')) for key in source}
+        suggestions={key:value if value in allowed else '__skip__' for key,value in suggestions.items()}
+        sheets.append({'sheet':title,'columns':source,'allowed':allowed,'suggestions':suggestions,'sample':{key:('Masked' if title=='Identity' or 'aadhaar' in normalized(key) else value) for key,value in subset[0]['values'].items()}})
+    return {'sheets':sheets}
 
 
 def public_job(job):
@@ -175,23 +213,28 @@ async def assert_versions(session, actor, versions):
 
 
 @router.post('/import/preview')
-async def preview(request: Request, file: UploadFile = File(...), partial_success: bool = Form(False), csv_sheet: str = Form('Student master'), actor=Depends(require('students.write')), session=Depends(db)):
+async def preview(request: Request, file: UploadFile = File(...), partial_success: bool = Form(False), csv_sheet: str = Form('Student master'), mapping:str=Form('{}'), actor=Depends(require('students.write')), session=Depends(db)):
     if not await svc.is_officer(session, actor):
         raise HTTPException(403, 'Linked academic imports require officer permission')
     content = await file.read(10_000_001)
     if len(content) > 10_000_000:
         raise HTTPException(413, 'Import limit is 10 MB')
-    digest = hashlib.sha256(content + csv_sheet.encode()).hexdigest()
+    try:
+        column_mapping=json.loads(mapping)
+        if not isinstance(column_mapping,dict) or any(not isinstance(v,dict) or any(not isinstance(k,str) or not isinstance(target,str) for k,target in v.items()) for v in column_mapping.values()):raise ValueError()
+    except (ValueError,TypeError):raise HTTPException(422,'Invalid column mapping')
+    digest = hashlib.sha256(content + csv_sheet.encode() + json.dumps(column_mapping,sort_keys=True).encode()).hexdigest()
     old = await session.scalar(select(ImportJob).where(ImportJob.institution_id == actor.institution_id, ImportJob.actor_id == actor.id, ImportJob.digest == digest, ImportJob.partial_success == partial_success).with_for_update())
     if old and old.status == 'committed':
         return public_job(old)
-    rows = parse(content, file.filename or 'students.csv', csv_sheet)
+    rows = parse(content, file.filename or 'students.csv', csv_sheet,column_mapping=column_mapping)
     savepoint = await session.begin_nested()
     try:
         summary, errors = await apply_rows(session, actor, request, rows)
     finally:
         await savepoint.rollback()
     job = old or ImportJob(institution_id=actor.institution_id, actor_id=actor.id, digest=digest, partial_success=partial_success)
+    summary['filename']=file.filename or 'students.csv'
     job.rows, job.errors, job.summary = svc.jsonable(rows), svc.jsonable(errors), svc.jsonable(summary)
     job.status, job.created_at = 'preview', now()
     session.add(job)
@@ -220,6 +263,7 @@ async def review(data: dict, request: Request, actor=Depends(require('students.w
     finally:
         await savepoint.rollback()
     summary['decisions'] = decisions
+    summary['filename'] = previous.get('filename','students.xlsx')
     job.summary, job.errors = svc.jsonable(summary), svc.jsonable(errors)
     await session.commit()
     return public_job(job)
@@ -250,6 +294,7 @@ async def commit(data: dict, request: Request, actor=Depends(require('students.w
         await savepoint.commit()
         job.status = 'committed'
         summary['committed_rows'] = summary['created'] + summary['updated']
+    summary['filename']=job.summary.get('filename','students.xlsx')
     job.errors, job.summary = svc.jsonable(errors), summary
     session.add(Audit(institution_id=actor.institution_id, actor_id=actor.id, action='student360.import', entity='student_import_jobs', entity_id=job.id,
         correlation_id=request.state.correlation_id, summary={'status': job.status, **{key: summary[key] for key in ['created', 'updated', 'skipped', 'committed_rows']}, 'errors': len(errors)}))
@@ -261,6 +306,30 @@ async def commit(data: dict, request: Request, actor=Depends(require('students.w
 async def import_history(actor=Depends(require('students.write')), session=Depends(db)):
     rows = (await session.scalars(select(ImportJob).where(ImportJob.institution_id == actor.institution_id, ImportJob.actor_id == actor.id).order_by(ImportJob.created_at.desc()).limit(100))).all()
     return {'items': [public_job(row) for row in rows]}
+
+
+@router.get('/import/{id}/failed-rows')
+async def failed_import_rows(id:str,actor=Depends(require('students.write')),session=Depends(db)):
+    if not await svc.is_officer(session,actor):raise HTTPException(403,'Student import requires officer permission')
+    job=await svc.get(session,ImportJob,id,actor)
+    if job.actor_id!=actor.id:raise HTTPException(404,'Import job not found')
+    failed={(row['sheet'],row['row']) for row in job.errors}
+    if not failed:raise HTTPException(409,'No failed rows to retry')
+    book=Workbook();book.remove(book.active)
+    for title in dict.fromkeys(row['sheet'] for row in job.rows if (row['sheet'],row['row']) in failed):
+        page=book.create_sheet(title);columns=headers(title,SHEETS[title]);page.append(columns)
+        for row in job.rows:
+            if row['sheet']==title and (title,row['row']) in failed:
+                values=[]
+                for column in columns:
+                    value=row['values'].get(column)
+                    if value and column=='aadhaar_number':value='XXXX XXXX '+str(value)[-4:]
+                    if isinstance(value,(dict,list)):value=json.dumps(value)
+                    if isinstance(value,str) and value.lstrip().startswith(('=','+','-','@')):value="'"+value
+                    values.append(value)
+                page.append(values)
+    output=io.BytesIO();book.save(output)
+    return download(output.getvalue(),'student-failed-rows.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
 @router.post('/export')

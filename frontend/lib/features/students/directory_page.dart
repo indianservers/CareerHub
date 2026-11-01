@@ -9,6 +9,7 @@ class DirectoryPage extends StatefulWidget {
 
 class _DirectoryPageState extends State<DirectoryPage> {
   String search = '', department = '', batch = '', status = '';
+  Map<String, dynamic>? academicFilters;
   String minCgpa = '', maxBacklogs = '', verification = '', sort = 'full_name';
   final selected = <String>{};
   bool showDepartment = true, showStatus = true;
@@ -164,7 +165,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
     path: '/catalog',
     builder: (catalog, _) => Remote(
       path:
-          '$root?${Uri(queryParameters: {'q': search, if (widget.student) 'page': '$page', if (widget.student) 'sort': sort, if (department.isNotEmpty) 'department_id': department, if (batch.isNotEmpty) 'batch_id': batch, if (status.isNotEmpty) 'status': status, if (minCgpa.isNotEmpty) 'min_cgpa': minCgpa, if (maxBacklogs.isNotEmpty) 'max_backlogs': maxBacklogs, if (verification.isNotEmpty) 'verification': verification}).query}',
+          '$root?${Uri(queryParameters: {'q': search, if (widget.student) 'page': '$page', if (widget.student) 'sort': sort, if (department.isNotEmpty) 'department_id': department, if (batch.isNotEmpty) 'batch_id': batch, if (status.isNotEmpty) 'status': status, if (minCgpa.isNotEmpty) 'min_cgpa': minCgpa, if (maxBacklogs.isNotEmpty) 'max_backlogs': maxBacklogs, if (verification.isNotEmpty) 'verification': verification, if (academicFilters != null) 'academic_filters': jsonEncode(academicFilters)}).query}',
       builder: (data, reload) {
         final rows = data['items'] as List;
         return PageContent(
@@ -211,48 +212,41 @@ class _DirectoryPageState extends State<DirectoryPage> {
                   children: [
                     OutlinedButton.icon(
                       onPressed: () async {
-                        await showEditor(
+                        final result = await showAcademicFilters(
                           context,
-                          'Academic filters',
-                          const [
-                            FieldSpec(
-                              'min_cgpa',
-                              'Minimum current CGPA / 10',
-                              type: 'number',
-                            ),
-                            FieldSpec(
-                              'max_backlogs',
-                              'Maximum active backlogs',
-                              type: 'number',
-                            ),
-                            FieldSpec(
-                              'verification',
-                              'Semester verification',
-                              options: {
-                                'pending': 'Has pending semester records',
-                                'verified': 'Has verified semester records',
+                          academicFilters,
+                          count: (expression, token) async {
+                            final response = await api.request(
+                              '/students',
+                              query: {
+                                'q': search,
+                                'size': 1,
+                                if (department.isNotEmpty)
+                                  'department_id': department,
+                                if (batch.isNotEmpty) 'batch_id': batch,
+                                if (status.isNotEmpty) 'status': status,
+                                'academic_filters': jsonEncode(expression),
                               },
-                            ),
-                          ],
-                          {
-                            'min_cgpa': minCgpa,
-                            'max_backlogs': maxBacklogs,
-                            'verification': verification.isEmpty
-                                ? null
-                                : verification,
-                          },
-                          (values) async {
-                            setState(() {
-                              minCgpa = '${values['min_cgpa'] ?? ''}';
-                              maxBacklogs = '${values['max_backlogs'] ?? ''}';
-                              verification = values['verification'] ?? '';
-                              page = 1;
-                            });
+                              cancelToken: token,
+                            );
+                            return response['total'];
                           },
                         );
+                        if (result != null) {
+                          setState(() {
+                            academicFilters = result;
+                            minCgpa = maxBacklogs = verification = '';
+                            page = 1;
+                            selected.clear();
+                          });
+                        }
                       },
                       icon: const Icon(Icons.tune, size: 16),
-                      label: const Text('Academic filters'),
+                      label: Text(
+                        academicRuleCount(academicFilters) > 0
+                            ? academicRuleSummary(academicFilters)
+                            : 'Academic filters',
+                      ),
                     ),
                     OutlinedButton(
                       onPressed: () async {
@@ -275,6 +269,8 @@ class _DirectoryPageState extends State<DirectoryPage> {
                                 'min_cgpa': minCgpa,
                                 'max_backlogs': maxBacklogs,
                                 'verification': verification,
+                                if (academicFilters != null)
+                                  'academic_filters': academicFilters,
                               },
                             },
                           ),
@@ -318,6 +314,10 @@ class _DirectoryPageState extends State<DirectoryPage> {
                                                     f['max_backlogs'] ?? '';
                                                 verification =
                                                     f['verification'] ?? '';
+                                                academicFilters =
+                                                    academicExpression(
+                                                      f['academic_filters'],
+                                                    );
                                                 page = 1;
                                               });
                                               Navigator.pop(c);
@@ -390,6 +390,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
                       onPressed: () => setState(() {
                         search = department = batch = status = minCgpa =
                             maxBacklogs = verification = '';
+                        academicFilters = null;
                         searchController.clear();
                         selected.clear();
                         page = 1;
@@ -566,6 +567,8 @@ class _DirectoryPageState extends State<DirectoryPage> {
                                                 : 'industry'],
                                           ),
                                           if (widget.student)
+                                            ListContactDetails(r),
+                                          if (widget.student)
                                             Padding(
                                               padding: const EdgeInsets.only(
                                                 top: 10,
@@ -590,7 +593,7 @@ class _DirectoryPageState extends State<DirectoryPage> {
                           return SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: SizedBox(
-                              width: box.maxWidth < 1050 ? 1050 : box.maxWidth,
+                              width: box.maxWidth < 1450 ? 1450 : box.maxWidth,
                               child: DataTable(
                                 dataRowMinHeight: 64,
                                 dataRowMaxHeight: 76,
@@ -621,6 +624,8 @@ class _DirectoryPageState extends State<DirectoryPage> {
                                                 : '-roll_number',
                                           ),
                                         ),
+                                        const DataColumn(label: Text('Email')),
+                                        const DataColumn(label: Text('Mobile')),
                                         if (showDepartment)
                                           const DataColumn(
                                             label: Text('Department'),
@@ -668,6 +673,18 @@ class _DirectoryPageState extends State<DirectoryPage> {
                                           ),
                                           if (widget.student)
                                             DataCell(Text(r['roll_number'])),
+                                          if (widget.student) ...[
+                                            DataCell(
+                                              SelectableText(
+                                                '${r['email'] ?? '—'}',
+                                              ),
+                                            ),
+                                            DataCell(
+                                              SelectableText(
+                                                '${r['phone'] ?? '—'}',
+                                              ),
+                                            ),
+                                          ],
                                           if (!widget.student || showDepartment)
                                             DataCell(
                                               Text(

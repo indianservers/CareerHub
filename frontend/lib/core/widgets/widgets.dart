@@ -1,5 +1,26 @@
 part of '../../main.dart';
 
+String listContactText(dynamic row) {
+  final email =
+      '${row['email'] ?? row['official_email'] ?? row['primary_hr_email'] ?? ''}'
+          .trim();
+  final phone =
+      '${row['phone'] ?? row['mobile'] ?? row['business_phone'] ?? row['primary_hr_phone'] ?? ''}'
+          .trim();
+  return 'Email: ${email.isEmpty ? '—' : email}\nMobile: ${phone.isEmpty ? '—' : phone}';
+}
+
+class ListContactDetails extends StatelessWidget {
+  final dynamic row;
+  const ListContactDetails(this.row, {super.key});
+  @override
+  Widget build(BuildContext context) => Text(
+    listContactText(row),
+    style: const TextStyle(fontSize: 12, height: 1.5),
+    softWrap: true,
+  );
+}
+
 class ProfileTag extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;

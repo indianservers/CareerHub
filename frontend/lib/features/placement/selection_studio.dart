@@ -267,6 +267,8 @@ class _EligibilityGridState extends State<EligibilityGrid> {
     final fields = [
       'name',
       'roll_number',
+      'email',
+      'phone',
       ...widget.columns,
       'status',
       'actions',
@@ -312,7 +314,7 @@ class _EligibilityGridState extends State<EligibilityGrid> {
                                     : 'name',
                               ),
                               child: Text(
-                                fieldLabel(field),
+                                field == 'phone' ? 'Mobile' : fieldLabel(field),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                 ),

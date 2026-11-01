@@ -94,7 +94,8 @@ async def create_event(data:CalendarInput,request:Request,actor=Depends(require(
     from .calendar_workspace import planning_conflicts
     collisions = [svc.raw(row) for row in collisions] + await planning_conflicts(session,actor,values['starts_at'],values['ends_at'],values['resource_ids'],values.get('coordinator_id'),values.get('department_ids'))
     if collisions:raise HTTPException(409,{'message':'Venue, resource or coordinator conflict','conflicts':collisions})
-    row=CalendarEvent(institution_id=actor.institution_id,**values);session.add(row);await session.flush()
+    expected=values.pop('expected_attendees',0)
+    row=CalendarEvent(institution_id=actor.institution_id,participants={'expected_attendees':expected},**values);session.add(row);await session.flush()
     session.add(DriveEvent(institution_id=actor.institution_id,drive_id=drive.id,actor_id=actor.id,event_type='calendar_created',detail={'event_id':row.id,'starts_at':row.starts_at.isoformat()}))
     svc.audit(session,request,actor,'calendar.create',row);await session.commit();return svc.raw(row)
 

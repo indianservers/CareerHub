@@ -53,6 +53,9 @@ class DirectoryAdapter implements HttpClientAdapter {
         'references': {'specializations': []},
       };
     }
+    if (options.path == '${app.directoryApi}/count') {
+      data = {'total': 12};
+    }
     if (options.path == '${app.directoryApi}/options') {
       data = {
         'skills': ['Python', 'Java'],
@@ -146,7 +149,7 @@ void main() {
         const MaterialApp(home: Scaffold(body: app.DirectoryImportDialog())),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Import complete student profiles'), findsOneWidget);
+      expect(find.text('Import students'), findsOneWidget);
       expect(find.text('Download Excel template'), findsOneWidget);
       expect(find.textContaining('Aadhaar is masked'), findsOneWidget);
       expect(find.text('Confirm & import validated records'), findsNothing);
@@ -225,7 +228,7 @@ void main() {
     });
   }
   testWidgets(
-    'URL directory state restores and profile link keeps return location',
+    'Legacy directory links are cleaned and profile return does not expose filters',
     (tester) async {
       tester.view.physicalSize = const Size(1586, 1000);
       tester.view.devicePixelRatio = 1;
@@ -277,16 +280,12 @@ void main() {
       await tester.ensureVisible(fullProfile);
       await tester.tap(fullProfile);
       await tester.pumpAndSettle();
-      expect(find.textContaining('/students?state='), findsOneWidget);
+      expect(find.text('/students'), findsOneWidget);
+      expect(
+        router.routeInformationProvider.value.uri.toString(),
+        isNot(contains('Python')),
+      );
       expect(tester.takeException(), isNull);
-      router.go('/students?${Uri(queryParameters: {'state': initial}).query}');
-      await tester.pumpAndSettle();
-      router.go('/students');
-      await tester.pumpAndSettle();
-      expect(adapter.requests.last['page'], 1);
-      expect(adapter.requests.last['q'], isNull);
-      expect(adapter.requests.last['skills'], isNull);
-      expect(adapter.requests.last['view'], 'list');
     },
   );
   testWidgets('student list exposes LinkedIn and Project Details columns', (

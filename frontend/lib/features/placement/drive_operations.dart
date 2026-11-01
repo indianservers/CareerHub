@@ -73,8 +73,11 @@ Future<bool> jobEditor(
         type: 'tags',
         options: {
           for (final r in catalog['contacts'] ?? [])
-            r['id']:
-                '${r['full_name']} · ${r['company_id'] == companyId ? 'Selected company' : (catalog['companies'] as List).where((c) => c['id'] == r['company_id']).firstOrNull?['name'] ?? 'Company'}',
+            if (r['company_id'] == (companyId ?? data['company_id']) &&
+                r['contact_status'] != 'inactive' &&
+                r['archived_at'] == null)
+              r['id']:
+                  '${r['full_name']} · ${r['company_id'] == companyId ? 'Selected company' : (catalog['companies'] as List).where((c) => c['id'] == r['company_id']).firstOrNull?['name'] ?? 'Company'}',
         },
       ),
       const FieldSpec(
@@ -1068,14 +1071,16 @@ class DriveOperationsPage extends StatelessWidget {
                 .toList(),
             onSelected: (status) async {
               String? reason;
-              if (status == 'cancelled') {
+              if (status == 'cancelled' ||
+                  status == 'postponed' ||
+                  data['status'] == 'postponed') {
                 await showEditor(
                   context,
-                  'Cancel drive',
+                  'Record drive schedule decision',
                   const [
                     FieldSpec(
                       'reason',
-                      'Cancellation reason',
+                      'Cancellation, postponement or reconfirmation reason',
                       required: true,
                       type: 'multiline',
                     ),
@@ -1136,9 +1141,9 @@ class DriveOperationsPage extends StatelessWidget {
               spacing: 20,
               runSpacing: 20,
               children: [
-                Info('Applications open', data['application_start']),
-                Info('Applications close', data['application_end']),
-                Info('Drive date', data['scheduled_at']),
+                Info('Applications open', crmTime(data, 'application_start')),
+                Info('Applications close', crmTime(data, 'application_end')),
+                Info('Drive date', crmTime(data, 'scheduled_at')),
                 Info('Mode', fieldLabel(data['mode'] ?? 'on_campus')),
                 Info('Venue', data['venue'] ?? 'Not recorded'),
               ],
@@ -1243,6 +1248,16 @@ class DriveOperationsPage extends StatelessWidget {
                 onPressed: () => editDriveDetails(context, data, reload),
                 child: const Text('Edit draft details'),
               ),
+              OutlinedButton(
+                onPressed: () => duplicateRecruitmentDrive(context, data),
+                child: const Text('Duplicate as template'),
+              ),
+              if (api.can('admin.write'))
+                OutlinedButton(
+                  onPressed: () =>
+                      editRegistrationWindow(context, data, reload),
+                  child: const Text('Change registration deadline'),
+                ),
             ],
           ),
         ]),

@@ -19,8 +19,7 @@ async def test_grid_catalog_projections_and_role_isolation(client):
  for item in catalog:
   response=await client.post(GRID+'/'+item['id']+'/query',json={})
   assert response.status_code==200,(item['id'],response.text)
-  forbidden={'password_hash','identity','confidential_comments','authorized_notes','phone','email','evidence_document_id'}
-  if item['id']=='users':forbidden.remove('email')
+  forbidden={'password_hash','identity','confidential_comments','authorized_notes','evidence_document_id'}
   assert not forbidden&set(c['field']for c in response.json()['columns'])
  await sign_in(client,'student')
  rows=(await client.post(GRID+'/students/query',json={})).json();assert rows['total']==1 and rows['items'][0]['id']==OWN

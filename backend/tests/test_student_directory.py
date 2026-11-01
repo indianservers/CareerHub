@@ -145,6 +145,11 @@ async def test_directory_unknowns_scoping_filters_and_aggregate_boundaries(clien
     await post(client,BASE+'/qualifications',{'qualification_type':'class10','institution_name':'SSC','percentage':'80'})
     data=await query(client,size=1)
     assert data['total']==2 and data['overall']['total']==2
+    assert data['overall']['active']==2
+    assert data['overall']['departments']==0 and data['overall']['batches']==0
+    assert (await query(client,q='Foreign'))['overall']==data['overall']
+    assert (await query(client,student_status=['passed']))['total']==0
+    assert (await client.post(ROOT+'/query',json={'student_status':['invalid']})).status_code==422
     for breakdown in data['insights']['breakdowns'].values():
         assert sum(item['count'] for item in breakdown)==2
     assert sum(b['count'] for b in data['insights']['cgpa'])==2
@@ -270,3 +275,49 @@ async def test_attempt_fold_preserves_best_latest_and_backlog_history(client,pol
     row=data['items'][0]
     assert float(row['cgpa'])==expected
     assert row['active_backlogs']==0 and row['historical_backlogs']==1
+
+
+async def test_intake_creation_updates_totals_and_name_and_id_search(client):
+    import uuid
+    await sign_in(client)
+    initial=(await client.post(ROOT+'/query',json={})).json()['overall']['total']
+    created=[]
+    for number,(first,last) in enumerate([('Sai','Satish'),('Meera','Sharma'),('Rahul','Kumar')]):
+        draft=str(uuid.uuid4())
+        payload={'master':{'first_name':first,'last_name':last,'expected_graduation_year':2026+number,'roll_number':f'AUDIT-{number}','university_registration_number':f'REG-AUDIT-{number}'},'sections':{}}
+        saved=await client.put('/api/v1/student-intake/drafts/'+draft,json={'expected_version':0,'payload':payload})
+        assert saved.status_code==200,saved.text
+        published=await client.post('/api/v1/student-intake/drafts/'+draft+'/submit',params={'expected_version':saved.json()['record_version']})
+        assert published.status_code==201,published.text
+        created.append(published.json()['student_id'])
+        master=(await client.get('/api/v1/students/'+created[-1])).json()
+        assert master['admission_mode']=='regular'
+        assert master['lateral_entry_flag'] is False
+        assert master['transfer_status']=='none'
+        totals=(await client.post(ROOT+'/query',json={})).json()
+        assert totals['overall']['total']==initial+number+1
+    for term,expected in [('saisatish',{created[0]}),(' Sai   Satish ',{created[0]}),('Satish Sai',{created[0]}),('MEERA SHARMA',{created[1]}),('rahulkumar',{created[2]}),('AUDIT-0',{created[0]}),('REG-AUDIT-1',{created[1]}),(created[2],{created[2]}),('Sai Satish, Meera Sharma',{created[0],created[1]})]:
+        response=await client.post(ROOT+'/query',json={'q':term})
+        assert response.status_code==200,response.text
+        assert {row['id'] for row in response.json()['items']}==expected,term
+        assert response.json()['overall']['total']==initial+3
+    assert (await client.post(ROOT+'/query',json={'q':'%'})).json()['total']==0
+
+    years=await client.post(ROOT+'/query',json={'graduation_years':[2026,2028],'q':'AUDIT-'})
+    assert years.status_code==200,years.text
+    assert {row['id'] for row in years.json()['items']}=={created[0],created[2]}
+    assert 2028 in (await client.get(ROOT+'/options')).json()['graduation_years']
+    assert (await client.post(ROOT+'/query',json={'graduation_years':[1800]})).status_code==422
+
+async def test_bulk_verification_includes_subject_attempt_results(client):
+    await sign_in(client)
+    scheme=await grading(client,'latest'); enrollment=await degree(client,scheme)
+    term=await semester(client,enrollment); course=await subject(client,term)
+    result=await attempt(client,course,number=1,points='8')
+    for section,record in [('attempts',result)]:
+        preview=await client.post(ROOT+'/verification/preview',json={'section':section,'selection':{'student_ids':[ident('own')]}})
+        assert preview.status_code==200,preview.text
+        payload=preview.json()
+        assert any(row['id']==record['id'] for row in payload['items'])
+        confirm=await client.post(ROOT+'/verification/'+payload['token']+'/confirm',json={'record_ids':[record['id']]})
+        assert confirm.status_code==200,confirm.text

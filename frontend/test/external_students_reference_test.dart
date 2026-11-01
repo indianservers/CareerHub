@@ -104,7 +104,7 @@ void main() {
     () {
       signedIn('officer');
       expect(app.workspaceBreadcrumbs('/external-students').first, (
-        'Student Management',
+        'Students',
         '/students',
       ));
       expect(
@@ -154,7 +154,7 @@ void main() {
     addTearDown(router.dispose);
     await t.pumpWidget(MaterialApp.router(routerConfig: router));
     await t.pumpAndSettle();
-    await t.tap(find.text('Student Management'));
+    await t.tap(find.text('Students'));
     await t.pumpAndSettle();
     expect(find.text('Student directory destination'), findsOneWidget);
   });

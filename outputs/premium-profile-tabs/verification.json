@@ -1,0 +1,141 @@
+{
+  "screenshots": [
+    {
+      "tab": "personal",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\personal-desktop.png",
+      "overflow": false
+    },
+    {
+      "tab": "skills-projects",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\skills-projects-desktop.png",
+      "overflow": false
+    },
+    {
+      "tab": "documents",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\documents-desktop.png",
+      "overflow": false
+    },
+    {
+      "tab": "placements",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\placements-desktop.png",
+      "overflow": false
+    },
+    {
+      "tab": "activity",
+      "viewport": [
+        1672,
+        941
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\activity-desktop.png",
+      "overflow": false
+    },
+    {
+      "tab": "personal",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\personal-tablet.png",
+      "overflow": false
+    },
+    {
+      "tab": "skills-projects",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\skills-projects-tablet.png",
+      "overflow": false
+    },
+    {
+      "tab": "documents",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\documents-tablet.png",
+      "overflow": false
+    },
+    {
+      "tab": "placements",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\placements-tablet.png",
+      "overflow": false
+    },
+    {
+      "tab": "activity",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\activity-tablet.png",
+      "overflow": false
+    },
+    {
+      "tab": "personal",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\personal-mobile.png",
+      "overflow": false
+    },
+    {
+      "tab": "skills-projects",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\skills-projects-mobile.png",
+      "overflow": false
+    },
+    {
+      "tab": "documents",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\documents-mobile.png",
+      "overflow": false
+    },
+    {
+      "tab": "placements",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\placements-mobile.png",
+      "overflow": false
+    },
+    {
+      "tab": "activity",
+      "viewport": [
+        390,
+        844
+      ],
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile-tabs\\activity-mobile.png",
+      "overflow": false
+    }
+  ],
+  "console_errors": [],
+  "api_errors": []
+}

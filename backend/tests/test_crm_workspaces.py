@@ -8,6 +8,25 @@ from .test_student360 import post
 pytestmark=pytest.mark.asyncio
 ROOT='/api/v1/crm'
 
+async def test_independent_hr_identity_and_multiple_employers(client):
+    await sign_in(client)
+    person=await post(client,ROOT+'/contacts',{'full_name':'QA Independent Recruiter','official_email':'independent@example.invalid'})
+    assert person['company_id'] is None
+    result=await post(client,ROOT+'/contacts/query',{'q':'QA Independent'})
+    assert result['total']==1 and result['items'][0]['company_name'] is None
+    detail=(await client.get(ROOT+'/contacts/'+person['id'])).json()
+    assert detail['company'] is None and len(detail['relationships'])==1
+    companies=[]
+    for name in ['QA First Employer','QA Second Employer']:
+        companies.append(await post(client,'/api/v1/operations/companies',{'name':name,'industry':'Software'}))
+    first=await post(client,ROOT+'/contacts/'+person['id']+'/associations',{'company_id':companies[0]['id'],'expected_version':person['record_version'],'reason':'Initial employer mapping'})
+    second=await post(client,ROOT+'/contacts/'+first['id']+'/associations',{'company_id':companies[1]['id'],'expected_version':first['record_version'],'reason':'Employment changed after campus hiring','move':True})
+    detail=(await client.get(ROOT+'/contacts/'+second['id'])).json()
+    assert len(detail['relationships'])==3
+    assert next(r for r in detail['relationships'] if r['id']==first['id'])['contact_status']=='inactive'
+    assert {r['company_id'] for r in detail['relationships']}=={None,companies[0]['id'],companies[1]['id']}
+    assert any(r['event_type']=='employment_changed' for r in detail['activity'])
+
 async def setup(client):
     await sign_in(client)
     company=await post(client,'/api/v1/operations/companies',{'name':'SYNTHETIC CRM Company','industry':'Software','headquarters':'Hyderabad','status':'active','hiring_status':'active_hiring','relationship_owner_id':ident('officer')})
@@ -166,3 +185,18 @@ async def test_company_separates_active_vacancies_from_past_hiring(client):
     assert [j['id'] for j in detail['hiring_history']]==[old['id']]
     other=await post(client,'/api/v1/operations/companies',{'name':'Separate company'})
     assert not (await client.get(ROOT+'/companies/'+other['id'])).json()['hiring_history']
+
+    # A closed opening stays in history even while its drive is still active.
+    from backend.app.main import app
+    from backend.app.core import db
+    from backend.app.operations.models import JobOpening
+    from sqlalchemy import update
+    dependency=app.dependency_overrides[db]();session=await anext(dependency)
+    try:
+        await session.execute(update(JobOpening).where(JobOpening.id==active['id']).values(status='closed'))
+        await session.commit()
+    finally:
+        await dependency.aclose()
+    detail=(await client.get(ROOT+'/companies/'+company['id'])).json()
+    assert active['id'] not in {j['id'] for j in detail['jobs']}
+    assert active['id'] in {j['id'] for j in detail['hiring_history']}

@@ -53,6 +53,9 @@ class NavigationAdapter implements HttpClientAdapter {
     Future<void>? cancel,
   ) async {
     dynamic value;
+    if (options.path.endsWith('/drives')) {
+      value = {'items': [], 'total': 0};
+    }
     if (options.path == '/v1/lifecycle/dashboard') {
       value = {
         'metrics': {},
@@ -85,6 +88,29 @@ class NavigationAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  testWidgets('Hiring hub switches between regular and pool campus drives', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(1440, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    signedIn('officer');
+    app.api.dio.httpClientAdapter = NavigationAdapter(CRMAdapter());
+    await t.pumpWidget(
+      MaterialApp(
+        theme: app.productivityTheme(ThemeData(useMaterial3: true), 1440),
+        home: const Scaffold(body: app.HiringDrivesPage()),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Regular campus'), findsOneWidget);
+    expect(find.byType(app.DrivesPage), findsOneWidget);
+    await t.tap(find.textContaining('Pool campus'));
+    await t.pumpAndSettle();
+    expect(find.byType(app.PoolWorkspace), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   for (final role in ['officer', 'assistant', 'student']) {
     test(
       '$role navigation uses one authorized catalog without duplicate routes',
@@ -156,6 +182,7 @@ void main() {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       signedIn(role);
+
       app.api.dio.httpClientAdapter = NavigationAdapter(CRMAdapter());
       await t.pumpWidget(
         MaterialApp(
@@ -174,9 +201,9 @@ void main() {
         expect(find.text('My profile'), findsOneWidget);
         expect(find.text('Opportunities'), findsOneWidget);
       } else {
-        expect(find.text('Companies'), findsOneWidget);
-        expect(find.text('HR Contacts'), findsOneWidget);
-        expect(find.text('Pool Campus Drives'), findsOneWidget);
+        expect(find.text('Companies & Contacts'), findsOneWidget);
+        expect(find.text('Recruitment'), findsNothing);
+        expect(find.text('Hiring Drives'), findsOneWidget);
       }
       expect(t.takeException(), isNull);
     });
@@ -185,6 +212,7 @@ void main() {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       signedIn(role);
+
       app.api.dio.httpClientAdapter = NavigationAdapter(CRMAdapter());
       await t.pumpWidget(
         MaterialApp(
@@ -206,8 +234,8 @@ void main() {
         expect(find.text('Companies'), findsNothing);
         expect(find.text('My profile'), findsOneWidget);
       } else {
-        expect(find.text('Pool Campus Drives'), findsOneWidget);
-        expect(find.text('Companies'), findsOneWidget);
+        expect(find.text('Hiring Drives'), findsOneWidget);
+        expect(find.text('Companies & Contacts'), findsOneWidget);
       }
       expect(t.takeException(), isNull);
     });
@@ -270,6 +298,7 @@ void main() {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       signedIn('officer');
+
       app.api.dio.httpClientAdapter = NavigationAdapter(CRMAdapter());
       Widget shell(String path) => MaterialApp(
         theme: app.productivityTheme(

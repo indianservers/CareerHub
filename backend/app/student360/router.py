@@ -1,3 +1,4 @@
+from backend.app.student360.contact_summary import enrich as enrich_student_contacts
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
@@ -31,7 +32,7 @@ async def schema(actor=Depends(current), session=Depends(db)):
 
 
 @router.get('/students')
-async def list_students(q: str = '', page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
+async def list_students(q: str = '', academic_filters: str | None = Query(None, max_length=16000), page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
         department_id: str | None = None, batch_id: str | None = None, status: str = 'active', sort: str = 'full_name',
         actor=Depends(require('students.read')), session=Depends(db)):
     query = select(Student).where(Student.institution_id == actor.institution_id)
@@ -44,10 +45,13 @@ async def list_students(q: str = '', page: int = Query(1, ge=1), size: int = Que
             query = query.where(getattr(Student, key) == svc.valid_id(value))
     if sort.lstrip('-') not in {'full_name', 'roll_number', 'student_code', 'created_at'}:
         raise HTTPException(422, 'Invalid sorting column')
+    from backend.app.student360.academic_filters import internal_columns, compile_expression
+    condition = await compile_expression(session, actor, academic_filters, internal_columns(Student.id, actor.institution_id))
+    if condition is not None: query = query.where(condition)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     order = getattr(Student, sort.lstrip('-'))
     rows = (await session.scalars(query.order_by(order.desc() if sort.startswith('-') else order).offset((page-1)*size).limit(size))).all()
-    return {'items': [await svc.serialize(session, actor, 'master', row) for row in rows], 'total': total, 'page': page}
+    return {'items': await enrich_student_contacts(session, actor, [await svc.serialize(session, actor, 'master', row) for row in rows], key='id'), 'total': total, 'page': page}
 
 
 @router.get('/student-academic-review')
@@ -108,19 +112,31 @@ async def overview(id: UUID, actor=Depends(current), session=Depends(db)):
     placement['status']='offer_received' if placement['offers'] else 'applied' if placement['applications'] else 'not_placed'
     upcoming=(await session.scalars(select(Interview).where(Interview.student_id==str(id),Interview.institution_id==actor.institution_id,Interview.archived_at.is_(None),Interview.status.in_(['scheduled','rescheduled','confirmed']),Interview.scheduled_at>=now()).order_by(Interview.scheduled_at).limit(5))).all()
     reference_labels={}
+    reference_codes={}
     for field,model in [('department_id',svc.Department),('course_id',svc.Course),('batch_id',svc.Batch),('campus_id',Campus),('specialization_id',Specialization)]:
         value=getattr(student,field)
         if value:
             related=await svc.get(session,model,value,actor)
-            reference_labels[{'batch_id':'academic_batch_id'}.get(field,field)]=related.name
+            label_key={'batch_id':'academic_batch_id'}.get(field,field)
+            reference_labels[label_key]=related.name
+            reference_codes[label_key]=getattr(related,'code',None) or related.name
+    from .profile_workspace import highlights
+    workspace=await highlights(session,actor,student)
+    placement['shortlisted']=await session.scalar(select(func.count()).select_from(Application).where(Application.student_id==str(id),Application.institution_id==actor.institution_id,Application.archived_at.is_(None),Application.status=='shortlisted'))
     await session.commit()
-    return {'student': await svc.serialize(session, actor, 'master', student), 'section_counts': counts, 'reference_labels':reference_labels,
+    return {**workspace,'student': await svc.serialize(session, actor, 'master', student), 'section_counts': counts, 'reference_labels':reference_labels,'reference_codes':reference_codes,
         'academic_summaries': summaries, 'placement_summary':placement,
         'upcoming_activities':[{'scheduled_at':row.scheduled_at,'status':row.status}for row in upcoming],
         'profile_completeness': round(completed / (len(fields)+7) * 100),
         'completeness_definition': '7 core identity/admission fields and 7 populated profile sections',
         'permissions': {key: sorted(await svc.allowed_fields(session, actor, key)) for key in ['master', *REGISTRY]},
         'is_officer': await svc.is_officer(session, actor)}
+
+
+@router.get('/students/{id}/profile-export')
+async def export_profile(id:UUID,actor=Depends(current),session=Depends(db)):
+    from .profile_workspace import profile_export
+    return await profile_export(session,actor,str(id))
 
 
 @router.get('/students/{id}/academics')

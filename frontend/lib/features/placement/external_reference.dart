@@ -418,11 +418,21 @@ extension _ExternalReference on _PoolWorkspaceState {
                             child: Padding(
                               padding: const EdgeInsets.only(top: 20),
                               child: OutlinedButton.icon(
-                                onPressed: advancedFilters,
+                                onPressed: academicRules,
                                 icon: const Icon(Icons.tune, size: 17),
-                                label: Text('More Filters (${filters.length})'),
+                                label: Text(
+                                  'Academic rules (${filters.length})',
+                                ),
                               ),
                             ),
+                          ),
+                          TextButton.icon(
+                            onPressed: advancedFilters,
+                            icon: const Icon(
+                              Icons.filter_alt_outlined,
+                              size: 17,
+                            ),
+                            label: const Text('Other filters'),
                           ),
                         ],
                       );
@@ -549,7 +559,7 @@ extension _ExternalReference on _PoolWorkspaceState {
                                 contentPadding: EdgeInsets.zero,
                                 title: Text('${row['full_name']}'),
                                 subtitle: Text(
-                                  '${row['college_name'] ?? ''}\n${row['email']}',
+                                  '${row['college_name'] ?? ''}\n${listContactText(row)}',
                                 ),
                                 onTap: () => showProfile(row),
                               ),
@@ -633,8 +643,8 @@ extension _ExternalReference on _PoolWorkspaceState {
           constraints: BoxConstraints(minWidth: box.maxWidth),
           child: DataTable(
             headingRowHeight: 42,
-            dataRowMinHeight: 40,
-            dataRowMaxHeight: 54,
+            dataRowMinHeight: 90,
+            dataRowMaxHeight: 130,
             columnSpacing: 24,
             horizontalMargin: 12,
             headingRowColor: const WidgetStatePropertyAll(Color(0xFFF2F5FF)),
@@ -763,8 +773,8 @@ extension _ExternalReference on _PoolWorkspaceState {
                                           ),
                                         ),
                                         Text(
-                                          '${row['email']}',
-                                          maxLines: 1,
+                                          '${row['email'] ?? '—'}\nMobile: ${row['mobile'] ?? '—'}',
+                                          maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             fontSize: 11,
@@ -1135,6 +1145,18 @@ class _ExternalCandidateDialogState extends State<_ExternalCandidateDialog> {
       'branch',
       'graduation_year',
       'cgpa',
+      'tenth',
+      'twelfth',
+      'diploma',
+      'department',
+      'batch',
+      'current_semester',
+      'active_backlogs',
+      'historical_backlogs',
+      for (var n = 1; n <= 20; n++) ...[
+        'semester_${n}_sgpa',
+        'semester_${n}_cgpa',
+      ],
     ])
       key: TextEditingController(),
   };
@@ -1163,6 +1185,30 @@ class _ExternalCandidateDialogState extends State<_ExternalCandidateDialog> {
           'profile': {
             'degree': fields['degree']!.text,
             'branch': fields['branch']!.text,
+            'department': fields['department']!.text,
+            'batch': fields['batch']!.text,
+            for (final key in [
+              'tenth',
+              'twelfth',
+              'diploma',
+              'current_semester',
+              'active_backlogs',
+              'historical_backlogs',
+            ])
+              if (fields[key]!.text.isNotEmpty)
+                key: num.parse(fields[key]!.text),
+            'semesters': {
+              for (var n = 1; n <= 20; n++)
+                if (fields['semester_${n}_sgpa']!.text.isNotEmpty ||
+                    fields['semester_${n}_cgpa']!.text.isNotEmpty)
+                  '$n': {
+                    for (final metric in ['sgpa', 'cgpa'])
+                      if (fields['semester_${n}_$metric']!.text.isNotEmpty)
+                        metric: num.parse(
+                          fields['semester_${n}_$metric']!.text,
+                        ),
+                  },
+            },
             if (fields['graduation_year']!.text.isNotEmpty)
               'graduation_year': int.tryParse(fields['graduation_year']!.text),
             if (fields['cgpa']!.text.isNotEmpty)
@@ -1208,7 +1254,9 @@ class _ExternalCandidateDialogState extends State<_ExternalCandidateDialog> {
                 validator: (v) => v == null ? 'Choose a college' : null,
               ),
               const SizedBox(height: 16),
-              for (final entry in fields.entries)
+              for (final entry in fields.entries.where(
+                (e) => !e.key.startsWith('semester_'),
+              ))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: TextFormField(
@@ -1230,10 +1278,83 @@ class _ExternalCandidateDialogState extends State<_ExternalCandidateDialog> {
                               .hasMatch(v ?? '')) {
                         return 'Enter a valid email';
                       }
+                      if (v != null &&
+                          v.trim().isNotEmpty &&
+                          [
+                            'cgpa',
+                            'tenth',
+                            'twelfth',
+                            'diploma',
+                            'graduation_year',
+                            'current_semester',
+                            'active_backlogs',
+                            'historical_backlogs',
+                          ].contains(entry.key)) {
+                        final number = num.tryParse(v);
+                        final maximum =
+                            ['tenth', 'twelfth', 'diploma'].contains(entry.key)
+                            ? 100
+                            : entry.key == 'cgpa'
+                            ? 10
+                            : entry.key == 'current_semester'
+                            ? 20
+                            : entry.key == 'graduation_year'
+                            ? 2100
+                            : 100;
+                        if (number == null ||
+                            !number.isFinite ||
+                            number < 0 ||
+                            number > maximum) {
+                          return 'Enter a number from 0 to $maximum';
+                        }
+                      }
                       return null;
                     },
                   ),
                 ),
+              ExpansionTile(
+                title: const Text('Semester-wise academic results'),
+                subtitle: const Text('SGPA and cumulative CGPA · 0–10'),
+                children: [
+                  for (var n = 1; n <= 20; n++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: [
+                          for (final metric in ['sgpa', 'cgpa'])
+                            SizedBox(
+                              width: 220,
+                              child: TextFormField(
+                                controller: fields['semester_${n}_$metric'],
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText:
+                                      'Semester $n · ${metric.toUpperCase()}',
+                                ),
+                                validator: (v) {
+                                  if (v == null || v.trim().isEmpty) {
+                                    return null;
+                                  }
+                                  final value = num.tryParse(v);
+                                  return value == null ||
+                                          !value.isFinite ||
+                                          value < 0 ||
+                                          value > 10
+                                      ? 'Enter a value from 0 to 10'
+                                      : null;
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
               if (error != null)
                 Text(error!, style: const TextStyle(color: Colors.red)),
             ],

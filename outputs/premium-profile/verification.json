@@ -1,0 +1,51 @@
+{
+  "screenshots": [
+    {
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile\\desktop.png",
+      "viewport": [
+        1672,
+        941
+      ],
+      "overflow": false
+    },
+    {
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile\\tablet.png",
+      "viewport": [
+        1024,
+        1000
+      ],
+      "overflow": false
+    },
+    {
+      "path": "C:\\Indian Servers\\PlacementOfficer\\outputs\\premium-profile\\mobile.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "overflow": false
+    }
+  ],
+  "console_errors": [],
+  "api_errors": [],
+  "live_semesters": 8,
+  "live_degrees": 1,
+  "interaction_checks": [
+    {
+      "action": "sharing requires an authorized link",
+      "passed": true
+    },
+    {
+      "action": "authorized own-profile export downloads",
+      "passed": true
+    },
+    {
+      "action": "semester selector switches the current semester",
+      "clicked": true
+    },
+    {
+      "action": "overview does not load detailed academic records",
+      "passed": true
+    }
+  ],
+  "route": "http://localhost:5188/#/students/faaf5daa-5e83-4b31-8311-eeab00f24306?tab=academics&section=academic-overview"
+}
