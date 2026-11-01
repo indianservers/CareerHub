@@ -135,7 +135,8 @@ async def conflicts(session,actor,starts,ends,resources,coordinator=None,exclude
     # An HR person may have several employer associations; compare identity,
     # not just the contact row, when preventing double bookings.
     target_event=await session.get(CalendarEvent,exclude) if exclude else None
-    target_drive=await session.get(Drive,drive_id) if drive_id else None
+    target_drive_id=drive_id or (target_event.drive_id if target_event else None)
+    target_drive=await session.get(Drive,target_drive_id) if target_drive_id else None
     target_hr=hr_contact_id or (target_event.hr_contact_id if target_event else None) or (target_drive.hr_contact_id if target_drive else None)
     drive_rows=(await session.scalars(select(Drive).where(Drive.institution_id==actor.institution_id,Drive.id.in_([row.drive_id for row in candidates if row.drive_id])))).all() if candidates else []
     drive_hr={row.id:row.hr_contact_id for row in drive_rows}

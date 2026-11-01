@@ -83,6 +83,19 @@ Future<bool> companyEditor(BuildContext context, dynamic initial) async {
     initial == null ? 'Add company' : 'Edit company',
     [
       ...companyOperationFields,
+      const FieldSpec('description', 'Description', type: 'multiline'),
+      const FieldSpec('contact_email', 'Company email'),
+      const FieldSpec('contact_phone', 'Company phone'),
+      const FieldSpec('city', 'City'),
+      const FieldSpec('state', 'State / province'),
+      const FieldSpec('country', 'Country'),
+      const FieldSpec('postal_code', 'Postal / ZIP code'),
+      const FieldSpec('address', 'Address / locations', type: 'multiline'),
+      const FieldSpec('hiring_status', 'Hiring status', options: {
+        'active_hiring': 'Active hiring', 'closed': 'Closed', 'unknown': 'Not recorded',
+      }),
+      const FieldSpec('tags', 'Tags (comma separated)'),
+      const FieldSpec('notes', 'Notes', type: 'multiline'),
       FieldSpec(
         'relationship_owner_id',
         'Relationship owner',

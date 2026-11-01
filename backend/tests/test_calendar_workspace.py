@@ -91,8 +91,9 @@ async def test_calendar_series_atomic_replay_and_occurrence_exception(client):
 async def test_calendar_half_open_ranges_overnight_and_pagination(client):
     drive,_=await setup(client)
     night=START.replace(hour=23)
+    contacts=[await post(client,ROOT+'/companies/'+drive['company_id']+'/contacts',{'full_name':f'Overnight recruiter {i}','official_email':f'night{i}@example.invalid'}) for i in range(3)]
     for i in range(3):
-        await post(client,ROOT+'/calendar',event(drive,night+timedelta(minutes=10*i),ends_at=(night+timedelta(hours=2)).isoformat()))
+        await post(client,ROOT+'/calendar',event(drive,night+timedelta(minutes=10*i),ends_at=(night+timedelta(hours=2)).isoformat(),hr_contact_id=contacts[i]['id']))
     params={'date_from':night.replace(hour=0).isoformat(),'date_to':(night.replace(hour=0)+timedelta(days=1)).isoformat(),'size':2}
     page=(await client.get(ROOT+'/calendar',params=params)).json()
     assert len(page['items'])==2 and page['truncated'] is True and page['total']==3
@@ -222,3 +223,13 @@ async def test_calendar_oauth_state_actor_binding_and_no_token_exposure(client,t
     assert completed=={'connected':True}
     status=(await client.get('/api/v1/operations/calendar-connections')).text
     assert 'refresh-secret' not in status and 'access-secret' not in status
+
+
+async def test_calendar_prevents_hr_double_booking_but_allows_other_hr(client):
+    await sign_in(client)
+    company,h1,h2,_,drive,_=await recruiting_setup(client)
+    first=await post(client,ROOT+'/calendar',event(drive))
+    collision=await client.post(ROOT+'/calendar',json=event(drive,title='Same recruiter other room'))
+    assert collision.status_code==409,collision.text
+    separate=await post(client,ROOT+'/calendar',event(drive,title='Separate recruiter',hr_contact_id=h2['id']))
+    assert separate['id']!=first['id']

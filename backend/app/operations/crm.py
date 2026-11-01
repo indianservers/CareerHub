@@ -55,8 +55,10 @@ async def present(session,actor,value):
     if not isinstance(value,dict):return value
     result={key:await present(session,actor,item) if isinstance(item,(dict,list)) else item for key,item in value.items()}
     aware=lambda item:item if item.tzinfo else item.replace(tzinfo=timezone.utc)
-    result['display_times']={key:aware(item).astimezone(zone).strftime('%d %b %Y, %I:%M %p') for key,item in value.items() if isinstance(item,datetime)}
-    result['local_times']={key:aware(item).astimezone(zone).strftime('%Y-%m-%dT%H:%M') for key,item in value.items() if isinstance(item,datetime)}
+    timestamps={key:item for key,item in value.items() if isinstance(item,datetime)}
+    if timestamps:
+        result['display_times']={key:aware(item).astimezone(zone).strftime('%d %b %Y, %I:%M %p') for key,item in timestamps.items()}
+        result['local_times']={key:aware(item).astimezone(zone).strftime('%Y-%m-%dT%H:%M') for key,item in timestamps.items()}
     return result
 
 @router.get('/time/resolve')
