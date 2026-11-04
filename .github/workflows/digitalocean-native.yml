@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      DATABASE_URL: postgresql+asyncpg://postgres:SyntheticCiDatabase9482@127.0.0.1:5432/campus_ci
-      TEST_DATABASE_URL: postgresql+asyncpg://postgres:SyntheticCiDatabase9482@127.0.0.1:5432/campus_ci
+      DATABASE_URL: postgresql+asyncpg://postgres:SyntheticCiDatabase9482@127.0.0.1:5432/placement_test
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:SyntheticCiDatabase9482@127.0.0.1:5432/placement_test
       JWT_SECRET: synthetic-ci-only-jwt-secret-with-at-least-32-characters
       ENVIRONMENT: test
     steps:
@@ -34,7 +34,7 @@ jobs:
           python -m unittest discover -s deployment_tests -v
           sudo systemctl start postgresql
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'SyntheticCiDatabase9482'"
-          sudo -u postgres createdb campus_ci
+          sudo -u postgres createdb placement_test
           python -m alembic -c backend/alembic.ini upgrade head
           python -m pytest backend/tests -q
   build:
