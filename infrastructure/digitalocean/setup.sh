@@ -68,7 +68,7 @@ Path('/etc/nginx/sites-available/campushub').write_text('server { listen 80; ser
 PY
 ln -sfn /etc/nginx/sites-available/campushub /etc/nginx/sites-enabled/campushub
 nginx -t
-systemctl reload nginx
+if systemctl is-active --quiet nginx; then systemctl reload nginx; else systemctl start nginx; fi
 certbot certonly --non-interactive --agree-tos --webroot -w /var/www/letsencrypt -d "$domain" -m "$email"
 python3 - "$SOURCE" "$domain" <<'PY'
 from pathlib import Path
@@ -80,7 +80,7 @@ install -d /etc/letsencrypt/renewal-hooks/deploy
 printf '#!/bin/sh\nnginx -t && systemctl reload nginx\n' > /etc/letsencrypt/renewal-hooks/deploy/campushub-nginx
 chmod 755 /etc/letsencrypt/renewal-hooks/deploy/campushub-nginx
 nginx -t
-systemctl reload nginx
+if systemctl is-active --quiet nginx; then systemctl reload nginx; else systemctl start nginx; fi
 systemctl daemon-reload
 systemctl enable campushub
 systemctl enable --now certbot.timer

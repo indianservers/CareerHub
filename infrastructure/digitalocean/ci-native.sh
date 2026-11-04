@@ -43,7 +43,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=ci.example.org' -ad
     -keyout /etc/letsencrypt/live/ci.example.org/privkey.pem -out /etc/letsencrypt/live/ci.example.org/fullchain.pem >/dev/null 2>&1
 sed 's/__DOMAIN__/ci.example.org/g' "$SOURCE/infrastructure/digitalocean/nginx.conf.template" > /etc/nginx/sites-enabled/campushub
 nginx -t
-systemctl reload nginx
+systemctl restart nginx
 curl --fail --silent --noproxy '*' --resolve ci.example.org:443:127.0.0.1 --cacert /etc/letsencrypt/live/ci.example.org/fullchain.pem https://ci.example.org/api/health
 curl --fail --silent --noproxy '*' --resolve ci.example.org:443:127.0.0.1 --cacert /etc/letsencrypt/live/ci.example.org/fullchain.pem https://ci.example.org/students >/tmp/campus-ci-deep-link.html
 cmp "$release/web/index.html" /tmp/campus-ci-deep-link.html
