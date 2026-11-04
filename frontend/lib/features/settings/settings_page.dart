@@ -205,6 +205,15 @@ class SettingsPage extends StatelessWidget {
           ),
         ]),
         DetailPane('Users', Icons.manage_accounts_outlined, [
+          if (api.can('users.write'))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: FilledButton.icon(
+                onPressed: () => context.go('/enrollment-approvals'),
+                icon: const Icon(Icons.how_to_reg),
+                label: const Text('Review student signup requests'),
+              ),
+            ),
           Panel(
             'Workspace users',
             trailing: TextButton.icon(

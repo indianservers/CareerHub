@@ -3,7 +3,7 @@ import asyncio, logging
 from datetime import timedelta
 from sqlalchemy import select,func,cast,String,or_
 from ..core import WorkerSession as Session
-from ..models import Student,now
+from ..models import Institution,Student,now
 from ..lifecycle.models import NotificationEvent
 from .models import MessageDelivery,MessageBatch,ChannelConfiguration,CommunicationConsent,MessageTemplate
 
@@ -33,6 +33,8 @@ async def process(session,limit=100):
     await process_outreach(session,min(limit,10))
     events=(await session.scalars(select(NotificationEvent).where(NotificationEvent.status.in_(['pending_provider','pending'])).order_by(NotificationEvent.created_at).limit(limit).with_for_update(skip_locked=True))).all()
     for event in events:
+        if await session.scalar(select(Institution.status).where(Institution.id==event.institution_id)) != 'active':
+            event.status='tenant_inactive';continue
         if event.event_type in {'offer.draft','offer.approved'}:
             event.status='internal_only';continue
         if event.event_type.startswith('offer.'):
@@ -83,6 +85,8 @@ async def process(session,limit=100):
     await session.flush()
     deliveries=(await session.scalars(select(MessageDelivery).where(MessageDelivery.outreach_draft_id.is_(None),MessageDelivery.status=='queued', (MessageDelivery.next_attempt_at.is_(None))|(MessageDelivery.next_attempt_at<=now())).order_by(MessageDelivery.created_at).limit(limit).with_for_update(skip_locked=True))).all()
     for delivery in deliveries:
+        if await session.scalar(select(Institution.status).where(Institution.id==delivery.institution_id)) != 'active':
+            delivery.status='suppressed';delivery.error_code='tenant_inactive';continue
         config=await session.scalar(select(ChannelConfiguration).where(ChannelConfiguration.institution_id==delivery.institution_id,ChannelConfiguration.channel==delivery.channel))
         consent=await session.scalar(select(CommunicationConsent).where(CommunicationConsent.institution_id==delivery.institution_id,CommunicationConsent.student_id==delivery.student_id,CommunicationConsent.channel==delivery.channel))
         if delivery.channel=='in_app':delivery.status='available';continue
@@ -139,6 +143,8 @@ async def process_external(session,limit=10):
     for _ in range(limit):
         row=await session.scalar(select(MessageDelivery).join(ChannelConfiguration,(ChannelConfiguration.institution_id==MessageDelivery.institution_id)&(ChannelConfiguration.channel==MessageDelivery.channel)).where(MessageDelivery.outreach_draft_id.is_(None),MessageDelivery.status=='queued',ChannelConfiguration.mode=='external',ChannelConfiguration.enabled.is_(True),(MessageDelivery.next_attempt_at.is_(None))|(MessageDelivery.next_attempt_at<=now())).order_by(MessageDelivery.created_at).limit(1).with_for_update(skip_locked=True,of=MessageDelivery))
         if not row:break
+        if await session.scalar(select(Institution.status).where(Institution.id==row.institution_id)) != 'active':
+            row.status='suppressed';row.error_code='tenant_inactive';await session.commit();continue
         consent=await session.scalar(select(CommunicationConsent).where(CommunicationConsent.institution_id==row.institution_id,CommunicationConsent.student_id==row.student_id,CommunicationConsent.channel==row.channel,CommunicationConsent.allowed.is_(True)))
         if not consent:row.status='suppressed';row.error_code='consent_required';await session.commit();continue
         student=await session.get(Student,row.student_id,populate_existing=True)

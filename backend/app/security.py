@@ -18,7 +18,7 @@ bearer = HTTPBearer(auto_error=False)
 ALL = {'outreach.send','outreach.approve','outreach.share','matching.run', 'matching.approve', 'matching.export', 'contacts.enrich', 'contacts.verify', 'students.read', 'students.write', 'students.archive', 'academics.write', 'companies.read',
        'companies.write', 'documents.read', 'documents.write', 'admin.write', 'users.write', 'audit.read', 'reports.read'}
 ROLES = {'officer': ALL, 'assistant': ALL - {'outreach.send','outreach.approve','outreach.share','matching.approve', 'matching.export', 'contacts.enrich', 'contacts.verify', 'students.archive', 'admin.write', 'users.write', 'audit.read', 'documents.read', 'academics.write'},
-         'student': {'self.read', 'self.write'}}
+         'student': {'self.read', 'self.write'}, 'platform_admin': {'platform.manage'}}
 
 
 def password_policy(value):
@@ -28,6 +28,9 @@ def password_policy(value):
 
 
 async def permissions(session, user):
+    from .models import Institution
+    if await session.scalar(select(Institution.status).where(Institution.id == user.institution_id)) != 'active':
+        return set()
     key=('permissions',user.id)
     if key not in session.info:
         session.info[key]=set((await session.scalars(select(Permission.name).join(RolePermission, RolePermission.permission_id == Permission.id)
@@ -42,8 +45,11 @@ def decode_access(token):
 
 async def live_session(session,user,record):
     if not user or not user.active or not record or record.revoked or record.user_id!=user.id:return False
+    from .models import Institution
+    institution = await session.get(Institution, user.institution_id, populate_existing=True)
+    if not institution or institution.status != 'active':return False
     allowed=await permissions(session,user)
-    staff=bool(allowed.intersection({'students.read','companies.read','admin.write','users.write'}))
+    staff=bool(allowed.intersection({'students.read','companies.read','admin.write','users.write','platform.manage'}))
     if staff and settings().require_staff_mfa and not record.mfa_verified:return False
     idle=settings().privileged_idle_minutes if staff else settings().student_idle_minutes
     if record.expires.replace(tzinfo=timezone.utc)<=now() or record.updated_at.replace(tzinfo=timezone.utc)<now()-timedelta(minutes=idle):return False
@@ -54,7 +60,9 @@ async def live_session(session,user,record):
 
 async def current(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer), session: AsyncSession = Depends(db)):
     if session.info.get('authenticated_actor') is not None:
-        user=session.info['authenticated_actor'];request.state.actor_id=user.id;return user
+        user=session.info['authenticated_actor'];request.state.actor_id=user.id
+        session.info['tenant_id']=user.institution_id
+        return user
     try:
         if not credentials:
             raise ValueError()
@@ -64,6 +72,8 @@ async def current(request: Request, credentials: HTTPAuthorizationCredentials | 
         if not await live_session(session,user,token_session):
             raise ValueError()
         request.state.actor_id=user.id
+        if not request.url.path.startswith('/api/auth/'):
+            session.info['tenant_id'] = user.institution_id
         return user
     except (jwt.PyJWTError, ValueError, KeyError):
         raise HTTPException(401, 'Session expired. Please sign in again')
@@ -88,9 +98,13 @@ def guard_origin(request: Request):
 
 
 async def issue(session, user, response: Response, family=None, remember=True, mfa_verified=False):
+    from .models import Institution
+    institution = await session.get(Institution, user.institution_id, populate_existing=True)
+    if not institution or institution.status != 'active':
+        raise HTTPException(403, 'Your college is not active. Contact the platform administrator.')
     raw = secrets.token_urlsafe(48)
     allowed=await permissions(session,user)
-    hours=settings().privileged_session_hours if allowed.intersection({'students.read','companies.read','admin.write','users.write'}) else 168
+    hours=settings().privileged_session_hours if allowed.intersection({'students.read','companies.read','admin.write','users.write','platform.manage'}) else 168
     first=await session.scalar(select(func.min(Refresh.created_at)).where(Refresh.family==family,Refresh.user_id==user.id)) if family else None
     expires=(first.replace(tzinfo=timezone.utc) if first else now())+timedelta(hours=hours)
     record = Refresh(user_id=user.id, digest=hashlib.sha256(raw.encode()).hexdigest(), family=family or str(uuid.uuid4()), expires=expires,mfa_verified=mfa_verified)

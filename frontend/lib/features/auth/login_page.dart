@@ -438,9 +438,9 @@ class _LoginPageState extends State<LoginPage> {
                 style: TextStyle(fontSize: 13),
               ),
             ),
-          const Text(
-            'Need access? Contact your placement administrator.',
-            style: TextStyle(fontSize: 14, height: 1.5, color: loginMuted),
+          TextButton(
+            onPressed: busy ? null : () => context.go('/signup'),
+            child: const Text('Register your college or join as a student'),
           ),
         ],
       ),

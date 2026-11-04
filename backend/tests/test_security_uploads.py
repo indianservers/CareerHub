@@ -28,11 +28,26 @@ async def test_nested_pdf_actions_and_disguised_extensions_are_rejected(tmp_path
         assert error.value.status_code==422
     assert not list(tmp_path.iterdir())
 
-async def test_production_document_upload_fails_closed_without_scanner(tmp_path,monkeypatch):
+async def test_production_document_upload_records_unscanned_without_scanner(tmp_path,monkeypatch):
     monkeypatch.setattr(settings(),'storage_path',str(tmp_path));monkeypatch.setattr(settings(),'environment','production');monkeypatch.setattr(settings(),'malware_scanner',None)
+    content=pdf()
+    key,size,digest,status=await store(UploadFile(io.BytesIO(content),filename='resume.pdf',headers=Headers({'content-type':'application/pdf'})))
+    assert status=='not_configured' and size==len(content)
+    assert (tmp_path/key).read_bytes()==content
+    assert len(digest)==64
+
+@pytest.mark.parametrize('result',[1,2,'timeout'])
+async def test_configured_scanner_still_rejects_detection_error_or_timeout(tmp_path,monkeypatch,result):
+    import subprocess
+    from types import SimpleNamespace
+    monkeypatch.setattr(settings(),'storage_path',str(tmp_path));monkeypatch.setattr(settings(),'environment','production');monkeypatch.setattr(settings(),'malware_scanner','synthetic-scanner')
+    def scan(*args,**kwargs):
+        if result=='timeout':raise subprocess.TimeoutExpired('synthetic-scanner',30)
+        return SimpleNamespace(returncode=result)
+    monkeypatch.setattr('backend.app.student360.documents.subprocess.run',scan)
     with pytest.raises(HTTPException)as error:
         await store(UploadFile(io.BytesIO(pdf()),filename='resume.pdf',headers=Headers({'content-type':'application/pdf'})))
-    assert error.value.status_code==503
+    assert error.value.status_code==422
     assert not list(tmp_path.iterdir())
 
 async def test_private_paths_and_workbook_container_boundaries(tmp_path,monkeypatch):

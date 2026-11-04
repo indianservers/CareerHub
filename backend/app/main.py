@@ -25,6 +25,7 @@ from sqlalchemy import select, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from .core import db, settings
 from .models import *
+from . import tenant_guards
 from .schemas import *
 from .security import current, require, permissions, hasher, issue, rotate, guard_origin, password_policy
 from .student360 import service as student_service
@@ -126,6 +127,8 @@ app.include_router(lifecycle_report_router)
 app.include_router(lifecycle_timeline_router)
 app.include_router(communication_router)
 app.include_router(mfa_router)
+from .onboarding import router as onboarding_router
+app.include_router(onboarding_router)
 app.include_router(custom_report_router)
 app.include_router(report_schedule_router)
 from .readiness import router as readiness_router
@@ -267,8 +270,11 @@ async def login(data: Login, request: Request, response: Response, session=Depen
                 user.locked_until = now() + timedelta(minutes=15)
             await session.commit()
         raise HTTPException(401, 'Invalid credentials or temporarily locked account')
+    institution = await session.get(Institution, user.institution_id)
+    if not institution or institution.status != 'active':
+        raise HTTPException(403, 'Your college is not active. Contact the platform administrator.')
     factor=await session.scalar(select(MFAFactor).where(MFAFactor.user_id==user.id))
-    staff=bool((await permissions(session,user)) & {'students.read','companies.read','admin.write','users.write'})
+    staff=bool((await permissions(session,user)) & {'students.read','companies.read','admin.write','users.write','platform.manage'})
     if factor and factor.enabled or settings().require_staff_mfa and staff:
         from .mfa import challenge
         return await challenge(session,user,data.remember)
@@ -303,7 +309,7 @@ async def logout(request: Request, response: Response, session=Depends(db)):
 async def me(user=Depends(current), session=Depends(db)):
     student = await session.scalar(select(Student).where(Student.user_id == user.id))
     institution = await session.get(Institution, user.institution_id)
-    return {**public(user, ('password_hash', 'failures', 'locked_until')), 'permissions': sorted(await permissions(session, user)),
+    return {**public(user, ('password_hash', 'failures', 'locked_until')), 'institution_name': institution.name, 'institution_code': institution.code, 'permissions': sorted(await permissions(session, user)),
             'student_id': student.id if student else None, 'editable_fields': institution.editable_fields,
             'ruhi_access': 'officer' in await student_service.role_names(session, user) and 'student' not in await student_service.role_names(session, user)}
 
@@ -737,8 +743,10 @@ async def update_user(id: str, data: UserUpdate, request: Request, user=Depends(
     if id == user.id:
         raise HTTPException(422, 'You cannot change your own administrative access')
     record = await scoped(session, User, id, user)
+    if 'platform.manage' in await permissions(session, record):
+        raise HTTPException(403, 'Platform administrator accounts require platform operator management')
     role = await session.scalar(select(Role).where(Role.name == data.role))
-    if not role:
+    if not role or data.role not in {'officer', 'assistant', 'student'}:
         raise HTTPException(422, 'Unknown role')
     linked_student = await session.scalar(select(Student.id).where(Student.user_id == id, Student.institution_id == user.institution_id))
     if data.role == 'student' and not linked_student:
@@ -755,7 +763,7 @@ async def update_user(id: str, data: UserUpdate, request: Request, user=Depends(
 @app.post('/api/users', status_code=201)
 async def add_user(data: UserInput, request: Request, user=Depends(require('users.write')), session=Depends(db)):
     role = await session.scalar(select(Role).where(Role.name == data.role))
-    if not role:
+    if not role or data.role not in {'officer', 'assistant', 'student'}:
         raise HTTPException(422, 'Invalid role')
     student = await scoped(session, Student, data.student_id, user) if data.student_id else None
     if data.role == 'student' and not student:

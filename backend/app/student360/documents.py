@@ -90,9 +90,6 @@ async def store(file, institution=None):
     path = folder / key
     path.write_bytes(content)
     scan_status = 'not_configured'
-    if settings().environment=='production'and not settings().malware_scanner:
-        path.unlink(missing_ok=True)
-        raise HTTPException(503,'Document scanning must be configured before accepting uploads')
     if settings().malware_scanner:
         try:
             result = subprocess.run([settings().malware_scanner, '--no-summary', str(path.resolve())], capture_output=True, timeout=30)

@@ -8,3 +8,7 @@ frontend/build/
 frontend/.dart_tool/
 frontend/.flutter-plugins-dependencies
 node_modules/
+/staging/
+/wheelhouse/
+/release.tar.gz
+/release.sha256

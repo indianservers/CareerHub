@@ -16,6 +16,10 @@ The original Your Institution workspace is separate from SYNTHETIC-QA and SYNTH-
 
 ## Implemented
 
+- Shared-domain college and student signup with email verification, approval queues,
+  platform college administration and stronger institution isolation. See
+  [multi-tenant upgrade and rollout](docs/MULTI_TENANT_UPGRADE.md).
+
 - Ruhi Bot and AI Resume Analyzer: student profile resume upload, officer review across 14 areas, saved version-aware reports and a bottom-right NLP chat assistant. Configure an LLM to enable generation; see [setup and boundaries](docs/RUHI_BOT.md).
 
 - Role-based authentication, institution isolation, rotating refresh sessions, field policies and audit history.
@@ -36,6 +40,8 @@ See the current [Phase 2.A eligibility and selection report](docs/PHASE_2A_COMPL
 The Phase 1.A recheck adds independent semesters for multiple degrees, dated academic gaps, a working Academic Review queue, computed semester summaries, searchable/sortable profile sections, readable relationship labels, current subject marks, detailed placement history, CSV target-sheet selection and CSV/XLSX export scope. Replacing certification evidence resets linked approvals.
 
 ## Fresh installation
+
+For a native GitHub-to-DigitalOcean deployment on a shared 1 GB Ubuntu Droplet, see [DigitalOcean native deployment](docs/DIGITALOCEAN_NATIVE.md). It includes GitHub-built releases, systemd/Nginx, a dedicated PostgreSQL cluster, migrations, private credentials and local encrypted backups. Live deployment is disabled until server details and GitHub secrets are configured. Production capacity still requires server-side acceptance.
 
 Install Python 3.12+, Flutter and PostgreSQL. Create a database/user, copy `.env.example` to `.env`, and set a private DB URL and random JWT secret of 32+ characters.
 
@@ -79,7 +85,7 @@ The PostgreSQL runner recreates only the dedicated `placement_test` schema. Live
 
 External email/WhatsApp delivery, recruiter portal and Phase 3 analytics/automation remain future work. Native layouts have widget coverage; Android packaging failed locally with a Gradle loopback error and iOS requires macOS. No device certification.
 
-PDF structure/active-content checks and private access are implemented; malware scanning requires configured `MALWARE_SCANNER` (none installed locally). Student workbook import accepts 10,000 rows; full Student 360 export accepts 1,000 students. Eligibility exports use separate jobs.
+PDF structure/active-content checks and private access are implemented. Malware scanning is optional in all environments: without `MALWARE_SCANNER`, accepted uploads are recorded as `not_configured`. This is the selected policy for the 1 GB Droplet; structural validation does not establish that a file is malware-free. If a scanner is configured, detections, errors and timeouts reject the upload. Student workbook import accepts 10,000 rows; full Student 360 export accepts 1,000 students. Eligibility exports use separate jobs.
 
 Before production configure HTTPS/secure cookies/exact CORS, least-privilege DB access, backups of DB and private files, shared rate limiting, durable workers and provider delivery. Password reset currently uses a development-only private outbox. No production deployment was performed.
 

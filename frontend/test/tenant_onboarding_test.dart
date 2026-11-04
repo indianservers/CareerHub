@@ -1,0 +1,166 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:placement_officer/main.dart' as app;
+import 'package:placement_officer/core/api/client.dart';
+
+class EnrollmentAdapter implements HttpClientAdapter {
+  final requests = <RequestOptions>[];
+  bool enabled = true;
+  @override
+  void close({bool force = false}) {}
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? stream,
+    Future<void>? cancel,
+  ) async {
+    requests.add(options);
+    dynamic result;
+    switch (options.path) {
+      case '/auth/onboarding/availability':
+        result = {'enabled': enabled};
+      case '/auth/onboarding/colleges':
+        result = [
+          {
+            'name': 'Same College',
+            'code': 'HYD',
+            'location': 'Hyderabad, Telangana',
+          },
+          {
+            'name': 'Same College',
+            'code': 'VJA',
+            'location': 'Vijayawada, Andhra Pradesh',
+          },
+        ];
+      case '/auth/onboarding/student-signup':
+        result = {
+          'receipt': 'private-status-receipt',
+          'message': 'Verify your email and await approval.',
+        };
+      case '/auth/onboarding/student-requests':
+        result = [
+          {
+            'id': 'request-1',
+            'name': 'Student One',
+            'email': 'one@example.com',
+            'college_name': 'Same College',
+            'college_code': 'HYD',
+            'location': 'Hyderabad',
+            'roll_number': 'R1',
+            'registration_number': 'REG1',
+          },
+        ];
+      default:
+        result = {'status': 'approved'};
+    }
+    return ResponseBody.fromString(
+      jsonEncode(result),
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+}
+
+void main() {
+  EnrollmentAdapter setup(WidgetTester tester) {
+    tester.view.physicalSize = const Size(1100, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    app.api = SessionController();
+    app.api.dio.interceptors.clear();
+    final adapter = EnrollmentAdapter();
+    app.api.dio.httpClientAdapter = adapter;
+    return adapter;
+  }
+
+  testWidgets(
+    'student selects the exact college and signup sends its code without an institution ID',
+    (tester) async {
+      final adapter = setup(tester);
+      await tester.pumpWidget(const MaterialApp(home: app.SignupPage()));
+      await tester.pumpAndSettle();
+      expect(find.text('Join Same College as a student'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'Same');
+      await tester.tap(find.text('Find my college'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hyderabad, Telangana'), findsOneWidget);
+      expect(find.text('Vijayawada, Andhra Pradesh'), findsOneWidget);
+      await tester.tap(find.text('Same College (VJA)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Join Same College as a student'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      for (final entry in [
+        'Student One',
+        'one@example.com',
+        'SecurePassword123!',
+        'R1',
+        'REG1',
+      ].indexed) {
+        await tester.enterText(fields.at(entry.$1), entry.$2);
+      }
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      final body =
+          adapter.requests
+                  .singleWhere((r) => r.path.endsWith('/student-signup'))
+                  .data
+              as Map;
+      expect(body['college_code'], 'VJA');
+      expect(body.containsKey('institution_id'), isFalse);
+      expect(find.text('private-status-receipt'), findsOneWidget);
+      expect(find.textContaining('Approval is required'), findsOneWidget);
+      expect(app.api.user, isNull);
+    },
+  );
+
+  testWidgets(
+    'college approval screen requires a review note before submission',
+    (tester) async {
+      final adapter = setup(tester);
+      app.api.user = {
+        'institution_name': 'Same College',
+        'permissions': ['users.write'],
+      };
+      await tester.pumpWidget(
+        const MaterialApp(home: app.EnrollmentApprovalsPage()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(
+        adapter.requests.where((r) => r.path.endsWith('/review')),
+        isEmpty,
+      );
+      await tester.enterText(
+        find.byType(TextFormField),
+        'Identity and official roster checked',
+      );
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      final body =
+          adapter.requests.singleWhere((r) => r.path.endsWith('/review')).data
+              as Map;
+      expect(body['decision'], 'approve');
+      expect(body['note'], 'Identity and official roster checked');
+    },
+  );
+
+  testWidgets('disabled signup displays closed enrollment', (tester) async {
+    final adapter = setup(tester)..enabled = false;
+    await tester.pumpWidget(const MaterialApp(home: app.SignupPage()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Signup is currently closed'), findsOneWidget);
+    expect(find.text('Register your college'), findsNothing);
+    expect(adapter.requests.length, 1);
+  });
+}

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
-from sqlalchemy import String, ForeignKey, UniqueConstraint, CheckConstraint, Numeric, JSON, DateTime, Uuid
+from sqlalchemy import String, ForeignKey, UniqueConstraint, CheckConstraint, Numeric, JSON, DateTime, Uuid, Index, func
 from sqlalchemy.orm import Mapped, mapped_column
 from .core import Base
 
@@ -20,6 +20,9 @@ class Institution(Record, Base):
     __tablename__ = 'institutions'
     name: Mapped[str] = mapped_column(String(200))
     code: Mapped[str] = mapped_column(String(40), unique=True)
+    status: Mapped[str] = mapped_column(String(24), default='active', server_default='active')
+    __table_args__ = (CheckConstraint("status IN ('active','suspended','closed')"),
+                      Index('uq_institution_code_ci', func.upper(code), unique=True))
     config: Mapped[dict] = mapped_column(JSON, default=dict)
     editable_fields: Mapped[list] = mapped_column(JSON, default=lambda: ['skills', 'certifications'])
 

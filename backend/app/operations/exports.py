@@ -40,7 +40,7 @@ async def run_export(id,bind):
             from ..grids.worker import run
             return await run(id,bind)
         actor=await session.get(User,job.actor_id)
-        if not actor or not actor.active or 'reports.read'not in await permissions(session,actor):
+        if not actor or not actor.active or actor.institution_id!=job.institution_id or 'reports.read'not in await permissions(session,actor):
             job.status='failed';job.error='Export permission is no longer available';await session.commit();return
         try:
             from .export_authorization import authorize

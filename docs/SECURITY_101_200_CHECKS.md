@@ -2,12 +2,14 @@
 
 Audit date: 30 October 2026. This records source review, implemented fixes and local tests. It is not production security certification.
 
+Deployment policy update, 4 November 2026: the owner selected uploads without malware scanning for the shared 1 GB Droplet. `MALWARE_SCANNER` is optional in production. Validated files retain `scan_status=not_configured` when it is unset. File size/type, active-PDF rejection, private storage and authorization checks remain. If configured, scanner errors/detections/timeouts still reject uploads. Six targeted upload regressions passed after this change; this does not certify files as malware-free or establish production capacity.
+
 ## Implemented changes
 
 - Server-bound JWT issuer/audience/session checks, privileged idle/absolute expiry, generic validation failures and safe request logs. Password bytes are preserved rather than silently trimmed.
 - Six distinct PostgreSQL service accounts; a truly read-only Student connection, narrowly allowed Student write connection, authentication, staff runtime, background worker and migration connections. Tenant/student row policies use short-lived server-minted opaque contexts. Portal credentials cannot manufacture another student's context. Production startup checks effective privileges, table ownership and enforced row security.
 - Protected ownership/storage fields rejected, country numbering-plan phone validation, request size/streaming/time limits, recovery throttling and strict origin/host policies.
-- Browser/API security headers, private path boundaries, active-PDF object rejection, fail-closed production malware scanning, workbook container limits and export retention cleanup.
+- Browser/API security headers, private path boundaries, active-PDF object rejection, optional malware scanning (configured scans fail closed), workbook container limits and export retention cleanup.
 - Academic GET endpoints no longer materialize search caches; authorized intake/edit/import transactions refresh those caches.
 
 ## Evidence and limits
@@ -133,7 +135,7 @@ Final measured results are recorded below. Earlier failed runs remain in ignored
 181. Fixed/tested: one-file limit; extension/signature/MIME/size checks; nested active PDF objects rejected. Existing photo decoding/limits retained.
 182. Reviewed: private inert storage, random names, protected download responses and restrictive content headers.
 183. Fixed/tested: resolved storage paths must stay within the private storage root.
-184. OPEN DEPLOYMENT GATE: configured scanner is invoked without shell with timeout; production rejects uploads when absent. No real scanner or malware-signature acceptance was available locally.
+184. OWNER-SELECTED POLICY (4 November 2026): scanner is optional; production accepts validated PDFs without it and records `not_configured`. Configured scanners execute without shell with timeout and reject detections/errors. No malware-free guarantee is established by PDF validation.
 185. Fixed/tested: workbook entry count/uncompressed size, traversal, encrypted/symlink/executable entries rejected.
 186. Reviewed/tested: row schemas, relationships, review/apply versions and atomic imports; no imported formulas are executed by Python.
 187. Reviewed/tested: export cells beginning with formula/control prefixes are escaped.
@@ -152,14 +154,14 @@ Final measured results are recorded below. Earlier failed runs remain in ignored
 197. Fixed/tested: Student cannot read private audit records; runtime audit/access/export/history tables are append-only in the separated profile. Migration/admin credentials still require operator protection and off-host audit retention.
 198. Fixed/reviewed: route templates replace raw-ID request paths; no request payload/SQL values in safe error logs. Authorized private exports still necessarily contain explicitly selected student information.
 199. Tested: Officer, Assistant, Student, anonymous and foreign-institution regressions, including real database credentials; not every state transition has every possible role/input permutation.
-200. Evidence below and retained failed runs distinguish retested fixes from open gates. Production release remains NOT READY until MFA, scanner, recovery delivery, deployment credentials/network/TLS, backup and ingress controls have acceptance evidence.
+200. Evidence below and retained failed runs distinguish retested fixes from open gates. Production release remains NOT READY until MFA, recovery delivery, deployment credentials/network/TLS, backup and ingress controls have acceptance evidence. Scanner acceptance is additionally required only if that optional integration is enabled.
 
 ## Provisioning and operations
 
 1. Migrate a new database with administrator-controlled setup credentials. Provision only against the intended database; the CLI changes PUBLIC privileges and table ownership.
 2. Store a restricted JSON password file outside the repository with keys runtime, auth, student_read, student_write, worker and migration, each a distinct random password of at least 32 characters. Inject DATABASE_ADMIN_URL privately; do not place secrets in shell arguments or committed files.
 3. Run `.venv/Scripts/python scripts/provision_database_roles.py --password-file <protected-file>`. The operation is transactional and prints role names/counts only.
-4. Configure DATABASE_URL for campus_runtime and all five service URLs from `.env.example`, ENVIRONMENT=production, exact HTTPS CORS/host lists, COOKIE_SECURE=true, scanner and trusted DB CA certificates. Bootstrap initial institution using the migration connection; never expose that command through HTTP.
+4. Configure DATABASE_URL for campus_runtime and all five service URLs from `.env.example`, ENVIRONMENT=production, exact HTTPS CORS/host lists, COOKIE_SECURE=true and trusted DB CA certificates. Leave MALWARE_SCANNER unset for the selected deployment policy. Bootstrap initial institution using the migration connection; never expose that command through HTTP.
 5. After future migrations, reapply the role provisioner to grant/restrict new tables and force their row policies. Production startup fails if credentials/Student table protection are unsafe. Verify every newly added table before release.
 6. Use `scripts/validate_security.py` for disposable PostgreSQL regressions. It never points tests at the working database and stops its own server in cleanup.
 

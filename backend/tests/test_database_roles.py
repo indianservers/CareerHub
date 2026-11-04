@@ -82,6 +82,12 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
             response=await client.get(path);assert response.status_code==200,(path,response.status_code,response.text[:200])
         assert (await client.get(f'/api/v1/students/{ident("peer")}/360')).status_code==404
         assert (await client.get(f'/api/v1/students/{ident("foreign")}/360')).status_code==404
+        # Applicants are private even to a directly connected student account.
+        reader=await asyncpg.connect(user=ROLES['student_read'],password=passwords['student_read'],host=url.host,port=url.port,database=url.database)
+        try:
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await reader.fetch('SELECT * FROM enrollment_requests')
+        finally:await reader.close()
         # Students may submit resumes; Ruhi itself is officer-only.
         from .test_ruhi import pdf
         response=await client.post(f'/api/v1/students/{ident("own")}/documents',
@@ -127,6 +133,23 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
         from backend.app.mfa import totp
         import time
         monkeypatch.setattr(settings(),'mfa_encryption_key',SecretStr(Fernet.generate_key().decode()))
+        # Exercise new college and student onboarding through actual auth/runtime
+        # credentials, not the test dependency override.
+        from .test_tenant_onboarding import test_college_approval_requires_platform_permission, verified, PREFIX, PASSWORD
+        monkeypatch.setattr(settings(),'onboarding_enabled',True)
+        monkeypatch.setattr(settings(),'onboarding_outbox',str(tmp_path/'enrollment'))
+        monkeypatch.setattr(settings(),'external_delivery_enabled',False)
+        await test_college_approval_requires_platform_permission(client)
+        row,_=await verified(client,email='service-student@example.com',code='NEW-CAMPUS')
+        response=await client.post(PREFIX+f"/student-requests/{row['id']}/review",json={'decision':'approve','note':'Official roster checked using service credentials'})
+        assert response.status_code==200,response.text
+        response=await client.post('/api/auth/login',json={'email':'service-student@example.com','password':PASSWORD})
+        assert response.status_code==200,response.text
+        client.headers['Authorization']='Bearer '+response.json()['access_token']
+        assert (await client.get('/api/me')).json()['institution_code']=='NEW-CAMPUS'
+        assert (await client.get(f'/api/students/{ident("own")}')).status_code==404
+        report['college_and_student_approval_through_service_roles']=True
+        await sign_in(client,'officer')
         monkeypatch.setattr(settings(),'require_staff_mfa',True)
         assert (await client.get('/api/me')).status_code==401
         response=await client.post('/api/auth/login',json={'email':'officer@test.local','password':'TestPassword123!'})

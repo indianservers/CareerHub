@@ -4,7 +4,7 @@ The authentication connection mints short-lived opaque contexts after checking
 the signed token against live account, permission and session records. Portal
 connections cannot mint contexts or select the context table themselves.
 """
-import hashlib,secrets,ssl
+import hashlib,secrets
 from contextlib import asynccontextmanager
 from datetime import timedelta,timezone
 from functools import lru_cache
@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import event,select,text
 from sqlalchemy.ext.asyncio import create_async_engine,async_sessionmaker
 from sqlalchemy.orm import Session as SyncSession
-from .core import settings
+from .core import settings,database_engine_options
 engines=[]
 
 async def verify_deployment_roles():
@@ -42,8 +42,7 @@ async def verify_deployment_roles():
 
 @lru_cache
 def factory(url,readonly=False):
-    arguments={'ssl':ssl.create_default_context()} if settings().environment=='production' else {}
-    engine=create_async_engine(url,pool_pre_ping=True,hide_parameters=True,connect_args=arguments)
+    engine=create_async_engine(url,**database_engine_options(url))
     engines.append(engine)
     return async_sessionmaker(engine,expire_on_commit=False,autoflush=not readonly)
 
@@ -82,7 +81,7 @@ async def request_session(request):
         if not await live_session(auth_session,user,refresh):
             raise HTTPException(401,'Session expired. Please sign in again')
         allowed=await permissions(auth_session,user)
-        staff=bool(allowed.intersection({'students.read','companies.read','admin.write','users.write'}))
+        staff=bool(allowed.intersection({'students.read','companies.read','admin.write','users.write','platform.manage'}))
         student_id=await auth_session.scalar(select(Student.id).where(Student.user_id==user.id,Student.institution_id==user.institution_id))
         nonce=secrets.token_urlsafe(48);digest=hashlib.sha256(nonce.encode()).hexdigest()
         await auth_session.execute(text('INSERT INTO portal_security.request_contexts (digest,institution_id,user_id,student_id,actor_kind,expires) VALUES (:digest,:institution,:user,:student,:kind,:expires)'),

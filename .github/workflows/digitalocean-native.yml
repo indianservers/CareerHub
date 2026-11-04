@@ -1,0 +1,130 @@
+name: Native DigitalOcean release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:SyntheticCiDatabase9482@127.0.0.1:5432/campus_ci
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:SyntheticCiDatabase9482@127.0.0.1:5432/campus_ci
+      JWT_SECRET: synthetic-ci-only-jwt-secret-with-at-least-32-characters
+      ENVIRONMENT: test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Python, shell and database checks
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y shellcheck postgresql-16
+          shellcheck infrastructure/digitalocean/*.sh
+          python -m pip install -r backend/requirements.lock.txt
+          python -m unittest discover -s deployment_tests -v
+          sudo systemctl start postgresql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'SyntheticCiDatabase9482'"
+          sudo -u postgres createdb campus_ci
+          python -m alembic -c backend/alembic.ini upgrade head
+          python -m pytest backend/tests -q
+  build:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install pinned Flutter SDK
+        run: |
+          git clone --depth 1 --branch 3.47.8 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Check and build same-origin frontend
+        working-directory: frontend
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build web --release --no-pub --dart-define=API_BASE_URL=/api
+      - name: Package prebuilt release and Linux Python wheels
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          mkdir -p staging/wheelhouse
+          python -m pip download --only-binary=:all: -r backend/requirements.lock.txt -d staging/wheelhouse
+          cp -R backend scripts infrastructure staging/
+          cp -R frontend/build/web staging/web
+          python -c 'import json,os,pathlib; pathlib.Path("staging/release.json").write_text(json.dumps({"commit":os.environ["COMMIT"],"target":"ubuntu-24.04-x86_64-python3.12","flutter":"3.47.8"}))'
+          tar -C staging -czf release.tar.gz backend scripts infrastructure web wheelhouse release.json
+          sha256sum release.tar.gz > release.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: campushub-${{ github.sha }}
+          path: |
+            release.tar.gz
+            release.sha256
+          retention-days: 7
+  native-integration:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: campushub-${{ github.sha }}
+      - name: Verify and exercise native deployment on disposable VM
+        env:
+          BOOTSTRAP_PASSWORD: SyntheticCiOfficer9482!
+        run: |
+          sha256sum -c release.sha256
+          mkdir staging
+          tar -xzf release.tar.gz -C staging
+          sudo env NATIVE_SMOKE_DISPOSABLE=true GITHUB_ACTIONS=true BOOTSTRAP_PASSWORD="$BOOTSTRAP_PASSWORD" bash staging/infrastructure/digitalocean/ci-native.sh
+  deploy:
+    needs: native-integration
+    # No live actions until configured; PRs never receive deployment access.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DO_DEPLOY_ENABLED == 'true'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: campushub-production
+      cancel-in-progress: false
+    env:
+      DO_HOST: ${{ secrets.DO_HOST }}
+      DO_USER: ${{ secrets.DO_USER }}
+      DO_PORT: ${{ secrets.DO_PORT || '22' }}
+      DO_SSH_KEY: ${{ secrets.DO_SSH_KEY }}
+      DO_KNOWN_HOSTS: ${{ secrets.DO_KNOWN_HOSTS }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: campushub-${{ github.sha }}
+      - name: Pin SSH identity and validate destination
+        run: |
+          [[ "$DO_HOST" =~ ^[A-Za-z0-9.-]+$ && "$DO_USER" =~ ^[a-z_][a-z0-9_-]*$ && "$DO_PORT" =~ ^[0-9]+$ ]]
+          test -n "$DO_SSH_KEY" && test -n "$DO_KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DO_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$DO_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+      - name: Upload verified artifact and apply release
+        run: |
+          sha256sum -c release.sha256
+          digest=$(sha256sum release.tar.gz | cut -d ' ' -f 1)
+          scp -P "$DO_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes release.tar.gz "$DO_USER@$DO_HOST:/opt/campushub/incoming/$COMMIT.tar.gz"
+          ssh -p "$DO_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$DO_USER@$DO_HOST" "sudo -n /usr/local/sbin/campushub-release /opt/campushub/incoming/$COMMIT.tar.gz $COMMIT $digest"

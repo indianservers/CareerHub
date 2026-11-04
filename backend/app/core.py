@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     max_request_bytes: int = 12_000_000
     request_timeout_seconds: int = 120
     database_statement_timeout_ms: int = 60000
+    database_pool_size: int = Field(default=5, ge=1, le=20)
+    database_max_overflow: int = Field(default=10, ge=0, le=20)
+    database_pool_timeout: int = Field(default=30, ge=1, le=120)
     allowed_hosts: list[str] = ['localhost', '127.0.0.1', '[::1]', 'testserver']
     auth_database_url: str | None = None
     student_database_url: str | None = None
@@ -64,6 +67,8 @@ class Settings(BaseSettings):
     mfa_encryption_key: SecretStr | None = None
     require_staff_mfa: bool = False
     recovery_email_enabled: bool = False
+    onboarding_enabled: bool = False
+    onboarding_outbox: str = '.runtime/onboarding-outbox'
     outreach_demo: bool = False
     outreach_test_webhook_secret: SecretStr | None = None
     placement_matching_demo: bool = False
@@ -154,10 +159,20 @@ class Base(DeclarativeBase):
     pass
 
 
-_tls={'ssl':ssl.create_default_context()} if settings().environment=='production' else {}
-engine = create_async_engine(settings().database_url, pool_pre_ping=True,hide_parameters=True,connect_args=_tls)
+def database_engine_options(url):
+    config = settings()
+    options = {'pool_pre_ping': True, 'hide_parameters': True,
+               'connect_args': {'ssl': ssl.create_default_context()} if config.environment == 'production' else {}}
+    if url.startswith('postgresql'):
+        options.update(pool_size=config.database_pool_size,
+                       max_overflow=config.database_max_overflow,
+                       pool_timeout=config.database_pool_timeout)
+    return options
+
+
+engine = create_async_engine(settings().database_url, **database_engine_options(settings().database_url))
 Session = async_sessionmaker(engine, expire_on_commit=False)
-worker_engine=create_async_engine(settings().worker_database_url,pool_pre_ping=True,hide_parameters=True,connect_args=_tls) if settings().worker_database_url else engine
+worker_engine=create_async_engine(settings().worker_database_url,**database_engine_options(settings().worker_database_url)) if settings().worker_database_url else engine
 WorkerSession=async_sessionmaker(worker_engine,expire_on_commit=False)
 
 

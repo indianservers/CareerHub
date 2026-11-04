@@ -12,6 +12,7 @@ import 'package:trina_grid/trina_grid.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart' as branding_links;
 
 import 'core/api/client.dart';
 import 'core/api/platform.dart';
@@ -19,6 +20,7 @@ import 'core/api/platform.dart';
 part 'core/widgets/widgets.dart';
 part 'shared/import_column_mapper.dart';
 part 'features/auth/login_page.dart';
+part 'features/auth/onboarding_page.dart';
 part 'app/shell.dart';
 part 'shared/ruhi_launcher.dart';
 part 'features/placement/pool_workspace.dart';
@@ -113,6 +115,7 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
     router = GoRouter(
       refreshListenable: api,
       redirect: (_, state) {
+        if (state.uri.path == '/signup') return null;
         if (state.uri.path.startsWith('/public/calendar/') ||
             state.uri.path.startsWith('/public/pool/') ||
             state.uri.path.startsWith('/public/forms/')) {
@@ -126,6 +129,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
         }
         if (api.user == null) {
           return state.matchedLocation == '/login' ? null : '/login';
+        }
+        if (api.can('platform.manage') &&
+            state.uri.path != '/college-administration') {
+          return '/college-administration';
         }
         if (['/login', '/loading'].contains(state.matchedLocation)) {
           final destination = pendingLocation ?? '/';
@@ -165,6 +172,15 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
               const Scaffold(body: Center(child: CircularProgressIndicator())),
         ),
         GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+        GoRoute(path: '/signup', builder: (_, _) => const SignupPage()),
+        GoRoute(
+          path: '/college-administration',
+          builder: (_, _) => const EnrollmentApprovalsPage(platform: true),
+        ),
+        GoRoute(
+          path: '/enrollment-approvals',
+          builder: (_, _) => const EnrollmentApprovalsPage(),
+        ),
         ShellRoute(
           builder: (_, state, child) =>
               AppShell(path: state.uri.path, child: child),
@@ -759,7 +775,45 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
         Theme.of(context),
         MediaQuery.sizeOf(context).width,
       ),
-      child: child!,
+      child: Column(
+        children: [
+          Expanded(child: child!),
+          Material(
+            color: Colors.white,
+            child: SafeArea(
+              top: false,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: Color(0xFFE5EAF3))),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    const Text(
+                      'Developed by Indian Servers Pvt Ltd.',
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                    TextButton(
+                      onPressed: () => branding_links.launchUrl(
+                        Uri.parse('https://www.IndianServers.com'),
+                        mode: branding_links.LaunchMode.externalApplication,
+                      ),
+                      child: const Text('www.IndianServers.com'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
     theme: ThemeData(
       useMaterial3: true,

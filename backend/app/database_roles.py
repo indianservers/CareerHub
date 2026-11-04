@@ -9,7 +9,7 @@ from .core import Base
 ROLES={'runtime':'campus_runtime','auth':'campus_auth','student_read':'campus_student_read',
        'student_write':'campus_student_write','worker':'campus_worker','migration':'campus_migration'}
 GLOBAL={'roles','permissions','role_permissions'}
-AUTH_TABLES={'auth_request_budgets','user_mfa_factors','users','user_role_assignments','roles','permissions','role_permissions','refresh_sessions','password_resets'}
+AUTH_TABLES={'auth_request_budgets','user_mfa_factors','users','user_role_assignments','roles','permissions','role_permissions','refresh_sessions','password_resets','institutions','enrollment_requests'}
 PUBLIC_DATA={'institutions','campuses','departments','courses','academic_batches','specializations','grading_schemes','skill_catalog',
     'student_field_permissions','document_types','companies','company_job_openings','drive_job_roles','recruitment_drives',
     'drive_eligibility_rules','eligibility_rule_sets','eligibility_conditions','interview_rounds','calendar_resources',
@@ -111,6 +111,10 @@ async def provision(connection,passwords):
     for name,table in Base.metadata.tables.items():
         quoted=identifier(name);qualified='public.'+quoted
         await connection.execute(f'ALTER TABLE {qualified} OWNER TO campus_migration')
+        if name == 'enrollment_requests':
+            # Applicants contain password hashes and secret receipts. Auth only.
+            await connection.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON {qualified} TO campus_auth')
+            continue
         await connection.execute(f'GRANT SELECT ON {qualified} TO campus_runtime')
         if name not in {'password_resets','refresh_sessions','user_mfa_factors','auth_request_budgets'}:await connection.execute(f'GRANT SELECT ON {qualified} TO campus_worker')
         if name not in GLOBAL|{'audit_logs','export_audit_logs','document_access_logs','student_change_history','recruitment_audit_events','form_versions'}:await connection.execute(f'GRANT INSERT,UPDATE,DELETE ON {qualified} TO campus_runtime')
@@ -134,6 +138,8 @@ async def provision(connection,passwords):
             cols=','.join(identifier(col)for col in columns if col in table.c)
             await connection.execute(f'GRANT UPDATE({cols}) ON {qualified} TO campus_student_write')
         if name in AUTH_TABLES:await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
+        if name in {'institutions','users','students','user_role_assignments'}:
+            await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
         if name in POOL_GATEWAY - {'form_versions','recruitment_audit_events'}:await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
         if name == 'form_versions':await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
         if name == 'recruitment_audit_events':await connection.execute(f'GRANT SELECT,INSERT ON {qualified} TO campus_auth')
@@ -149,8 +155,8 @@ async def provision(connection,passwords):
         if not scoped:continue
         await connection.execute(f'ALTER TABLE {qualified} ENABLE ROW LEVEL SECURITY')
         await connection.execute(f'ALTER TABLE {qualified} FORCE ROW LEVEL SECURITY')
-        if name=='institutions':tenant='id=(SELECT institution_id FROM portal_security.context())'
-        elif 'institution_id'in table.c:tenant='institution_id=(SELECT institution_id FROM portal_security.context())'
+        if name=='institutions':tenant="id=(SELECT institution_id FROM portal_security.context()) AND status='active'"
+        elif 'institution_id'in table.c:tenant="institution_id=(SELECT institution_id FROM portal_security.context()) AND EXISTS(SELECT 1 FROM public.institutions i WHERE i.id=institution_id AND i.status='active')"
         else:tenant=f'EXISTS(SELECT 1 FROM public.users u WHERE u.id={quoted}.user_id)'
         predicate=f"({tenant}) AND ((SELECT actor_kind FROM portal_security.context())='staff' OR ({own_predicate(table)}))"
         if name=='student_offers':predicate+= " AND ((SELECT actor_kind FROM portal_security.context())='staff' OR (released_by IS NOT NULL AND status NOT IN ('draft','approved')))"

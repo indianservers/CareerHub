@@ -156,9 +156,12 @@ class WorkspaceRail extends StatelessWidget {
                             color: navy,
                           ),
                         ),
-                        const Text(
-                          'Institution workspace',
-                          style: TextStyle(fontSize: 10, color: muted),
+                        Text(
+                          api.user?['institution_name'] ??
+                              'Institution workspace',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10, color: muted),
                         ),
                       ],
                     ),

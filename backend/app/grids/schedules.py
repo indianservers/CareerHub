@@ -94,7 +94,7 @@ async def process_schedules(session,limit=10):
         try:
             actor=await session.get(User,schedule.user_id,populate_existing=True)
             session.info.pop(('permissions',schedule.user_id),None)
-            if not actor or not actor.active or 'reports.read' not in await permissions(session,actor):raise ValueError('permission_revoked')
+            if not actor or not actor.active or actor.institution_id!=schedule.institution_id or 'reports.read' not in await permissions(session,actor):raise ValueError('permission_revoked')
             report=ReportInput.model_validate(schedule.report)
             columns,rows,_=await materialize(session,actor,report)
             if report.format=='pdf' and (len(rows)>1000 or len(columns)>10):raise ValueError('pdf_limit_exceeded')

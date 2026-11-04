@@ -44,6 +44,8 @@ async def run():
         try:
             async with sessions() as session:
                 await process(session)
+                from .onboarding import process_delivery
+                await process_delivery(session)
                 from .pool.delivery import process as process_candidate_verification
                 await process_candidate_verification(session)
         except asyncio.CancelledError:raise
