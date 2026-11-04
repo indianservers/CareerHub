@@ -2507,13 +2507,14 @@ class _CRMWorkspaceState extends State<CRMWorkspace> {
             if (detail['next_follow_up'] != null)
               followCard(detail['next_follow_up'])
             else
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'No follow-up scheduled',
-                      style: TextStyle(fontSize: 12, color: crmMuted),
-                    ),
+                  const Text(
+                    'No follow-up scheduled',
+                    style: TextStyle(fontSize: 12, color: crmMuted),
                   ),
                   if (api.can('companies.write'))
                     TextButton(

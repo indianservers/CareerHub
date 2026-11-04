@@ -54,7 +54,7 @@ Map<String, String>? studentMasterOptions(
   } else {
     list = choices['lists']?[key];
   }
-  if (list == null || (list as List).isEmpty) return null;
+  if (list == null || ((list as List).isEmpty && key != 'state')) return null;
   return {
     for (final value in list) '$value': '$value',
     if (values[key] != null &&

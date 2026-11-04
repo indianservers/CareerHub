@@ -737,9 +737,11 @@ class ProfileJourneyEvent extends StatelessWidget {
                 children: [
                   const Icon(Icons.schedule, size: 13, color: profileMuted),
                   const SizedBox(width: 6),
-                  Text(
-                    localTime(row['at']),
-                    style: const TextStyle(color: profileMuted, fontSize: 11),
+                  Expanded(
+                    child: Text(
+                      localTime(row['at']),
+                      style: const TextStyle(color: profileMuted, fontSize: 11),
+                    ),
                   ),
                 ],
               ),

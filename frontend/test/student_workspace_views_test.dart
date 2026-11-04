@@ -94,7 +94,8 @@ void main() {
         }
         if (view == '360' && width > 1000) {
           expect(find.text('Contact details'), findsOneWidget);
-          expect(find.text('Previous interviews & results'), findsOneWidget);
+          expect(find.text('Placement summary'), findsOneWidget);
+          expect(find.text('View placements'), findsOneWidget);
         }
       });
     }

@@ -174,8 +174,9 @@ void main() {
     await tester.runAsync(() async {
       final image = await boundary.toImage();
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      await File('../.runtime/academic-filters-preview.png')
-          .writeAsBytes(bytes!.buffer.asUint8List());
+      final preview = File('../.runtime/academic-filters-preview.png');
+      await preview.parent.create(recursive: true);
+      await preview.writeAsBytes(bytes!.buffer.asUint8List());
     });
   });
 }
