@@ -11,6 +11,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   checks:
+    name: Backend checks (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -18,6 +23,7 @@ jobs:
       TEST_DATABASE_URL: postgresql+asyncpg://postgres:SyntheticCiDatabase9482@127.0.0.1:5432/placement_test
       JWT_SECRET: synthetic-ci-only-jwt-secret-with-at-least-32-characters
       ENVIRONMENT: test
+      TEST_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,9 +42,15 @@ jobs:
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'SyntheticCiDatabase9482'"
           sudo -u postgres createdb placement_test
           python -m alembic -c backend/alembic.ini upgrade head
-          python -m pytest backend/tests -q
+          python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          files = sorted(Path('backend/tests').glob('test_*.py'))
+          selected = files[int(os.environ['TEST_SHARD'])::4]
+          assert selected
+          subprocess.run([sys.executable, '-m', 'pytest', '-q', *map(str, selected)], check=True)
+          PY
   build:
-    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -94,7 +106,7 @@ jobs:
           tar -xzf release.tar.gz -C staging
           sudo env NATIVE_SMOKE_DISPOSABLE=true GITHUB_ACTIONS=true BOOTSTRAP_PASSWORD="$BOOTSTRAP_PASSWORD" bash staging/infrastructure/digitalocean/ci-native.sh
   deploy:
-    needs: native-integration
+    needs: [checks, native-integration]
     # No live actions until configured; PRs never receive deployment access.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DO_DEPLOY_ENABLED == 'true'
     environment: production
