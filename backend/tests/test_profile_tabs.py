@@ -8,7 +8,7 @@ BASE='/api/v1/students/'+ident('own')
 async def test_profile_tab_summary_uses_real_scoped_recruitment_records(client):
     await candidate(client)
     data=(await client.get(BASE+'/360')).json()
-    assert data['placement_summary']=={'applications':1,'interviews':0,'offers':0,'status':'applied'}
+    assert data['placement_summary']=={'applications':1,'interviews':0,'offers':0,'shortlisted':1,'status':'applied'}
     assert data['upcoming_activities']==[]
     await sign_in(client,'student')
     own=await client.get(BASE+'/360')

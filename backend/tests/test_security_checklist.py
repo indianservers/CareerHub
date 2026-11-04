@@ -72,6 +72,15 @@ async def test_api_role_denial_matrix_and_no_record_existence_leaks(client):
 
 async def test_all_nonpublic_api_operations_require_authentication(client):
     public = {'/api/health','/api/auth/mfa/verify','/api/auth/login','/api/auth/logout','/api/auth/refresh','/api/auth/reset-request','/api/auth/reset-password',
+                  # Signup is public; verification/status require high-entropy
+                  # secrets. Review queues and tenant management stay protected.
+                  '/api/auth/onboarding/availability',
+                  '/api/auth/onboarding/colleges',
+                  '/api/auth/onboarding/college-signup',
+                  '/api/auth/onboarding/student-signup',
+                  '/api/auth/onboarding/verify-email',
+                  '/api/auth/onboarding/status',
+                  '/api/auth/onboarding/resend-verification',
                   '/api/v1/communications/webhooks/whatsapp',
                       # Local fixture callback authenticates with bounded HMAC, never a user bearer.
                       '/api/v1/outreach/test-webhook',
