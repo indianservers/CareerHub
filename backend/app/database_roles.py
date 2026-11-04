@@ -164,6 +164,11 @@ async def provision(connection,passwords):
             ('portal_auth','campus_auth','true'),('portal_worker','campus_worker','true'),('portal_migration','campus_migration','true')]:
             await connection.execute(f'DROP POLICY IF EXISTS {identifier(policy)} ON {qualified}')
             await connection.execute(f'CREATE POLICY {identifier(policy)} ON {qualified} TO {roles} USING ({pred}) WITH CHECK ({pred})')
+    # Owners retain DDL/grant rights but can revoke their own DML privileges.
+    # The earlier blanket revocation must not prevent bootstrap/data migrations.
+    await connection.execute('GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO campus_migration')
+    await connection.execute('GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO campus_migration')
+    await connection.execute('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO campus_migration')
     # Read-only portal accounts cannot create temp objects or invoke arbitrary
     # owner functions, even through PUBLIC/inherited privileges.
     await connection.execute('ALTER ROLE campus_student_read SET default_transaction_read_only=on')
