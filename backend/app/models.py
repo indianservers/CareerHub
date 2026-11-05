@@ -229,3 +229,5 @@ from .matching import models as matching_models
 from .outreach import models as outreach_models
 from . import ruhi_models
 from .pool import models as pool_models
+
+from .storage import models as storage_models

@@ -1,0 +1,28 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/students/766ad3af-054a-419b-a68e-6af1d4a71d98".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/students/766ad3af-054a-419b-a68e-6af1d4a71d98
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			31 container ID: flt-semantic-node-6958, Description: CampusHub Placement Workspace S LOCAL QA Kaveri Institute of Science Institution workspace Search students, companies, drives, applications... Ctrl + K K Student Training & Placement Cell Breadcrumb navigation
+				32 button Toggle sidebar, ID: flt-semantic-node-6971
+				33 button Notifications, ID: flt-semantic-node-6972
+				34 button Settings, ID: flt-semantic-node-6973
+				35 button (collapsed) Account, ID: flt-semantic-node-6974, Secondary Actions: Expand
+				36 container flt-semantic-node-6969
+					37 button Dashboard, ID: flt-semantic-node-6960
+					38 button My profile, ID: flt-semantic-node-6961
+					39 button Opportunities, ID: flt-semantic-node-6962
+					40 button Applications, ID: flt-semantic-node-6963
+					41 button Scheduled Interviews, ID: flt-semantic-node-6964
+					42 button Offers & joining, ID: flt-semantic-node-6965
+					43 button Recent Pages, ID: flt-semantic-node-6966
+					44 button Settings, ID: flt-semantic-node-6968
+				45 button Sign out, ID: flt-semantic-node-6970
+				46 container flt-semantic-node-6975
+					47 button Go to dashboard, ID: flt-semantic-node-6976
+					48 text Details
+				49 container flt-semantic-node-7081
+					50 text Record not found
+					51 button Try again, ID: flt-semantic-node-7083
+			30 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 38 button My profile, ID: flt-semantic-node-6961

@@ -74,18 +74,23 @@ async def letter(id:UUID,request:Request,expected_version:int=Form(...),file:Upl
     row=await ops.get(session,Offer,str(id),actor,True)
     if row.status!='draft':raise HTTPException(409,'Upload official letters while the offer is draft')
     await ops.version(session,row,expected_version)
-    key,size,checksum,scan=await store(file, actor.institution_id)
+    application = await ops.get(session, Application, row.application_id, actor)
+    role = await ops.get(session, JobRole, application.job_role_id, actor)
+    drive = await ops.get(session, Drive, role.drive_id, actor)
+    if application.student_id != row.student_id:
+        raise HTTPException(409, 'Offer and application students do not match')
+    key,size,checksum,scan=await store(file, actor.institution_id, module='offers', record_type='offer', record_id=row.id, uploaded_by=actor.id, document_category='offer_letter', student_id=row.student_id, company_id=drive.company_id, placement_drive_id=drive.id, offer_id=row.id, operation_token=str(expected_version))
     try:
         number=(await session.scalar(select(func.max(OfferLetter.version)).where(OfferLetter.offer_id==row.id))or 0)+1
         document=OfferLetter(institution_id=actor.institution_id,offer_id=row.id,version=number,filename=Path(file.filename or 'offer.pdf').name[:200],storage_key=key,checksum=checksum,size_bytes=size,uploaded_by=actor.id)
         session.add(document);await session.flush();ops.audit(session,request,actor,'offer.letter',document,{'scan_status':scan});await session.commit()
     except Exception:
-        from ..drive_storage import remove
+        from ..storage.service import remove
         await remove(key, actor.institution_id);raise
     return {'id':document.id,'version':number,'record_version':row.record_version,'filename':document.filename}
 
 @router.get('/offers/{id}/letter')
-async def download_letter(id:UUID,request:Request,version:int|None=None,actor=Depends(current),session=Depends(db)):
+async def download_letter(id:UUID,request:Request,version:int|None=None,preview:bool=False,actor=Depends(current),session=Depends(db)):
     row=await svc.access(session,actor,Offer,str(id))
     allowed=await permissions(session,actor)
     if 'companies.read'in allowed and 'admin.write'not in allowed:raise HTTPException(403,'Official letters require officer access')
@@ -94,9 +99,9 @@ async def download_letter(id:UUID,request:Request,version:int|None=None,actor=De
     if version:query=query.where(OfferLetter.version==version)
     document=await session.scalar(query.order_by(OfferLetter.version.desc()).limit(1))
     if not document:raise HTTPException(404,'Offer letter unavailable')
-    ops.audit(session,request,actor,'offer.letter_download',document);await commit_access_audit(session)
-    from ..drive_storage import file_response
-    return await file_response(document.storage_key, actor.institution_id, document.filename)
+    ops.audit(session,request,actor,'offer.letter_preview' if preview else 'offer.letter_download',document);await commit_access_audit(session)
+    from ..storage.service import file_response
+    return await file_response(document.storage_key, actor.institution_id, document.filename, media_type='application/pdf', preview=preview)
 
 @router.post('/offers/{id}/view')
 async def viewed(id:UUID,request:Request,actor=Depends(current),session=Depends(db)):

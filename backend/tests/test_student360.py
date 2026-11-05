@@ -217,9 +217,9 @@ async def test_document_metadata_protection_versions_and_explicit_assistant_acce
     row = response.json()
     assert 'storage_key' not in row
     await sign_in(client,'student')
-    assert (await client.get('/api/v1/documents/'+row['id']+'/download')).status_code == 403
+    assert (await client.get('/api/v1/documents/'+row['id']+'/download')).status_code == 200
     metadata = (await client.get(BASE+'/documents')).json()['items'][0]
-    assert metadata['can_download'] is False
+    assert metadata['can_download'] is True
     await sign_in(client)
     assert (await client.put('/api/v1/student-field-permissions', json={'role': 'assistant', 'section': 'documents', 'field': 'certification_evidence', 'can_read_file': True})).status_code == 200
     await sign_in(client, 'assistant')

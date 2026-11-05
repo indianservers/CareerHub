@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 """Staff directory: live SQL academics, scoped aggregates and frozen selections."""
 import csv
 import hashlib
@@ -684,8 +685,8 @@ async def export(selection:DirectoryExport,request:Request,actor=Depends(require
         workbook=Workbook(write_only=True);sheet=workbook.create_sheet('Students');sheet.append(columns)
         for row in rows:sheet.append([float(row[key]) if isinstance(row.get(key),Decimal) else row[key] if isinstance(row.get(key),(int,float)) else safe(row.get(key)) for key in columns])
         binary=io.BytesIO();workbook.save(binary)
-        return StreamingResponse(iter([binary.getvalue()]),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="career-hub-students.xlsx"','X-Export-Count':str(len(rows))})
-    return StreamingResponse(iter([output.getvalue().encode('utf-8-sig')]),media_type='text/csv',headers={'Content-Disposition':'attachment; filename="career-hub-students.csv"','X-Export-Count':str(len(rows))})
+        return await storage_generated(StreamingResponse(iter([binary.getvalue()]),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="career-hub-students.xlsx"','X-Export-Count':str(len(rows))}), actor, 'exports')
+    return await storage_generated(StreamingResponse(iter([output.getvalue().encode('utf-8-sig')]),media_type='text/csv',headers={'Content-Disposition':'attachment; filename="career-hub-students.csv"','X-Export-Count':str(len(rows))}), actor, 'exports')
 
 @router.post('/shortlist')
 async def shortlist(data:DirectoryShortlist,request:Request,actor=Depends(require('companies.write')),session=Depends(db)):
@@ -817,13 +818,14 @@ async def eligibility_explanation(student_id:UUID,rule_id:UUID,actor=Depends(req
 
 
 def export_job_public(job):
-    return {'id':job.id,'created_at':job.created_at,'expires_at':job.expires_at,**{key:value for key,value in job.payload.items() if key not in {'selection','content'}}}
+    return {'id':job.id,'created_at':job.created_at,'expires_at':job.expires_at,**{key:value for key,value in job.payload.items() if key not in {'selection','content','storage_key'}}}
 
 async def prepare_export_job(engine,job_id,actor_id,correlation_id):
     import base64
     from sqlalchemy.ext.asyncio import async_sessionmaker
     from types import SimpleNamespace
-    async with async_sessionmaker(engine,expire_on_commit=False)() as session:
+    from ..storage.sessions import BusinessSession
+    async with async_sessionmaker(engine,class_=BusinessSession,expire_on_commit=False)() as session:
         job=await session.get(GridToken,job_id)
         if not job:return
         try:
@@ -831,11 +833,10 @@ async def prepare_export_job(engine,job_id,actor_id,correlation_id):
             if not actor or not {'reports.read','students.read'}<=await permissions(session,actor):raise HTTPException(403,'Export access changed')
             spec=DirectoryExport(**job.payload['selection'])
             response=await export(spec,SimpleNamespace(state=SimpleNamespace(correlation_id=correlation_id)),actor,session)
-            content=bytearray()
-            async for chunk in response.body_iterator:
-                content.extend(chunk.encode() if isinstance(chunk,str) else chunk)
-                if len(content)>30_000_000:raise HTTPException(413,'Export exceeds 30 MB; narrow your selection')
-            job.payload={**job.payload,'status':'ready','content':base64.b64encode(content).decode(),'mime':response.media_type}
+            job.payload={**job.payload,'status':'ready','storage_key':'cf:'+response.headers['X-File-ID'],'mime':response.media_type}
+            from ..storage.service import bind
+            bind(session,job.payload['storage_key'],'exports','grid_tokens',job.id,actor.id,actor.institution_id)
+
         except Exception as error:
             await session.rollback()
             job=await session.get(GridToken,job_id)
@@ -881,5 +882,8 @@ async def download_export_job(id:UUID,actor=Depends(require('reports.read')),ses
             private=await svc.policies(session,actor)
             if any(rule.privacy=='confidential' for rule in private):
                 raise HTTPException(409,'Privacy policies may have changed; create a fresh export')
+    if job.payload.get('storage_key'):
+        from ..storage.service import file_response
+        return await file_response(job.payload['storage_key'],actor.institution_id,job.payload['filename'],job.payload['mime'])
     return StreamingResponse(iter([base64.b64decode(job.payload['content'])]),media_type=job.payload['mime'],headers={'Content-Disposition':'attachment; filename="'+job.payload['filename']+'"'})
 

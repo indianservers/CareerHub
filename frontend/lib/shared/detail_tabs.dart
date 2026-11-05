@@ -96,7 +96,8 @@ class _DetailTabbedPageState extends State<DetailTabbedPage> {
             pinned: true,
             delegate: _DetailTabsHeader(
               height:
-                  52 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.7),
+                  (UiLayout.mobile(context) ? 48 : 52) *
+                  MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.7),
               child: CampusDetailTabs(
                 panes: widget.panes,
                 selected: active.label,
@@ -127,7 +128,12 @@ class _DetailTabbedPageState extends State<DetailTabbedPage> {
             ),
           ),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(inset, 16, inset, 24),
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              UiLayout.mobile(context) ? 10 : 16,
+              inset,
+              UiLayout.mobile(context) ? 16 : 24,
+            ),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

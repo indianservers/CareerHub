@@ -131,7 +131,9 @@ See [UI/UX checks 1–100](docs/UI_UX_100_CHECKS.md) and [security checks 101–
 
 See [Tabbed detail layouts](docs/TABBED_DETAIL_LAYOUTS.md) for Student 360, company/drive/settings tabs, navigation state, read-only Student profile rules, reference mockups and verification evidence.
 
-Google Drive document storage is available through Institution settings. See [Google Drive setup](docs/GOOGLE_DRIVE_STORAGE.md) for OAuth credentials, encrypted vault persistence and officer consent.
+College cloud storage is available under Settings → Files & Storage, managed only by that college’s placement officers. See [Cloud storage setup and verification](docs/CLOUD_FILE_STORAGE.md) for Google Drive, OneDrive, Box, Dropbox, private OAuth configuration and explicit legacy migration.
+
+New resumes and official offer letters always use the placement officer’s connected Google Drive account. See [Google Drive placement documents](docs/GOOGLE_DRIVE_STORAGE.md) for migration 0037, OAuth setup, ID-based folders, private previews, retained versions and administrator setup.
 
 ## Placement Intelligence and company fit
 
@@ -144,3 +146,19 @@ All file import workflows provide matching CSV/Excel templates: [Import template
 ## Recruitment calendar workspace
 
 Hourly day/week and resource views, private saved views, academic blackouts, dependency/buffer validation, reviewed batch interviews, recruiter booking links, readiness and live attendance, recurring activities, ICS transfer and optional Google/Outlook publication are documented in [Calendar workspace](docs/CALENDAR_WORKSPACE.md). Run `scripts/test_calendar_postgres.py` for isolated calendar/lifecycle PostgreSQL regressions.
+
+
+### Public College TPO trials
+
+`/signup` accepts College TPO applications only. Email verification and platform
+Super Admin approval are required before login. Approval creates a separate empty
+college with the existing tenant-scoped officer administrator role, never the
+platform administrator role. Its config records `subscription_status=trial` and
+`trial_started_at`; signup collects no payment and performs no automatic purchase.
+Trial expiry and billing are not implemented.
+
+Set `ONBOARDING_ENABLED=true` to accept applications (the default), and keep
+`STUDENT_ONBOARDING_ENABLED=false` to block public student applications at the API.
+Existing installations may override these defaults in their environment.
+Production signup requires configured verification email delivery. The platform
+approval screen also supports suspension/closure of a college's access.

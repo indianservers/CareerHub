@@ -19,7 +19,7 @@ from cryptography.fernet import Fernet
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse, Response, FileResponse
 from pydantic import BaseModel, Field
-from .core import settings
+from .core import settings, db
 from .private_files import private_path
 from .security import require
 
@@ -105,8 +105,13 @@ async def token(connection):
     return response.json()['access_token']
 
 
+async def storage_officer(actor=Depends(require('admin.write')), session=Depends(db)):
+    from .storage.router import officer
+    return await officer(actor,session)
+
+
 @router.get('')
-async def status(actor=Depends(require('admin.write'))):
+async def status(actor=Depends(storage_officer)):
     has_connection = vault_path('connection-' + actor.institution_id).is_file()
     connection = load('connection-' + actor.institution_id) if configured() else None
     return {'configured': configured(), 'connected': bool(connection and connection.get('enabled')),
@@ -115,7 +120,7 @@ async def status(actor=Depends(require('admin.write'))):
 
 
 @router.post('/connect')
-async def connect(actor=Depends(require('admin.write'))):
+async def connect(actor=Depends(storage_officer)):
     if not configured():
         raise HTTPException(503, 'Configure Google Drive OAuth and encryption on the server first')
     attempt = uuid.uuid4().hex
@@ -132,7 +137,10 @@ async def connect(actor=Depends(require('admin.write'))):
 @router.get('/callback', response_class=HTMLResponse)
 async def callback(state: str = '', code: str = '', error: str = ''):
     if not re.fullmatch(r'[a-f0-9]{32}', state):
-        raise HTTPException(400, 'Invalid connection attempt')
+        # Keep already registered legacy callback URLs usable for the new
+        # account cards; the shared callback still validates its opaque state.
+        from .storage.router import callback as shared_callback
+        return await shared_callback('google_drive',state,code,error)
     pending = load('state-' + state)
     if not pending or pending['expires'] < time.time() or pending.get('code') or pending.get('error'):
         raise HTTPException(400, 'Connection attempt expired or already received')
@@ -150,7 +158,7 @@ class Complete(BaseModel):
 
 
 @router.post('/complete')
-async def complete(data: Complete, actor=Depends(require('admin.write'))):
+async def complete(data: Complete, actor=Depends(storage_officer)):
     if not configured():
         raise HTTPException(503, 'Google Drive server configuration is incomplete')
     name = 'state-' + data.attempt
@@ -187,56 +195,29 @@ async def complete(data: Complete, actor=Depends(require('admin.write'))):
                 'name': 'Placement Officer documents', 'mimeType': 'application/vnd.google-apps.folder'})).json()['id']
         save('connection-' + actor.institution_id, {'refresh_token': result['refresh_token'],
              'folder': folder, 'enabled': True, 'connected_by': actor.id})
+        from .storage.service import synchronize_legacy_connection
+        await synchronize_legacy_connection(actor.institution_id)
     finally:
         vault_path('claimed-' + data.attempt).unlink(missing_ok=True)
     return {'connected': True}
 
 
 @router.post('/disconnect')
-async def disconnect(actor=Depends(require('admin.write'))):
+async def disconnect(actor=Depends(storage_officer)):
     connection = load('connection-' + actor.institution_id)
     if connection:
         # Retain folder identity so reconnect cannot silently strand old files.
         connection['refresh_token'] = None
         connection['enabled'] = False
         save('connection-' + actor.institution_id, connection)
+        from .storage.service import synchronize_legacy_connection
+        await synchronize_legacy_connection(actor.institution_id)
     return {'connected': False}
 
 
 async def put(content, institution, filename, mime, subdirectory=''):
-    connection = load('connection-' + str(institution))
-    if connection and not configured():
-        raise HTTPException(503, 'Google Drive server configuration is incomplete')
-    if not connection:
-        key = str(uuid.uuid4()) + Path(filename).suffix
-        path = private_path(key, subdirectory)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content)
-        return key
-    if not connection.get('enabled'):
-        raise HTTPException(503, 'Reconnect the institution Google Drive before uploading files')
-    access = await token(connection)
-    boundary = uuid.uuid4().hex
-    metadata = json.dumps({'name': filename, 'parents': [connection['folder']]}).encode()
-    body = (f'--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'.encode() + metadata +
-            f'\r\n--{boundary}\r\nContent-Type: {mime}\r\n\r\n'.encode() + content + f'\r\n--{boundary}--\r\n'.encode())
-    remote = (await google('POST', 'https://www.googleapis.com/upload/drive/v3/files',
-        params={'uploadType': 'multipart', 'fields': 'id', 'supportsAllDrives': 'true'},
-        headers={'Authorization': 'Bearer ' + access, 'Content-Type': 'multipart/related; boundary=' + boundary},
-        content=body)).json()['id']
-    key = 'gd:' + uuid.uuid4().hex
-    try:
-        save('object-' + key[3:], {'institution': str(institution), 'file': remote,
-                                 'checksum': hashlib.sha256(content).hexdigest(), 'size': len(content)})
-    except Exception:
-        # A failed local metadata write must not knowingly leave an orphan.
-        try:
-            await google('DELETE', API + '/' + remote, headers={'Authorization': 'Bearer ' + access},
-                         params={'supportsAllDrives': 'true'})
-        except HTTPException:
-            pass
-        raise
-    return key
+    from .storage.service import put as shared_put
+    return await shared_put(content,institution,filename,mime,subdirectory)
 
 
 def remote_object(key, institution):

@@ -29,6 +29,9 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
     override=app.dependency_overrides.pop(db)
     try:
         report=await provision(admin,passwords)
+        # The fixture recreates tables after Alembic. Restore this migrated
+        # trigger to verify it also sees foreign parents hidden by runtime RLS.
+        await admin.execute("CREATE TRIGGER tenant_relationship_integrity BEFORE INSERT OR UPDATE ON public.students FOR EACH ROW EXECUTE FUNCTION public.tenant_relationship_guard('department_id','departments')")
         # Real password authentication, not trust authentication, for service roles.
         hba=directory/'pg_hba.conf'
         original=hba.read_text(encoding='utf-8')
@@ -46,6 +49,9 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
         for key,field in [('runtime','database_url'),('auth','auth_database_url'),('student_read','student_database_url'),
             ('student_write','student_write_database_url'),('worker','worker_database_url'),('migration','migration_database_url')]:
             monkeypatch.setattr(settings(),field,url.set(username=ROLES[key],password=passwords[key]).render_as_string(hide_password=False))
+        from backend.app.storage import service as storage_service
+        from .storage_support import real_sessions
+        monkeypatch.setattr(storage_service,'sessions',real_sessions)
         from backend.app.database_security import factory
         from backend.app import core
         from backend.app.operations import exports,crm
@@ -77,6 +83,21 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
                 report['unscoped_select_returns_only_own_student']=True
             report['prohibited_database_operations']=8
         finally:await reader.close()
+        from uuid import uuid4
+        foreign_department=uuid4()
+        await admin.execute("INSERT INTO departments(id,institution_id,name,code,created_at,updated_at) VALUES($1,$2,'Foreign Department','FOREIGN',now(),now())",foreign_department,ident('campus-b'))
+        staff_nonce=secrets.token_urlsafe(48)
+        await admin.execute("INSERT INTO portal_security.request_contexts VALUES($1,$2,$3,NULL,'staff',$4)",hashlib.sha256(staff_nonce.encode()).hexdigest(),ident('campus-a'),ident('officer'),now()+timedelta(minutes=2))
+        runtime=await asyncpg.connect(user=ROLES['runtime'],password=passwords['runtime'],host=url.host,port=url.port,database=url.database)
+        try:
+            async with runtime.transaction():
+                await runtime.execute("SELECT set_config('app.context_token',$1,true)",staff_nonce)
+                assert not await runtime.fetch('SELECT id FROM departments WHERE id=$1',foreign_department)
+                with pytest.raises(asyncpg.CheckViolationError):
+                    async with runtime.transaction():
+                        await runtime.execute("INSERT INTO students(id,institution_id,department_id,full_name,roll_number,registration_number,status,identity,created_at,updated_at) VALUES($1,$2,$3,'Forbidden','FOREIGN','FOREIGN','active','{}',now(),now())",uuid4(),ident('campus-a'),foreign_department)
+            report['sql_relationship_guard_sees_foreign_parents_hidden_by_rls']=True
+        finally:await runtime.close()
         await sign_in(client,'student')
         for path in ['/api/me','/api/catalog',f'/api/v1/students/{ident("own")}/360',f'/api/v1/students/{ident("own")}/academics']:
             response=await client.get(path);assert response.status_code==200,(path,response.status_code,response.text[:200])
@@ -87,12 +108,23 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
         try:
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
                 await reader.fetch('SELECT * FROM enrollment_requests')
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await reader.fetch('SELECT * FROM storage_connections')
         finally:await reader.close()
         # Students may submit resumes; Ruhi itself is officer-only.
         from .test_ruhi import pdf
         response=await client.post(f'/api/v1/students/{ident("own")}/documents',
             data={'document_type_code':'resume'},files={'file':('resume.pdf',pdf(),'application/pdf')})
         assert response.status_code==201,response.text
+        resume=response.json()
+        from .test_placement_documents import docx,DOCX
+        replacement=await client.post(f'/api/v1/students/{ident("own")}/documents/{resume["id"]}/versions',data={'expected_version':resume['record_version']},files={'file':('resume.docx',docx(),DOCX)})
+        assert replacement.status_code==201,replacement.text
+        preview=await client.get(f'/api/v1/documents/{resume["id"]}/download?preview=true')
+        assert preview.status_code==200 and 'Private resume text' in preview.json()['text']
+        certificate=await client.post(f'/api/v1/students/{ident("own")}/documents',data={'document_type_code':'certification_evidence'},files={'file':('certificate.pdf',pdf(),'application/pdf')})
+        assert certificate.status_code==201,certificate.text
+        assert (await client.get('/api/v1/documents/'+certificate.json()['id']+'/download')).status_code==200
         assert (await client.get('/api/v1/ruhi/resumes')).status_code==403
         import httpx
         from pydantic import SecretStr

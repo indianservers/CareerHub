@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 """College-scoped company and HR workspaces backed by the existing CRM entities."""
 import asyncio, csv, hashlib, io, json, logging
 from datetime import datetime, timedelta, timezone, time
@@ -527,7 +528,7 @@ async def export(kind:Literal['companies','contacts'],data:CRMExport,request:Req
         output=io.BytesIO();book.save(output);content=output.getvalue();mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     from ..models import Audit
     session.add(Audit(institution_id=actor.institution_id,actor_id=actor.id,action='crm.export',entity=kind,entity_id=str(__import__('uuid').uuid4()),correlation_id=request.state.correlation_id,summary={'count':len(rows),'fields':columns,'verified_only':data.query.verified_only,'query':data.query.model_dump(mode='json')}))
-    await session.commit();return Response(content,media_type=mime,headers={'Content-Disposition':f'attachment; filename="career-hub-{kind}.{data.format}"'})
+    await session.commit();return await storage_generated(Response(content,media_type=mime,headers={'Content-Disposition':f'attachment; filename="career-hub-{kind}.{data.format}"'}), actor, 'crm')
 
 @router.get('/{kind}/import/template')
 async def import_template(kind:Literal['companies','contacts'],format:Literal['csv','xlsx']='csv',actor=Depends(require('companies.write'))):

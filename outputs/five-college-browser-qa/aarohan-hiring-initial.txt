@@ -1,0 +1,70 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/hiring".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/hiring
+	1 container
+		52 text Loading content
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			3 container ID: flt-semantic-node-632, Description: CampusHub Placement Workspace S LOCAL QA Aarohan Institute of Technology Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+				4 button Toggle sidebar, ID: flt-semantic-node-644
+				5 button Notifications, ID: flt-semantic-node-645
+				6 button Settings, ID: flt-semantic-node-646
+				7 button (collapsed) Account, ID: flt-semantic-node-647, Secondary Actions: Expand
+				8 container flt-semantic-node-642
+					9 button Dashboard, ID: flt-semantic-node-634
+					10 button Recent Pages, ID: flt-semantic-node-635
+					11 container flt-semantic-node-637
+						53 button Students, ID: flt-semantic-node-2392
+						54 button External Students, ID: flt-semantic-node-2393
+						55 button Students, ID: flt-semantic-node-2394
+						56 button Manage Students, ID: flt-semantic-node-2395
+						57 button Add Student, ID: flt-semantic-node-2396
+						58 button Student Import / Export, ID: flt-semantic-node-2397
+						59 button Academics, ID: flt-semantic-node-2398
+						60 button Backlogs, ID: flt-semantic-node-2399
+						61 button Skills, ID: flt-semantic-node-2400
+						62 button Certifications, ID: flt-semantic-node-2401
+					22 button Companies & Contacts, ID: flt-semantic-node-638
+					51 container flt-semantic-node-639
+						63 button Hiring Drives, ID: flt-semantic-node-2402
+						64 button All hiring drives, ID: flt-semantic-node-2403
+						65 button Forms Dashboard, ID: flt-semantic-node-2404
+						66 button Calendar, ID: flt-semantic-node-2405
+					24 button Reports, ID: flt-semantic-node-640
+					25 button Settings, ID: flt-semantic-node-641
+				26 button Sign out, ID: flt-semantic-node-643
+				27 container flt-semantic-node-648
+					28 button Go to dashboard, ID: flt-semantic-node-649
+					67 text All hiring drives
+				68 container flt-semantic-node-2406
+					69 container Hiring Drives
+						70 text Hiring Drives
+					71 text Choose a drive type, then open a drive to manage its hiring process.
+					72 button (collapsed) Hiring tools Hiring tools ▾, ID: flt-semantic-node-2409, Secondary Actions: Expand
+					73 tab group flt-semantic-node-2410
+						74 tab (selected, settable, boolean) Description: Regular campus, Value: 1, ID: flt-semantic-node-2411
+						75 tab (selectable, settable, boolean) Description: Pool campus · multiple colleges, Value: 0, ID: flt-semantic-node-2412
+					76 container flt-semantic-node-2440
+						77 container Description: Recruitment drives Manage company visits, roles, eligibility and applications., ID: flt-semantic-node-2417
+							78 button Create drive, ID: flt-semantic-node-2418
+						79 container flt-semantic-node-2419
+							80 checkbox Description: All drives, Value: 1, ID: flt-semantic-node-2420
+							81 checkbox Description: Draft, Value: 0, ID: flt-semantic-node-2421
+							82 checkbox Description: Scheduled, Value: 0, ID: flt-semantic-node-2422
+							83 checkbox Description: Published, Value: 0, ID: flt-semantic-node-2423
+							84 checkbox Description: Applications Open, Value: 0, ID: flt-semantic-node-2424
+							85 checkbox Description: Applications Closed, Value: 0, ID: flt-semantic-node-2425
+							86 checkbox Description: In Progress, Value: 0, ID: flt-semantic-node-2426
+							87 checkbox Description: Completed, Value: 0, ID: flt-semantic-node-2427
+							88 checkbox Description: Cancelled, Value: 0, ID: flt-semantic-node-2428
+							89 checkbox Description: Archived, Value: 0, ID: flt-semantic-node-2429
+						90 container Description: Drives · 5 Page 1, ID: flt-semantic-node-2432
+							91 button Aarohan QA Campus Drive 05 2026-11-17T18:43:49.934490+00:00 · online Published Published, ID: flt-semantic-node-2433
+							92 button Aarohan QA Campus Drive 04 2026-11-16T18:43:49.934490+00:00 · on_campus Published Published, ID: flt-semantic-node-2434
+							93 button Aarohan QA Campus Drive 03 2026-11-15T18:43:49.934490+00:00 · hybrid Published Published, ID: flt-semantic-node-2435
+							94 button Aarohan QA Campus Drive 02 2026-11-14T18:43:49.934490+00:00 · online Published Published, ID: flt-semantic-node-2436
+							95 button Aarohan QA Campus Drive 01 2026-11-13T18:43:49.934490+00:00 · on_campus Published Published, ID: flt-semantic-node-2437
+							96 button (disabled) Previous page, ID: flt-semantic-node-2438
+							97 button (disabled) Next page, ID: flt-semantic-node-2439
+				48 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-654
+			49 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 69 container Hiring Drives

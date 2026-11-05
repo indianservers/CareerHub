@@ -37,12 +37,12 @@ async def run(id,bind):
                     await asyncio.to_thread(append)
                 job.progress_count=min(offset+1000,len(rows));await session.commit()
             if fmt=='xlsx':await asyncio.to_thread(book.save,path)
-            from ..drive_storage import put
+            from ..storage.service import put
             try:
                 key=await put(path.read_bytes(),job.institution_id,path.name,
-                    'text/csv' if path.suffix=='.csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','exports')
+                    'text/csv' if path.suffix=='.csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','exports',module='exports',record_type='export_job',record_id=job.id,uploaded_by=actor.id)
             finally:
                 path.unlink(missing_ok=True)
             job.storage_key=key;job.status='ready';job.row_count=len(rows);await session.commit()
-        except Exception:
-            await session.rollback();job=await session.get(ExportJob,id);job.status='failed';job.error='Grid export failed; verify authorization and source data';await session.commit()
+        except Exception as error:
+            await session.rollback();job=await session.get(ExportJob,id);job.status='failed';job.error=str(error.detail) if isinstance(error,__import__('fastapi').HTTPException) else 'Grid export failed; verify authorization and source data';await session.commit()

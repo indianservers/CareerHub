@@ -2088,6 +2088,16 @@ class _OfferWorkspaceState extends State<OfferWorkspace>
                     ),
                   for (final letter in detail['letters'])
                     ListTile(
+                      leading: detail['can_download_letter'] == true
+                          ? IconButton(
+                              tooltip: 'Preview private offer letter',
+                              icon: const Icon(Icons.visibility_outlined),
+                              onPressed: () => previewPrivateDocument(
+                                c,
+                                '$lifecycleRoot/offers/${row['id']}/letter?version=${letter['version']}',
+                              ),
+                            )
+                          : null,
                       title: Text(
                         'Letter version ${letter['version']} · ${letter['filename']}',
                       ),

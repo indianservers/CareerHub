@@ -71,7 +71,7 @@ async def download(id:uuid.UUID,actor=Depends(require('reports.read')),session=D
     row=await ops.get(session,ReportRun,str(id),actor)
     if row.user_id!=actor.id or row.expires.replace(tzinfo=timezone.utc)<now() or not row.file_key:raise HTTPException(404,'Report unavailable')
     await materialize(session,actor,ReportInput.model_validate(row.report))
-    from ..drive_storage import file_response
+    from ..storage.service import file_response
     import mimetypes
     mime=mimetypes.guess_type('report.'+row.format)[0] or 'application/octet-stream'
     return await file_response(row.file_key,actor.institution_id,'placement-report.'+row.format,mime)
@@ -91,6 +91,7 @@ async def process_schedules(session,limit=10):
         schedule.record_version+=1
         run=ReportRun(institution_id=schedule.institution_id,user_id=schedule.user_id,schedule_id=schedule.id,format=schedule.report['format'],report=schedule.report,expires=now()+timedelta(days=7))
         session.add(run);await session.commit()
+        run_id=run.id
         try:
             actor=await session.get(User,schedule.user_id,populate_existing=True)
             session.info.pop(('permissions',schedule.user_id),None)
@@ -100,8 +101,8 @@ async def process_schedules(session,limit=10):
             if report.format=='pdf' and (len(rows)>1000 or len(columns)>10):raise ValueError('pdf_limit_exceeded')
             content,mime=await asyncio.to_thread(make_file,columns,rows,report.format)
             key='scheduled-reports/'+run.id+'.'+report.format
-            from ..drive_storage import put
-            key=await put(content,actor.institution_id,'placement-report.'+report.format,mime)
+            from ..storage.service import put
+            key=await put(content,actor.institution_id,'placement-report.'+report.format,mime,module='reports',record_type='report_run',record_id=run.id,uploaded_by=actor.id)
             run.file_key=key;run.status='available';await session.commit()
             if schedule.email_owner:
                 from ..communications.providers import SMTPAdapter
@@ -112,15 +113,15 @@ async def process_schedules(session,limit=10):
                 run.status='email_submitting';await session.commit()
                 await SMTPAdapter().send(actor.email,'Scheduled report: '+schedule.name,'Your requested report is attached.',attachment=(content,mime,'placement-report.'+report.format),delivery_id=run.id)
                 run.status='email_submitted'
-        except Exception:
+        except Exception as error:
             await session.rollback()
-            run=await session.get(ReportRun,run.id)
-            run.error='generation_or_delivery_failed';run.status='reconciliation_required' if run.status=='email_submitting' else 'failed'
+            run=await session.get(ReportRun,run_id)
+            run.error=(str(error.detail)[:190] if isinstance(error,HTTPException) else 'generation_or_delivery_failed');run.status='reconciliation_required' if run.status=='email_submitting' else 'failed'
         await session.commit();count+=1
     expired=(await session.scalars(select(ReportRun).where(ReportRun.expires<now(),ReportRun.file_key.is_not(None)).limit(100))).all()
     for run in expired:
         try:
-            from ..drive_storage import remove
+            from ..storage.service import remove
             await remove(run.file_key,run.institution_id)
         except (OSError,HTTPException):continue
         run.file_key=None

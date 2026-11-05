@@ -1,0 +1,247 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/students".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/students
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			3 container ID: flt-semantic-node-4313, Description: CampusHub Placement Workspace S LOCAL QA Sahyadri College of Engineering Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+				4 button Toggle sidebar, ID: flt-semantic-node-4325
+				5 button Notifications, ID: flt-semantic-node-4326
+				6 button Settings, ID: flt-semantic-node-4327
+				7 button (collapsed) Account, ID: flt-semantic-node-4328, Secondary Actions: Expand
+				8 container flt-semantic-node-4323
+					9 button Dashboard, ID: flt-semantic-node-4315
+					10 button Recent Pages, ID: flt-semantic-node-4316
+					11 container flt-semantic-node-4318
+						12 button Students, ID: flt-semantic-node-4412
+						13 button External Students, ID: flt-semantic-node-4413
+						14 button Students, ID: flt-semantic-node-4414
+						15 button Manage Students, ID: flt-semantic-node-4415
+						16 button Add Student, ID: flt-semantic-node-4416
+						17 button Student Import / Export, ID: flt-semantic-node-4417
+						18 button Academics, ID: flt-semantic-node-4418
+						19 button Backlogs, ID: flt-semantic-node-4419
+						20 button Skills, ID: flt-semantic-node-4420
+						21 button Certifications, ID: flt-semantic-node-4421
+					22 button Companies & Contacts, ID: flt-semantic-node-4319
+					23 button Hiring Drives, ID: flt-semantic-node-4320
+					24 button Reports, ID: flt-semantic-node-4321
+					25 button Settings, ID: flt-semantic-node-4322
+				26 button Sign out, ID: flt-semantic-node-4324
+				27 container flt-semantic-node-4329
+					28 button Go to dashboard, ID: flt-semantic-node-4330
+					29 text Students
+				30 container ID: flt-semantic-node-4423, Description: More student tools Student Directory Manage every student's academic and career journey in one place. More tools ▾ Overall institution totals Total Students 51 Active Students 51 Departments 2 Batches 1 Placement Ready 5
+					31 button Import, ID: flt-semantic-node-4424
+					32 button Export, ID: flt-semantic-node-4425
+					33 button Add Student, ID: flt-semantic-node-4426
+					34 container flt-semantic-node-4427
+						35 text field (settable) Search students
+						36 text Ctrl K
+						37 button (collapsed) Departments All departments, ID: flt-semantic-node-4430, Secondary Actions: Expand
+						38 button (collapsed) Batches All batches, ID: flt-semantic-node-4431, Secondary Actions: Expand
+						39 button (collapsed) Status All status, ID: flt-semantic-node-4432, Secondary Actions: Expand
+						40 button (collapsed) Programs All programs, ID: flt-semantic-node-4433, Secondary Actions: Expand
+						41 button Advanced filters (0), ID: flt-semantic-node-4434
+						42 button Save Search, ID: flt-semantic-node-4435
+						43 button Saved Views, ID: flt-semantic-node-4436
+						44 button Clear all, ID: flt-semantic-node-4437
+						45 button Export filtered results, ID: flt-semantic-node-4438
+						46 button 51 students · Directory tools, ID: flt-semantic-node-4439
+						47 container Description: Actions, ID: flt-semantic-node-4673
+							48 checkbox Description: Select all records on this page, Value: 0, ID: flt-semantic-node-4743
+							49 container Description: Student · sort entire result set Student, ID: flt-semantic-node-4744
+								50 button Filter Student, ID: flt-semantic-node-4745
+							51 container Description: Roll number · sort entire result set Roll number, ID: flt-semantic-node-4746
+								52 button Filter Roll number, ID: flt-semantic-node-4747
+							53 container flt-semantic-node-4734
+								54 container Description: Email · sort entire result set Email, ID: flt-semantic-node-4735
+									55 button Filter Email, ID: flt-semantic-node-4736
+								56 container Description: Mobile · sort entire result set Mobile, ID: flt-semantic-node-4737
+									57 button Filter Mobile, ID: flt-semantic-node-4738
+								58 container Description: Department · sort entire result set Department, ID: flt-semantic-node-4739
+									59 button Filter Department, ID: flt-semantic-node-4740
+								60 container Description: Student status · sort entire result set Student status, ID: flt-semantic-node-4741
+									61 button Filter Student status, ID: flt-semantic-node-4742
+							62 container flt-semantic-node-4821
+								63 container flt-semantic-node-4749
+									64 checkbox Description: Select Sahyadri QA Student 001, Value: 0, ID: flt-semantic-node-4751
+									65 button SQ Sahyadri QA Student 001 SAHYADRI-001 · CSE · 2027, ID: flt-semantic-node-4753
+									66 button QA001 QA001, ID: flt-semantic-node-4754
+								67 container flt-semantic-node-4755
+									68 checkbox Description: Select Sahyadri QA Student 002, Value: 0, ID: flt-semantic-node-4757
+									69 button SQ Sahyadri QA Student 002 SAHYADRI-002 · CSE · 2027, ID: flt-semantic-node-4759
+									70 button QA002 QA002, ID: flt-semantic-node-4760
+								71 container flt-semantic-node-4761
+									72 checkbox Description: Select Sahyadri QA Student 003, Value: 0, ID: flt-semantic-node-4763
+									73 button SQ Sahyadri QA Student 003 SAHYADRI-003 · ECE · 2027, ID: flt-semantic-node-4765
+									74 button QA003 QA003, ID: flt-semantic-node-4766
+								75 container flt-semantic-node-4767
+									76 checkbox Description: Select Sahyadri QA Student 004, Value: 0, ID: flt-semantic-node-4769
+									77 button SQ Sahyadri QA Student 004 SAHYADRI-004 · CSE · 2027, ID: flt-semantic-node-4771
+									78 button QA004 QA004, ID: flt-semantic-node-4772
+								79 container flt-semantic-node-4773
+									80 checkbox Description: Select Sahyadri QA Student 005, Value: 0, ID: flt-semantic-node-4775
+									81 button SQ Sahyadri QA Student 005 SAHYADRI-005 · CSE · 2027, ID: flt-semantic-node-4777
+									82 button QA005 QA005, ID: flt-semantic-node-4778
+								83 container flt-semantic-node-4779
+									84 checkbox Description: Select Sahyadri QA Student 006, Value: 0, ID: flt-semantic-node-4781
+									85 button SQ Sahyadri QA Student 006 SAHYADRI-006 · ECE · 2027, ID: flt-semantic-node-4783
+									86 button QA006 QA006, ID: flt-semantic-node-4784
+								87 container flt-semantic-node-4785
+									88 checkbox Description: Select Sahyadri QA Student 007, Value: 0, ID: flt-semantic-node-4787
+									89 button SQ Sahyadri QA Student 007 SAHYADRI-007 · CSE · 2027, ID: flt-semantic-node-4789
+									90 button QA007 QA007, ID: flt-semantic-node-4790
+								91 container flt-semantic-node-4791
+									92 checkbox Description: Select Sahyadri QA Student 008, Value: 0, ID: flt-semantic-node-4793
+									93 button SQ Sahyadri QA Student 008 SAHYADRI-008 · CSE · 2027, ID: flt-semantic-node-4795
+									94 button QA008 QA008, ID: flt-semantic-node-4796
+								95 container flt-semantic-node-4797
+									96 checkbox Description: Select Sahyadri QA Student 009, Value: 0, ID: flt-semantic-node-4799
+									97 button SQ Sahyadri QA Student 009 SAHYADRI-009 · ECE · 2027, ID: flt-semantic-node-4801
+									98 button QA009 QA009, ID: flt-semantic-node-4802
+								99 container flt-semantic-node-4803
+									100 checkbox Description: Select Sahyadri QA Student 010, Value: 0, ID: flt-semantic-node-4805
+									101 button SQ Sahyadri QA Student 010 SAHYADRI-010 · CSE · 2027, ID: flt-semantic-node-4807
+									102 button QA010 QA010, ID: flt-semantic-node-4808
+								103 container flt-semantic-node-4809
+									104 checkbox Description: Select Sahyadri QA Student 011, Value: 0, ID: flt-semantic-node-4811
+									105 button SQ Sahyadri QA Student 011 SAHYADRI-011 · CSE · 2027, ID: flt-semantic-node-4813
+									106 button QA011 QA011, ID: flt-semantic-node-4814
+								107 container flt-semantic-node-4815
+									108 checkbox Description: Select Sahyadri QA Student 012, Value: 0, ID: flt-semantic-node-4817
+									109 button SQ Sahyadri QA Student 012 SAHYADRI-012 · ECE · 2027, ID: flt-semantic-node-4819
+									110 button QA012 QA012, ID: flt-semantic-node-4820
+							111 container flt-semantic-node-4674
+								112 container flt-semantic-node-4731
+									113 container flt-semantic-node-4676
+										114 button Not recorded —, ID: flt-semantic-node-4677
+										115 button Not recorded —, ID: flt-semantic-node-4678
+										116 button CSE CSE, ID: flt-semantic-node-4679
+										117 button Active, ID: flt-semantic-node-4680
+									118 container flt-semantic-node-4681
+										119 button Not recorded —, ID: flt-semantic-node-4682
+										120 button Not recorded —, ID: flt-semantic-node-4683
+										121 button CSE CSE, ID: flt-semantic-node-4684
+										122 button Active, ID: flt-semantic-node-4685
+									123 container flt-semantic-node-4686
+										124 button Not recorded —, ID: flt-semantic-node-4687
+										125 button Not recorded —, ID: flt-semantic-node-4688
+										126 button ECE ECE, ID: flt-semantic-node-4689
+										127 button Active, ID: flt-semantic-node-4690
+									128 container flt-semantic-node-4691
+										129 button Not recorded —, ID: flt-semantic-node-4692
+										130 button Not recorded —, ID: flt-semantic-node-4693
+										131 button CSE CSE, ID: flt-semantic-node-4694
+										132 button Active, ID: flt-semantic-node-4695
+									133 container flt-semantic-node-4696
+										134 button Not recorded —, ID: flt-semantic-node-4697
+										135 button Not recorded —, ID: flt-semantic-node-4698
+										136 button CSE CSE, ID: flt-semantic-node-4699
+										137 button Active, ID: flt-semantic-node-4700
+									138 container flt-semantic-node-4701
+										139 button Not recorded —, ID: flt-semantic-node-4702
+										140 button Not recorded —, ID: flt-semantic-node-4703
+										141 button ECE ECE, ID: flt-semantic-node-4704
+										142 button Active, ID: flt-semantic-node-4705
+									143 container flt-semantic-node-4706
+										144 button Not recorded —, ID: flt-semantic-node-4707
+										145 button Not recorded —, ID: flt-semantic-node-4708
+										146 button CSE CSE, ID: flt-semantic-node-4709
+										147 button Active, ID: flt-semantic-node-4710
+									148 container flt-semantic-node-4711
+										149 button Not recorded —, ID: flt-semantic-node-4712
+										150 button Not recorded —, ID: flt-semantic-node-4713
+										151 button CSE CSE, ID: flt-semantic-node-4714
+										152 button Active, ID: flt-semantic-node-4715
+									153 container flt-semantic-node-4716
+										154 button Not recorded —, ID: flt-semantic-node-4717
+										155 button Not recorded —, ID: flt-semantic-node-4718
+										156 button ECE ECE, ID: flt-semantic-node-4719
+										157 button Active, ID: flt-semantic-node-4720
+									158 container flt-semantic-node-4721
+										159 button Not recorded —, ID: flt-semantic-node-4722
+										160 button Not recorded —, ID: flt-semantic-node-4723
+										161 button CSE CSE, ID: flt-semantic-node-4724
+										162 button Active, ID: flt-semantic-node-4725
+									163 container flt-semantic-node-4726
+										164 button Not recorded —, ID: flt-semantic-node-4727
+										165 button Not recorded —, ID: flt-semantic-node-4728
+										166 button CSE CSE, ID: flt-semantic-node-4729
+										167 button Active, ID: flt-semantic-node-4730
+							168 container flt-semantic-node-4896
+								169 container Description: Record actions, ID: flt-semantic-node-4824
+									170 button View Student 360°, ID: flt-semantic-node-4825
+									171 button Edit Student, ID: flt-semantic-node-4826
+									172 button Communication, ID: flt-semantic-node-4827
+									173 button View Documents, ID: flt-semantic-node-4828
+									174 button (collapsed) More student actions, ID: flt-semantic-node-4829, Secondary Actions: Expand
+								175 container Description: Record actions, ID: flt-semantic-node-4830
+									176 button View Student 360°, ID: flt-semantic-node-4831
+									177 button Edit Student, ID: flt-semantic-node-4832
+									178 button Communication, ID: flt-semantic-node-4833
+									179 button View Documents, ID: flt-semantic-node-4834
+									180 button (collapsed) More student actions, ID: flt-semantic-node-4835, Secondary Actions: Expand
+								181 container Description: Record actions, ID: flt-semantic-node-4836
+									182 button View Student 360°, ID: flt-semantic-node-4837
+									183 button Edit Student, ID: flt-semantic-node-4838
+									184 button Communication, ID: flt-semantic-node-4839
+									185 button View Documents, ID: flt-semantic-node-4840
+									186 button (collapsed) More student actions, ID: flt-semantic-node-4841, Secondary Actions: Expand
+								187 container Description: Record actions, ID: flt-semantic-node-4842
+									188 button View Student 360°, ID: flt-semantic-node-4843
+									189 button Edit Student, ID: flt-semantic-node-4844
+									190 button Communication, ID: flt-semantic-node-4845
+									191 button View Documents, ID: flt-semantic-node-4846
+									192 button (collapsed) More student actions, ID: flt-semantic-node-4847, Secondary Actions: Expand
+								193 container Description: Record actions, ID: flt-semantic-node-4848
+									194 button View Student 360°, ID: flt-semantic-node-4849
+									195 button Edit Student, ID: flt-semantic-node-4850
+									196 button Communication, ID: flt-semantic-node-4851
+									197 button View Documents, ID: flt-semantic-node-4852
+									198 button (collapsed) More student actions, ID: flt-semantic-node-4853, Secondary Actions: Expand
+								199 container Description: Record actions, ID: flt-semantic-node-4854
+									200 button View Student 360°, ID: flt-semantic-node-4855
+									201 button Edit Student, ID: flt-semantic-node-4856
+									202 button Communication, ID: flt-semantic-node-4857
+									203 button View Documents, ID: flt-semantic-node-4858
+									204 button (collapsed) More student actions, ID: flt-semantic-node-4859, Secondary Actions: Expand
+								205 container Description: Record actions, ID: flt-semantic-node-4860
+									206 button View Student 360°, ID: flt-semantic-node-4861
+									207 button Edit Student, ID: flt-semantic-node-4862
+									208 button Communication, ID: flt-semantic-node-4863
+									209 button View Documents, ID: flt-semantic-node-4864
+									210 button (collapsed) More student actions, ID: flt-semantic-node-4865, Secondary Actions: Expand
+								211 container Description: Record actions, ID: flt-semantic-node-4866
+									212 button View Student 360°, ID: flt-semantic-node-4867
+									213 button Edit Student, ID: flt-semantic-node-4868
+									214 button Communication, ID: flt-semantic-node-4869
+									215 button View Documents, ID: flt-semantic-node-4870
+									216 button (collapsed) More student actions, ID: flt-semantic-node-4871, Secondary Actions: Expand
+								217 container Description: Record actions, ID: flt-semantic-node-4872
+									218 button View Student 360°, ID: flt-semantic-node-4873
+									219 button Edit Student, ID: flt-semantic-node-4874
+									220 button Communication, ID: flt-semantic-node-4875
+									221 button View Documents, ID: flt-semantic-node-4876
+									222 button (collapsed) More student actions, ID: flt-semantic-node-4877, Secondary Actions: Expand
+								223 container Description: Record actions, ID: flt-semantic-node-4878
+									224 button View Student 360°, ID: flt-semantic-node-4879
+									225 button Edit Student, ID: flt-semantic-node-4880
+									226 button Communication, ID: flt-semantic-node-4881
+									227 button View Documents, ID: flt-semantic-node-4882
+									228 button (collapsed) More student actions, ID: flt-semantic-node-4883, Secondary Actions: Expand
+								229 container Description: Record actions, ID: flt-semantic-node-4884
+									230 button View Student 360°, ID: flt-semantic-node-4885
+									231 button Edit Student, ID: flt-semantic-node-4886
+									232 button Communication, ID: flt-semantic-node-4887
+									233 button View Documents, ID: flt-semantic-node-4888
+									234 button (collapsed) More student actions, ID: flt-semantic-node-4889, Secondary Actions: Expand
+								235 button Record actions, ID: flt-semantic-node-4890
+						236 text Showing 1–25 of 51
+						237 text Rows
+						238 button (collapsed) 25, ID: flt-semantic-node-4669, Secondary Actions: Expand
+						239 button (disabled) Previous page, ID: flt-semantic-node-4670
+						240 text 1 / 3
+						241 button Next page, ID: flt-semantic-node-4672
+				242 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-4335
+			243 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 30 container ID: flt-semantic-node-4423, Description: More student tools Student Directory Manage every student's academic and career journey in one place. More tools ▾ Overall institution totals Total Students 51 Active Students 51 Departments 2 Batches 1 Placement Ready 5

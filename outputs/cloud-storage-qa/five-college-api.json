@@ -1,0 +1,60 @@
+{
+  "environment": "local only",
+  "providers_live_connected": false,
+  "colleges": [
+    {
+      "college": "LOCAL QA Aarohan Institute of Technology",
+      "institution_id": "08d4674a-896f-4966-819e-2770e36896d5",
+      "students": 52,
+      "drives": 5,
+      "configured_providers": [],
+      "connected_accounts": 0,
+      "officer_settings": 200,
+      "student_storage_denied": true
+    },
+    {
+      "college": "LOCAL QA Vedanta Engineering College",
+      "institution_id": "a4f73328-de12-4b4d-8998-8ef2960a274b",
+      "students": 52,
+      "drives": 5,
+      "configured_providers": [],
+      "connected_accounts": 0,
+      "officer_settings": 200,
+      "student_storage_denied": true
+    },
+    {
+      "college": "LOCAL QA Sahyadri College of Engineering",
+      "institution_id": "a8b11cee-2efc-42e1-a5c1-4c922d72c9fd",
+      "students": 52,
+      "drives": 5,
+      "configured_providers": [],
+      "connected_accounts": 0,
+      "officer_settings": 200,
+      "student_storage_denied": true
+    },
+    {
+      "college": "LOCAL QA Kaveri Institute of Science",
+      "institution_id": "26564573-5d3f-4169-81c3-614b85a7c38c",
+      "students": 52,
+      "drives": 5,
+      "configured_providers": [],
+      "connected_accounts": 0,
+      "officer_settings": 200,
+      "student_storage_denied": true
+    },
+    {
+      "college": "LOCAL QA Himalaya Technical University",
+      "institution_id": "fe40ba40-2889-4dad-88d9-80beebf33c9c",
+      "students": 52,
+      "drives": 5,
+      "configured_providers": [],
+      "connected_accounts": 0,
+      "officer_settings": 200,
+      "student_storage_denied": true
+    }
+  ],
+  "checks": 60,
+  "status": "passed",
+  "total_students": 260,
+  "total_drives": 25
+}

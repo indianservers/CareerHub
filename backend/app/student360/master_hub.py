@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 from typing import Literal
 """Reviewed, tenant-owned structured catalogs for assisted student entry."""
 import csv
@@ -239,4 +240,4 @@ async def export_catalog(kind:str,actor=Depends(require('admin.write')),session=
         sheet.append(values)
     for column in sheet.columns:sheet.column_dimensions[column[0].column_letter].width=26
     out=io.BytesIO();book.save(out)
-    return Response(out.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="{kind}-catalog.xlsx"'})
+    return await storage_generated(Response(out.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="{kind}-catalog.xlsx"'}), actor, 'exports')

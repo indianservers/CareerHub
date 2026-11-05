@@ -419,6 +419,8 @@ async def verify_record(id: UUID, section: str, record_id: UUID, request: Reques
 @router.delete('/students/{id}/{section}/{record_id}')
 async def archive_section(id: UUID, section: str, record_id: UUID, request: Request, expected_version: int = Query(..., ge=1),
         actor=Depends(current), session=Depends(db)):
+    if section == 'documents':
+        raise HTTPException(422, 'Use the confirmed document deletion action')
     owner = await svc.student(session, str(id), actor)
     if section not in REGISTRY or section in {'attempts', 'subjects', 'semesters', 'degrees', 'qualifications', 'academic-gaps'}:
         raise HTTPException(403, 'Academic history cannot be erased')

@@ -1,0 +1,94 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/
+	1 container
+		3 container Developed by Indian Servers Pvt Ltd.
+			4 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+				5 container ID: flt-semantic-node-4313, Description: CampusHub Placement Workspace S LOCAL QA Sahyadri College of Engineering Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+					6 button Toggle sidebar, ID: flt-semantic-node-4325
+					7 button Notifications, ID: flt-semantic-node-4326
+					8 button Settings, ID: flt-semantic-node-4327
+					9 button (collapsed) Account, ID: flt-semantic-node-4328, Secondary Actions: Expand
+					10 container flt-semantic-node-4323
+						11 button Dashboard, ID: flt-semantic-node-4315
+						12 button Recent Pages, ID: flt-semantic-node-4316
+						13 button Students, ID: flt-semantic-node-4318
+						14 button Companies & Contacts, ID: flt-semantic-node-4319
+						15 button Hiring Drives, ID: flt-semantic-node-4320
+						16 button Reports, ID: flt-semantic-node-4321
+						17 button Settings, ID: flt-semantic-node-4322
+					18 button Sign out, ID: flt-semantic-node-4324
+					19 container flt-semantic-node-4329
+						20 button Go to dashboard, ID: flt-semantic-node-4330
+						21 text Workspace
+					25 container flt-semantic-node-4338
+						26 text Good Morning, Placement Officer! 👋
+						27 text Here’s what’s happening in your placement workspace today.
+						28 checkbox Description: 5/11/2026, Value: 0, ID: flt-semantic-node-4341
+						29 button Refresh, ID: flt-semantic-node-4342
+						30 button Total Students 51 Registered in system, ID: flt-semantic-node-4343
+						31 button Active Drives 5 Ongoing recruitment drives, ID: flt-semantic-node-4344
+						32 button Students Placed 0 Successfully placed, ID: flt-semantic-node-4345
+						33 button Offers Released 0 Job offers released, ID: flt-semantic-node-4346
+						34 button Eligible Students 5 Meet criteria, ID: flt-semantic-node-4347
+						35 button Registered Companies 5 Partner companies, ID: flt-semantic-node-4348
+						36 button Open Applications 0 Pending review, ID: flt-semantic-node-4349
+						37 button Upcoming Interviews 0 Scheduled this week, ID: flt-semantic-node-4350
+						38 button Students Shortlisted 0 For next round, ID: flt-semantic-node-4351
+						39 button Students Not Placed 51 Need opportunities, ID: flt-semantic-node-4352
+						40 button Find Student, ID: flt-semantic-node-4353
+						41 button Check Eligibility, ID: flt-semantic-node-4354
+						42 button Create Drive, ID: flt-semantic-node-4355
+						43 button View Applications, ID: flt-semantic-node-4356
+						44 text Placement Operations
+						45 button View all, ID: flt-semantic-node-4358
+						46 text Recruitment Drives
+						47 text Student Applications
+						48 image flt-semantic-node-4364
+						49 text Placement Funnel
+						50 button View all, ID: flt-semantic-node-4366
+						51 text 51
+						52 text 5
+						53 text 0
+						54 text 0
+						55 text 0
+						56 text 0
+						57 text 0
+						58 text Registered
+						59 text Eligible
+						60 text Applied
+						61 text Shortlisted
+						62 text Interview
+						63 text Offers
+						64 text Placed
+						65 text Data Quality & Readiness
+						66 button View all, ID: flt-semantic-node-4382
+						67 progress indicator Description: 100, ID: flt-semantic-node-4383
+						68 text 100%
+						69 text Records Verified
+						70 container flt-semantic-node-4386
+							71 text Semester records
+							72 text Student profiles
+							73 text Eligibility criteria
+							74 text Placement readiness
+						75 text 0 semester records awaiting verification
+						76 text Students by Department
+						77 button View all, ID: flt-semantic-node-4393
+						78 container flt-semantic-node-4397
+							79 progress indicator Description: Sahyadri Electronics 17 33, Value: 33, ID: flt-semantic-node-4395
+							80 progress indicator Description: Sahyadri Computer Science 34 67, Value: 67, ID: flt-semantic-node-4396
+						81 text Recently Updated Students
+						82 button View all, ID: flt-semantic-node-4399
+						83 container flt-semantic-node-4404
+							84 button S Sahyadri QA Student 051 QA051, ID: flt-semantic-node-4401
+							85 button S Sahyadri QA Student 050 QA050, ID: flt-semantic-node-4402
+							86 button S Sahyadri QA Student 049 QA049, ID: flt-semantic-node-4403
+						87 text Recruiter Relationships
+						88 button View all, ID: flt-semantic-node-4406
+						89 container flt-semantic-node-4411
+							90 button Sahyadri QA Employer 05 Consulting Active Active, ID: flt-semantic-node-4408
+							91 button Sahyadri QA Employer 04 Cloud Active Active, ID: flt-semantic-node-4409
+							92 button Sahyadri QA Employer 03 Engineering Active Active, ID: flt-semantic-node-4410
+					23 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-4335
+				24 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 3 container Developed by Indian Servers Pvt Ltd.

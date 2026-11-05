@@ -16,6 +16,40 @@ class _LoginPageState extends State<LoginPage> {
   bool busy = false, obscure = true, remember = true;
   String? error;
   @override
+  void initState() {
+    super.initState();
+    if (kIsWeb) {
+      unawaited(
+        GoogleSignIn.prepare().then<void>((_) {}, onError: (Object _) {}),
+      );
+    }
+  }
+
+  Future<void> googleSignIn() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await api.loginWithGoogle(
+        remember: remember,
+        mfaCode: (challenge) => mfaCodeDialog(context, challenge),
+        recoveryCodes: (codes) => showMfaRecoveryCodes(context, codes),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => error = e is DioException
+              ? errorText(e)
+              : e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
   void dispose() {
     email.dispose();
     password.dispose();
@@ -374,6 +408,17 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: OutlinedButton.icon(
+              key: const ValueKey('google-sign-in'),
+              onPressed: busy ? null : googleSignIn,
+              icon: const Icon(Icons.account_circle_outlined),
+              label: const Text('Continue with Google'),
+            ),
+          ),
           if (!compact) ...[
             const SizedBox(height: 26),
             const Row(
@@ -440,7 +485,7 @@ class _LoginPageState extends State<LoginPage> {
             ),
           TextButton(
             onPressed: busy ? null : () => context.go('/signup'),
-            child: const Text('Register your college or join as a student'),
+            child: const Text('College TPO? Sign up for a trial'),
           ),
         ],
       ),

@@ -1,0 +1,46 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/opportunities".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/opportunities
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			31 container ID: flt-semantic-node-8223, Description: CampusHub Placement Workspace S LOCAL QA Himalaya Technical University Institution workspace Search students, companies, drives, applications... Ctrl + K H Student Training & Placement Cell Breadcrumb navigation
+				32 button Toggle sidebar, ID: flt-semantic-node-8236
+				33 button Notifications, ID: flt-semantic-node-8237
+				34 button Settings, ID: flt-semantic-node-8238
+				35 button (collapsed) Account, ID: flt-semantic-node-8239, Secondary Actions: Expand
+				36 container flt-semantic-node-8234
+					37 button Dashboard, ID: flt-semantic-node-8225
+					38 button My profile, ID: flt-semantic-node-8226
+					39 button Opportunities, ID: flt-semantic-node-8227
+					40 button Applications, ID: flt-semantic-node-8228
+					41 button Scheduled Interviews, ID: flt-semantic-node-8229
+					42 button Offers & joining, ID: flt-semantic-node-8230
+					43 button Recent Pages, ID: flt-semantic-node-8231
+					44 button Settings, ID: flt-semantic-node-8233
+				45 button Sign out, ID: flt-semantic-node-8235
+				46 container flt-semantic-node-8240
+					47 button Go to dashboard, ID: flt-semantic-node-8241
+					48 text Opportunities
+				49 container flt-semantic-node-8301
+					50 text Placement Opportunities Manage job opportunities, hiring drives and track recruitment progress.
+					51 text Published opportunities in your institution, before search filters. 5 Total Opportunities 5 Active Opportunities 0 Your Applications 0 Shortlisted 0 Offers Released
+					52 container flt-semantic-node-8277
+						53 checkbox Description: All Opportunities 5, Value: 1, ID: flt-semantic-node-8278
+						54 checkbox Description: Active 5, Value: 0, ID: flt-semantic-node-8279
+						55 checkbox Description: Upcoming 0, Value: 0, ID: flt-semantic-node-8280
+						56 checkbox Description: Closed 0, Value: 0, ID: flt-semantic-node-8281
+						57 button List, ID: flt-semantic-node-8282
+						58 button Kanban, ID: flt-semantic-node-8284
+						59 button Calendar, ID: flt-semantic-node-8286
+					60 container flt-semantic-node-8289
+						61 text field (settable) Search opportunities by title, company, role, location, skills...
+						62 button (collapsed) Companies All companies, ID: flt-semantic-node-8291, Secondary Actions: Expand
+						63 button (collapsed) Work location All work location, ID: flt-semantic-node-8292, Secondary Actions: Expand
+						64 button (collapsed) Drive mode All drive mode, ID: flt-semantic-node-8293, Secondary Actions: Expand
+						65 button (collapsed) Status All status, ID: flt-semantic-node-8294, Secondary Actions: Expand
+						66 button More Filters, ID: flt-semantic-node-8295
+					67 container ID: flt-semantic-node-8297, Description: Himalaya QA Campus Drive 05 - Business Analyst Himalaya QA Employer 05 Active INR 1000000 Annual Fixed Compensation Application Deadline 15/11/2026 00:14 Work Location Not recorded Work Arrangement Onsite Drive Mode Online Your Application Not applied Eligibility Eligible Company, Role & Eligibility Details Consulting · Location not recorded Synthetic local browser QA opening. This is not a real recruitment advertisement. Service agreement: None recorded Recruitment process: Annual variable compensation: INR 50000 Eligibility Criteria AND Class10 Percentage At least 70 Class12 Percentage At least 70 Degree Cgpa At least 7 Active Backlogs At most 0 Graduation Year In list [2027] Your Evaluation class10_percentage: 85.000 gte 70 class12_percentage: 85.000 gte 70 Eligible Recruitment Process Process not recorded Applications open: 04/11/2026 00:14 (local time)
+						68 button (collapsed) Opportunity actions, ID: flt-semantic-node-8302, Secondary Actions: Expand
+						69 button View Details, ID: flt-semantic-node-8303
+			30 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 39 button Opportunities, ID: flt-semantic-node-8227

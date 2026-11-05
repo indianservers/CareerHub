@@ -44,7 +44,8 @@ async def verify_deployment_roles():
 def factory(url,readonly=False):
     engine=create_async_engine(url,**database_engine_options(url))
     engines.append(engine)
-    return async_sessionmaker(engine,expire_on_commit=False,autoflush=not readonly)
+    from .storage.sessions import BusinessSession
+    return async_sessionmaker(engine,class_=BusinessSession,expire_on_commit=False,autoflush=not readonly)
 
 @event.listens_for(SyncSession,'after_begin')
 def install_context(session,transaction,connection):

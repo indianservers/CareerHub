@@ -13,6 +13,25 @@ class SettingsPage extends StatelessWidget {
         ),
       ],
       panes: [
+        if (api.can('students.read') ||
+            api.can('companies.read') ||
+            api.can('admin.write'))
+          DetailPane('Completion checklist', Icons.checklist_outlined, [
+            CollegeSetupChecklist(
+              key: ValueKey(
+                jsonEncode({
+                  'config': data['institution']['config'],
+                  'departments': data['departments'],
+                  'courses': data['courses'],
+                  'batches': data['batches'],
+                }),
+              ),
+            ),
+          ]),
+        if (api.user?['can_manage_storage'] == true)
+          DetailPane('Files & Storage', Icons.cloud_outlined, [
+            const FilesStoragePanel(),
+          ]),
         DetailPane('Institution', Icons.account_balance_outlined, [
           TextButton.icon(
             onPressed: () =>
@@ -20,7 +39,7 @@ class SettingsPage extends StatelessWidget {
             icon: const Icon(Icons.travel_explore),
             label: const Text('Company discovery integrations'),
           ),
-          const GoogleDriveStoragePanel(),
+
           const SizedBox(height: 16),
           Panel(
             'Institution identity',
@@ -94,6 +113,8 @@ class SettingsPage extends StatelessWidget {
           ),
         ]),
         DetailPane('Academics', Icons.school_outlined, [
+          CollegeAcademicYearPanel(onChanged: reload),
+          const SizedBox(height: 24),
           BranchSettings(
             config: Map<String, dynamic>.from(
               data['institution']['config'] ?? {},
@@ -331,161 +352,6 @@ class SettingsPage extends StatelessWidget {
           ),
         ]),
       ],
-    ),
-  );
-}
-
-class GoogleDriveStoragePanel extends StatefulWidget {
-  const GoogleDriveStoragePanel({super.key});
-  @override
-  State<GoogleDriveStoragePanel> createState() =>
-      _GoogleDriveStoragePanelState();
-}
-
-class _GoogleDriveStoragePanelState extends State<GoogleDriveStoragePanel> {
-  String? attempt;
-  String? authorizationUrl;
-  String? message;
-  bool busy = false;
-  int revision = 0;
-
-  Future<void> act(Future<void> Function() action) async {
-    setState(() {
-      busy = true;
-      message = null;
-    });
-    try {
-      await action();
-      if (mounted) {
-        setState(() {
-          revision++;
-        });
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          message = error is DioException
-              ? '${error.response?.data is Map ? error.response?.data['detail'] ?? 'Drive connection failed' : 'Drive connection failed'}'
-              : 'Could not open Google Drive. Please try again.';
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          busy = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Remote(
-    key: ValueKey('google-drive-$revision'),
-    path: '/v1/storage/google-drive',
-    builder: (data, reload) => Panel(
-      'File storage',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            data['connected'] == true
-                ? 'New uploads are stored privately in the connected Google Drive.'
-                : data['provider'] == 'google_drive'
-                ? 'Google Drive is disconnected. Reconnect to upload or access Drive files.'
-                : 'Files currently use server storage. Connect the institution Google account to store new files in Drive.',
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Existing files stay in their current location. Use the same Google account when reconnecting. Files remain subject to this app’s access permissions.',
-          ),
-          if (data['configured'] != true)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'Server setup required: Google OAuth credentials, callback URL and storage encryption key.',
-              ),
-            ),
-          if (message != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                message!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed: busy || data['configured'] != true
-                    ? null
-                    : () => act(() async {
-                        final result = await api.request(
-                          '/v1/storage/google-drive/connect',
-                          method: 'POST',
-                        );
-                        if (!mounted) return;
-                        setState(() {
-                          attempt = result['attempt'] as String;
-                          authorizationUrl = result['url'] as String;
-                        });
-                        await openCrmLink(result['url'] as String);
-                      }),
-                icon: const Icon(Icons.cloud_outlined),
-                label: Text(
-                  data['connected'] == true
-                      ? 'Reconnect Google Drive'
-                      : 'Connect Google Drive',
-                ),
-              ),
-              if (attempt != null)
-                TextButton(
-                  onPressed: busy ? null : () => openCrmLink(authorizationUrl!),
-                  child: const Text('Open Google permission page'),
-                ),
-              if (attempt != null)
-                OutlinedButton(
-                  onPressed: busy
-                      ? null
-                      : () => act(() async {
-                          await api.request(
-                            '/v1/storage/google-drive/complete',
-                            method: 'POST',
-                            data: {'attempt': attempt},
-                          );
-                          if (mounted) {
-                            setState(() {
-                              attempt = null;
-                              authorizationUrl = null;
-                            });
-                          }
-                        }),
-                  child: const Text('Finish connection'),
-                ),
-              if (data['connected'] == true)
-                TextButton(
-                  onPressed: busy
-                      ? null
-                      : () => act(() async {
-                          await api.request(
-                            '/v1/storage/google-drive/disconnect',
-                            method: 'POST',
-                          );
-                        }),
-                  child: const Text('Disconnect'),
-                ),
-            ],
-          ),
-          if (attempt != null)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Grant permission in the opened browser, then return here and finish the connection within 10 minutes.',
-              ),
-            ),
-        ],
-      ),
     ),
   );
 }
@@ -836,4 +702,508 @@ class _StudentChoiceSettingsState extends State<StudentChoiceSettings> {
       ),
     );
   }
+}
+
+class FilesStoragePanel extends StatefulWidget {
+  const FilesStoragePanel({super.key});
+  @override
+  State<FilesStoragePanel> createState() => _FilesStoragePanelState();
+}
+
+class _FilesStoragePanelState extends State<FilesStoragePanel> {
+  int revision = 0;
+  bool busy = false;
+  String? message;
+  final Map<String, String> attempts = {};
+
+  Future<void> act(Future<void> Function() action) async {
+    setState(() {
+      busy = true;
+      message = null;
+    });
+    try {
+      await action();
+      if (mounted) {
+        setState(() {
+          revision++;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          message = error is DioException && error.response?.data is Map
+              ? '${error.response?.data['detail'] ?? 'Storage request failed. Retry.'}'
+              : 'Storage request failed. Retry.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> destination(dynamic data, String module) async {
+    final accounts = (data['connections'] as List)
+        .where(
+          (c) =>
+              c['state'] == 'connected' &&
+              (module != 'offers' || c['provider'] == 'google_drive'),
+        )
+        .toList();
+    if (accounts.isEmpty) {
+      setState(() {
+        message = 'Connect a college storage account first.';
+      });
+      return;
+    }
+    dynamic selected = accounts.first;
+    String folder = selected['root_id'];
+    String folderName = selected['root_name'];
+    List<dynamic> folders = [];
+    String? cursor;
+    String? dialogError;
+    bool loading = false;
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) {
+          Future<void> browse({bool more = false}) async {
+            update(() {
+              loading = true;
+              dialogError = null;
+            });
+            try {
+              final result = await api.request(
+                '/v1/storage/connections/${selected['id']}/folders',
+                query: {
+                  'parent': folder,
+                  if (more && cursor != null) 'cursor': cursor,
+                },
+              );
+              update(() {
+                folders = more
+                    ? [...folders, ...result['items']]
+                    : List<dynamic>.from(result['items']);
+                cursor = result['next_cursor'];
+              });
+            } catch (_) {
+              update(() {
+                dialogError = 'Cannot browse folders. Check connection permissions and retry.';
+              });
+            } finally {
+              update(() {
+                loading = false;
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: Text(
+              module == '*'
+                  ? 'Default storage destination'
+                  : '${fieldLabel(module)} destination',
+            ),
+            content: SizedBox(
+              width: 480,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      initialValue: selected['id'],
+                      decoration: const InputDecoration(
+                        labelText: 'Connected college account',
+                      ),
+                      items: [
+                        for (final c in accounts)
+                          DropdownMenuItem<String>(
+                            value: c['id'],
+                            child: Text(
+                              '${fieldLabel(c['provider'])}: ${c['label']}',
+                            ),
+                          ),
+                      ],
+                      onChanged: loading
+                          ? null
+                          : (id) => update(() {
+                              selected = accounts.firstWhere(
+                                (c) => c['id'] == id,
+                              );
+                              folder = selected['root_id'];
+                              folderName = selected['root_name'];
+                              folders = [];
+                              cursor = null;
+                            }),
+                    ),
+                    const SizedBox(height: 12),
+                    Text('Selected folder: $folderName'),
+                    Wrap(
+                      children: [
+                        TextButton(
+                          onPressed: loading ? null : () => browse(),
+                          child: const Text('Browse folders'),
+                        ),
+                        TextButton(
+                          onPressed: loading
+                              ? null
+                              : () => update(() {
+                                  folder = selected['root_id'];
+                                  folderName = selected['root_name'];
+                                  folders = [];
+                                  cursor = null;
+                                }),
+                          child: const Text('College root'),
+                        ),
+                      ],
+                    ),
+                    if (loading) const LinearProgressIndicator(),
+                    if (dialogError != null) Text(dialogError!),
+                    for (final f in folders)
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.folder_outlined),
+                        title: Text(f['name']),
+                        onTap: loading
+                            ? null
+                            : () {
+                                update(() {
+                                  folder = f['id'];
+                                  folderName = f['name'];
+                                  folders = [];
+                                  cursor = null;
+                                });
+                                browse();
+                              },
+                      ),
+                    if (cursor != null)
+                      TextButton(
+                        onPressed: loading ? null : () => browse(more: true),
+                        child: const Text('More folders'),
+                      ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.create_new_folder_outlined),
+                      label: const Text('Create folder here'),
+                      onPressed: loading
+                          ? null
+                          : () async {
+                              final controller = TextEditingController();
+                              final name = await showDialog<String>(
+                                context: context,
+                                builder: (c) => AlertDialog(
+                                  title: const Text('New folder'),
+                                  content: TextField(
+                                    controller: controller,
+                                    autofocus: true,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Folder name',
+                                    ),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(c),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(
+                                        c,
+                                        controller.text.trim(),
+                                      ),
+                                      child: const Text('Create'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (name == null || name.isEmpty) return;
+                              try {
+                                await api.request(
+                                  '/v1/storage/connections/${selected['id']}/folders',
+                                  method: 'POST',
+                                  data: {'parent': folder, 'name': name},
+                                );
+                                await browse();
+                              } catch (_) {
+                                update(() {
+                                  dialogError =
+                                      'Folder creation failed. Retry.';
+                                });
+                              }
+                            },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: loading
+                    ? null
+                    : () async {
+                        try {
+                          await api.request(
+                            '/v1/storage/routing/$module',
+                            method: 'PUT',
+                            data: {
+                              'provider': selected['provider'],
+                              'connection_id': selected['id'],
+                              'folder_id': folder,
+                            },
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          if (mounted) {
+                            setState(() {
+                              revision++;
+                            });
+                          }
+                        } catch (_) {
+                          update(() {
+                            dialogError = 'Destination could not be saved. Review the connection and retry.';
+                          });
+                        }
+                      },
+                child: const Text('Save destination'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Remote(
+    key: ValueKey('storage-$revision'),
+    path: '/v1/storage/settings',
+    builder: (data, reload) {
+      final connections = data['connections'] as List;
+      final overrides = data['overrides'] as List;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Only this college’s placement officers manage storage accounts. All new resumes and offer letters use the connected Google Drive account, even if another provider is the default. Files stay private and existing attachments keep their links. Identity photos stay on the server.',
+          ),
+          if (busy) const LinearProgressIndicator(),
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                message!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          for (final p in data['providers'])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Panel(
+                p['name'],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p['configured'] == true
+                          ? 'OAuth application configured'
+                          : 'Server OAuth application setup required',
+                    ),
+                    for (final c in connections.where(
+                      (c) => c['provider'] == p['id'],
+                    ))
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(c['label']),
+                        subtitle: Text(
+                          '${fieldLabel(c['state'])}${c['last_error'] == null ? '' : ' · ${fieldLabel(c['last_error'])}'}',
+                        ),
+                        trailing: TextButton(
+                          onPressed: busy || c['state'] != 'connected'
+                              ? null
+                              : () => act(() async {
+                                  await api.request(
+                                    '/v1/storage/connections/${c['id']}/disconnect',
+                                    method: 'POST',
+                                  );
+                                }),
+                          child: const Text('Disconnect'),
+                        ),
+                      ),
+                    Wrap(
+                      spacing: 12,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: busy || p['configured'] != true
+                              ? null
+                              : () => act(() async {
+                                  final result = await api.request(
+                                    '/v1/storage/providers/${p['id']}/connect',
+                                    method: 'POST',
+                                  );
+                                  attempts[p['id']] = result['attempt_id'];
+                                  await openCrmLink(result['url']);
+                                }),
+                          icon: const Icon(Icons.link),
+                          label: const Text('Connect / reconnect'),
+                        ),
+                        if (attempts.containsKey(p['id']))
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => act(() async {
+                                    await api.request(
+                                      '/v1/storage/providers/${p['id']}/complete',
+                                      method: 'POST',
+                                      data: {'attempt_id': attempts[p['id']]},
+                                    );
+                                    attempts.remove(p['id']);
+                                  }),
+                            child: const Text('Finish connection'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Panel(
+            'Module destinations',
+            child: Column(
+              children: [
+                ListTile(
+                  title: const Text('Default provider'),
+                  subtitle: Text(
+                    '${fieldLabel(data['default']['provider'])} · ${data['default']['folder_name'] ?? 'College root'}',
+                  ),
+                  trailing: TextButton(
+                    onPressed: busy ? null : () => destination(data, '*'),
+                    child: const Text('Change'),
+                  ),
+                ),
+                for (final module in data['modules'])
+                  Builder(
+                    builder: (context) {
+                      final matches = overrides.where(
+                        (p) => p['module'] == module,
+                      );
+                      final effective = matches.isEmpty
+                          ? data['default']
+                          : matches.first;
+                      return ListTile(
+                        title: Text(fieldLabel(module)),
+                        subtitle: Text(
+                          '${fieldLabel(effective['provider'])} · ${effective['folder_name'] ?? 'College root'}${matches.isEmpty ? ' · Uses default' : ''}',
+                        ),
+                        trailing: Wrap(
+                          children: [
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => destination(data, module),
+                              child: const Text('Override'),
+                            ),
+                            if (matches.isNotEmpty)
+                              IconButton(
+                                tooltip: 'Use default',
+                                onPressed: () => act(() async {
+                                  await api.request(
+                                    '/v1/storage/routing/$module',
+                                    method: 'DELETE',
+                                  );
+                                }),
+                                icon: const Icon(Icons.undo),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Remote(
+            path: '/v1/storage/files',
+            builder: (rows, _) => Panel(
+              'File register',
+              child: Column(
+                children: [
+                  for (final f in rows)
+                    ListTile(
+                      title: Text(f['filename']),
+                      subtitle: Text(
+                        '${fieldLabel(f['module'])} · ${fieldLabel(f['provider'])} · ${f['size']} bytes · ${fieldLabel(f['status'])}${f['error_code'] == null ? '' : ' · ${fieldLabel(f['error_code'])}'}',
+                      ),
+                      trailing: f['deletion_state'] == 'deleted'
+                          ? TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => act(() async {
+                                      await api.request(
+                                        '/v1/storage/files/${f['id']}/restore',
+                                        method: 'POST',
+                                      );
+                                    }),
+                              child: const Text('Restore'),
+                            )
+                          : TextButton(
+                              onPressed: busy || f['status'] != 'ready'
+                                  ? null
+                                  : () async {
+                                      final confirmed = await showDialog<bool>(
+                                        context: context,
+                                        builder: (dialogContext) => AlertDialog(
+                                          title: const Text(
+                                            'Move document to trash?',
+                                          ),
+                                          content: Text(
+                                            'Delete ${f['filename']} from active storage? The file register is retained.',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(
+                                                dialogContext,
+                                                false,
+                                              ),
+                                              child: const Text('Cancel'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () => Navigator.pop(
+                                                dialogContext,
+                                                true,
+                                              ),
+                                              child: const Text(
+                                                'Move to trash',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirmed != true) return;
+                                      await act(() async {
+                                        await api.request(
+                                          '/v1/storage/files/${f['id']}/trash',
+                                          method: 'POST',
+                                          data: {'confirmed': true},
+                                        );
+                                      });
+                                    },
+                              child: const Text('Move to trash'),
+                            ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }

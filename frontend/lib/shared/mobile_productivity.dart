@@ -205,7 +205,14 @@ Future<T?> showResponsivePanel<T>({
     child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(panel).bottom),
       child: SizedBox(
-        height: MediaQuery.sizeOf(panel).height * .88,
+        height: math.max(
+          0,
+          (MediaQuery.sizeOf(panel).height -
+                  MediaQuery.viewInsetsOf(panel).bottom -
+                  MediaQuery.paddingOf(panel).top -
+                  40) *
+              .88,
+        ),
         child: Column(
           children: [
             Padding(

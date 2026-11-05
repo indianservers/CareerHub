@@ -1,0 +1,46 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/opportunities".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/opportunities
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			31 container ID: flt-semantic-node-6958, Description: CampusHub Placement Workspace S LOCAL QA Kaveri Institute of Science Institution workspace Search students, companies, drives, applications... Ctrl + K K Student Training & Placement Cell Breadcrumb navigation
+				32 button Toggle sidebar, ID: flt-semantic-node-6971
+				33 button Notifications, ID: flt-semantic-node-6972
+				34 button Settings, ID: flt-semantic-node-6973
+				35 button (collapsed) Account, ID: flt-semantic-node-6974, Secondary Actions: Expand
+				36 container flt-semantic-node-6969
+					37 button Dashboard, ID: flt-semantic-node-6960
+					38 button My profile, ID: flt-semantic-node-6961
+					39 button Opportunities, ID: flt-semantic-node-6962
+					40 button Applications, ID: flt-semantic-node-6963
+					41 button Scheduled Interviews, ID: flt-semantic-node-6964
+					42 button Offers & joining, ID: flt-semantic-node-6965
+					43 button Recent Pages, ID: flt-semantic-node-6966
+					44 button Settings, ID: flt-semantic-node-6968
+				45 button Sign out, ID: flt-semantic-node-6970
+				46 container flt-semantic-node-6975
+					47 button Go to dashboard, ID: flt-semantic-node-6976
+					48 text Opportunities
+				49 container flt-semantic-node-7011
+					50 text Placement Opportunities Manage job opportunities, hiring drives and track recruitment progress.
+					51 text Published opportunities in your institution, before search filters. 5 Total Opportunities 5 Active Opportunities 0 Your Applications 0 Shortlisted 0 Offers Released
+					52 container flt-semantic-node-6987
+						53 checkbox Description: All Opportunities 5, Value: 1, ID: flt-semantic-node-6988
+						54 checkbox Description: Active 5, Value: 0, ID: flt-semantic-node-6989
+						55 checkbox Description: Upcoming 0, Value: 0, ID: flt-semantic-node-6990
+						56 checkbox Description: Closed 0, Value: 0, ID: flt-semantic-node-6991
+						57 button List, ID: flt-semantic-node-6992
+						58 button Kanban, ID: flt-semantic-node-6994
+						59 button Calendar, ID: flt-semantic-node-6996
+					60 container flt-semantic-node-6999
+						61 text field (settable) Search opportunities by title, company, role, location, skills...
+						62 button (collapsed) Companies All companies, ID: flt-semantic-node-7001, Secondary Actions: Expand
+						63 button (collapsed) Work location All work location, ID: flt-semantic-node-7002, Secondary Actions: Expand
+						64 button (collapsed) Drive mode All drive mode, ID: flt-semantic-node-7003, Secondary Actions: Expand
+						65 button (collapsed) Status All status, ID: flt-semantic-node-7004, Secondary Actions: Expand
+						66 button More Filters, ID: flt-semantic-node-7005
+					67 container ID: flt-semantic-node-7007, Description: Kaveri QA Campus Drive 05 - Business Analyst Kaveri QA Employer 05 Active INR 1000000 Annual Fixed Compensation Application Deadline 15/11/2026 00:14 Work Location Not recorded Work Arrangement Onsite Drive Mode Online Your Application Not applied Eligibility Eligible Company, Role & Eligibility Details Consulting · Location not recorded Synthetic local browser QA opening. This is not a real recruitment advertisement. Service agreement: None recorded Recruitment process: Annual variable compensation: INR 50000 Eligibility Criteria AND Class10 Percentage At least 70 Class12 Percentage At least 70 Degree Cgpa At least 7 Active Backlogs At most 0 Graduation Year In list [2027] Your Evaluation class10_percentage: 85.000 gte 70 class12_percentage: 85.000 gte 70 Eligible Recruitment Process Process not recorded Applications open: 04/11/2026 00:14 (local time)
+						68 button (collapsed) Opportunity actions, ID: flt-semantic-node-7012, Secondary Actions: Expand
+						69 button View Details, ID: flt-semantic-node-7013
+			30 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 39 button Opportunities, ID: flt-semantic-node-6962

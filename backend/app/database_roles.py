@@ -120,6 +120,10 @@ async def provision(connection,passwords):
         if name not in GLOBAL|{'audit_logs','export_audit_logs','document_access_logs','student_change_history','recruitment_audit_events','form_versions'}:await connection.execute(f'GRANT INSERT,UPDATE,DELETE ON {qualified} TO campus_runtime')
         if name in {'recruitment_audit_events','form_versions'}:await connection.execute(f'GRANT INSERT ON {qualified} TO campus_runtime')
         if name in {'export_audit_logs','document_access_logs','student_change_history'}:await connection.execute(f'GRANT INSERT ON {qualified} TO campus_runtime')
+        if name in {'storage_connections','storage_policies','storage_oauth_attempts','stored_files'}:
+            await connection.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON {qualified} TO campus_auth')
+            await connection.execute(f'REVOKE ALL ON {qualified} FROM campus_runtime,campus_worker,campus_student_read,campus_student_write')
+            # Internal storage sessions are auth-only. Apply auth policy below.
         if name=='audit_logs':await connection.execute(f'GRANT INSERT ON {qualified} TO campus_runtime,campus_auth,campus_student_write')
         if name in {'user_mfa_factors','auth_request_budgets'}:
             await connection.execute(f'REVOKE ALL ON {qualified} FROM campus_runtime,campus_worker,campus_student_read,campus_student_write')
@@ -149,8 +153,11 @@ async def provision(connection,passwords):
         if name=='users':await connection.execute(f'GRANT UPDATE(password_hash,failures,locked_until,updated_at) ON {qualified} TO campus_auth')
         if name=='students':await connection.execute(f'GRANT SELECT(id,user_id,institution_id) ON {qualified} TO campus_auth')
         if name=='document_access_logs':await connection.execute(f'GRANT INSERT ON {qualified} TO campus_auth')
+        if name=='student_documents':await connection.execute(f'GRANT SELECT(id,institution_id) ON {qualified} TO campus_auth')
         if name=='placement_ai_usage':await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
         if name=='document_types':await connection.execute(f'GRANT SELECT,INSERT ON {qualified} TO campus_auth')
+        if name in {'storage_connections','storage_policies','storage_oauth_attempts','stored_files'}:
+            await connection.execute(f'REVOKE ALL ON {qualified} FROM campus_runtime,campus_worker,campus_student_read,campus_student_write')
         scoped='institution_id'in table.c or name in {'institutions','user_role_assignments','refresh_sessions','password_resets'}
         if not scoped:continue
         await connection.execute(f'ALTER TABLE {qualified} ENABLE ROW LEVEL SECURITY')

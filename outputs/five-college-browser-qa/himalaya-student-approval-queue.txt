@@ -1,0 +1,21 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/enrollment-approvals".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/enrollment-approvals
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			31 container flt-semantic-node-9544
+				32 container flt-semantic-node-9552
+					33 button Back to institution settings, ID: flt-semantic-node-9553
+					34 heading Student enrollment approvals, Value: 2, ID: flt-semantic-node-9554
+						35 text Student enrollment approvals
+					36 button Sign out, ID: flt-semantic-node-9555
+				37 container flt-semantic-node-9551
+					38 text LOCAL QA Himalaya Technical University · Verified student requests
+					39 text Approve only after checking identity and college affiliation. Approval creates access; rejection does not create an account.
+					40 container flt-semantic-node-9550
+						41 button Refresh requests, ID: flt-semantic-node-9556
+						42 container ID: flt-semantic-node-9557, Description: Himalaya QA Student 052 · qa.himalaya.student052@example.test LOCAL QA Himalaya Technical University (LOCALQA-HIMALAYA) · Dehradun, Uttarakhand Roll: QA052 · Registration: QA-REG-052
+							43 button Approve, ID: flt-semantic-node-9558
+							44 button Reject, ID: flt-semantic-node-9559
+			30 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 33 button Back to institution settings, ID: flt-semantic-node-9553

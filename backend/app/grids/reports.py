@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 """Custom reports reuse the authorized grid projections, never accept SQL."""
 import asyncio,csv,io,json,statistics
 from decimal import Decimal
@@ -101,7 +102,7 @@ async def run(data:ReportInput,request:Request,actor=Depends(require('reports.re
     from ..models import Audit
     import uuid
     session.add(Audit(institution_id=actor.institution_id,actor_id=actor.id,action='custom_report.export',entity='reports',entity_id=str(uuid.uuid4()),correlation_id=request.state.correlation_id,summary={'dataset':data.dataset,'rows':len(rows),'format':data.format}));await session.commit()
-    return Response(content,media_type=mime,headers={'Content-Disposition':f'attachment; filename="placement-report.{data.format}"'})
+    return await storage_generated(Response(content,media_type=mime,headers={'Content-Disposition':f'attachment; filename="placement-report.{data.format}"'}), actor, 'reports')
 
 @router.get('/templates')
 async def templates(actor=Depends(require('reports.read')),session=Depends(db)):

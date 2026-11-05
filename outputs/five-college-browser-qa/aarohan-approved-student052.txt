@@ -1,0 +1,45 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/students/a81713d3-aef0-4446-8dcc-b38fd6d97be4".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/students/a81713d3-aef0-4446-8dcc-b38fd6d97be4
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			31 container ID: flt-semantic-node-8834, Description: CampusHub Placement Workspace S LOCAL QA Aarohan Institute of Technology Institution workspace Search students, companies, drives, applications... Ctrl + K A Student Training & Placement Cell Breadcrumb navigation
+				32 button Toggle sidebar, ID: flt-semantic-node-8847
+				33 button Notifications, ID: flt-semantic-node-8848
+				34 button Settings, ID: flt-semantic-node-8849
+				35 button (collapsed) Account, ID: flt-semantic-node-8850, Secondary Actions: Expand
+				36 container flt-semantic-node-8845
+					37 button Dashboard, ID: flt-semantic-node-8836
+					38 button My profile, ID: flt-semantic-node-8837
+					39 button Opportunities, ID: flt-semantic-node-8838
+					40 button Applications, ID: flt-semantic-node-8839
+					41 button Scheduled Interviews, ID: flt-semantic-node-8840
+					42 button Offers & joining, ID: flt-semantic-node-8841
+					43 button Recent Pages, ID: flt-semantic-node-8842
+					44 button Settings, ID: flt-semantic-node-8844
+				45 button Sign out, ID: flt-semantic-node-8846
+				46 container flt-semantic-node-8851
+					47 button Go to dashboard, ID: flt-semantic-node-8852
+					48 text My profile
+				49 container flt-semantic-node-8885
+					50 container flt-semantic-node-8937
+						51 container ID: flt-semantic-node-8933, Description: Current CGPA: — AQ Aarohan QA Student 052 QA052 Active — Current CGPA — Credits Earned — Semesters Completed Not assessed Placement Readiness
+							52 button Share Profile, ID: flt-semantic-node-8934
+							53 button (collapsed) More profile actions, ID: flt-semantic-node-8935, Secondary Actions: Expand
+							54 button Export Profile, ID: flt-semantic-node-8936
+						55 container Description: Academic performance Degree CGPA Active backlogs Historical backlogs, ID: flt-semantic-node-8886
+							56 button View academics, ID: flt-semantic-node-8890
+						57 container Description: Placement summary Applications Shortlisted Interviews Offers, ID: flt-semantic-node-8891
+							58 button View placements, ID: flt-semantic-node-8896
+						59 text Contact details Contact details not recorded or unavailable.
+						60 container Description: Course & enrollment Course Department Batch Year / semester Campus, ID: flt-semantic-node-8898
+					61 tab group flt-semantic-node-8925
+						62 tab (selected, settable, boolean) Description: Overview, Value: 1, ID: flt-semantic-node-8926
+						63 tab (selectable, settable, boolean) Description: Personal, Value: 0, ID: flt-semantic-node-8927
+						64 tab (selectable, settable, boolean) Description: Academics, Value: 0, ID: flt-semantic-node-8928
+						65 tab (selectable, settable, boolean) Description: Skills & Projects, Value: 0, ID: flt-semantic-node-8929
+						66 tab (selectable, settable, boolean) Description: Documents, Value: 0, ID: flt-semantic-node-8930
+						67 tab (selectable, settable, boolean) Description: Placements, Value: 0, ID: flt-semantic-node-8931
+						68 tab (selectable, settable, boolean) Description: Activity, Value: 0, ID: flt-semantic-node-8932
+			30 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 38 button My profile, ID: flt-semantic-node-8837

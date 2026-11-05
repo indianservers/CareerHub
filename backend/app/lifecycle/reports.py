@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 """Scoped SQL reports; distinct student counts prevent multiple-offer inflation."""
 import csv, io
 from datetime import datetime
@@ -111,7 +112,7 @@ async def report(kind:str,request:Request,academic_year:str='',company_id:UUID|N
         for row in values:sheet.append(row)
         sheet.freeze_panes='A2';sheet.auto_filter.ref=sheet.dimensions;buffer=io.BytesIO();book.save(buffer);content=buffer.getvalue();mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     session.add(Audit(institution_id=actor.institution_id,actor_id=actor.id,action='placement.report_export',entity='reports',entity_id=str(__import__('uuid').uuid4()),correlation_id=request.state.correlation_id,summary={'kind':kind,'rows':total,'filters':dict(request.query_params)}));await session.commit()
-    return StreamingResponse(iter([content]),media_type=mime,headers={'Content-Disposition':f'attachment; filename="placement-{kind}.{format}"'})
+    return await storage_generated(StreamingResponse(iter([content]),media_type=mime,headers={'Content-Disposition':f'attachment; filename="placement-{kind}.{format}"'}), actor, 'reports')
 
 @router.get('/report-insights')
 async def report_insights(academic_year:str='',company_id:UUID|None=None,department_id:UUID|None=None,batch_id:UUID|None=None,date_from:datetime|None=None,date_to:datetime|None=None,actor=Depends(require('reports.read')),session=Depends(db)):

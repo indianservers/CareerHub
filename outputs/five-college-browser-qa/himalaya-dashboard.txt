@@ -1,0 +1,94 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/
+	1 container
+		3 container Developed by Indian Servers Pvt Ltd.
+			4 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+				5 container ID: flt-semantic-node-7112, Description: CampusHub Placement Workspace S LOCAL QA Himalaya Technical University Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+					6 button Toggle sidebar, ID: flt-semantic-node-7124
+					7 button Notifications, ID: flt-semantic-node-7125
+					8 button Settings, ID: flt-semantic-node-7126
+					9 button (collapsed) Account, ID: flt-semantic-node-7127, Secondary Actions: Expand
+					10 container flt-semantic-node-7122
+						11 button Dashboard, ID: flt-semantic-node-7114
+						12 button Recent Pages, ID: flt-semantic-node-7115
+						13 button Students, ID: flt-semantic-node-7117
+						14 button Companies & Contacts, ID: flt-semantic-node-7118
+						15 button Hiring Drives, ID: flt-semantic-node-7119
+						16 button Reports, ID: flt-semantic-node-7120
+						17 button Settings, ID: flt-semantic-node-7121
+					18 button Sign out, ID: flt-semantic-node-7123
+					19 container flt-semantic-node-7128
+						20 button Go to dashboard, ID: flt-semantic-node-7129
+						21 text Workspace
+					25 container flt-semantic-node-7137
+						26 text Good Morning, Placement Officer! 👋
+						27 text Here’s what’s happening in your placement workspace today.
+						28 checkbox Description: 5/11/2026, Value: 0, ID: flt-semantic-node-7140
+						29 button Refresh, ID: flt-semantic-node-7141
+						30 button Total Students 51 Registered in system, ID: flt-semantic-node-7142
+						31 button Active Drives 5 Ongoing recruitment drives, ID: flt-semantic-node-7143
+						32 button Students Placed 0 Successfully placed, ID: flt-semantic-node-7144
+						33 button Offers Released 0 Job offers released, ID: flt-semantic-node-7145
+						34 button Eligible Students 5 Meet criteria, ID: flt-semantic-node-7146
+						35 button Registered Companies 5 Partner companies, ID: flt-semantic-node-7147
+						36 button Open Applications 0 Pending review, ID: flt-semantic-node-7148
+						37 button Upcoming Interviews 0 Scheduled this week, ID: flt-semantic-node-7149
+						38 button Students Shortlisted 0 For next round, ID: flt-semantic-node-7150
+						39 button Students Not Placed 51 Need opportunities, ID: flt-semantic-node-7151
+						40 button Find Student, ID: flt-semantic-node-7152
+						41 button Check Eligibility, ID: flt-semantic-node-7153
+						42 button Create Drive, ID: flt-semantic-node-7154
+						43 button View Applications, ID: flt-semantic-node-7155
+						44 text Placement Operations
+						45 button View all, ID: flt-semantic-node-7157
+						46 text Recruitment Drives
+						47 text Student Applications
+						48 image flt-semantic-node-7163
+						49 text Placement Funnel
+						50 button View all, ID: flt-semantic-node-7165
+						51 text 51
+						52 text 5
+						53 text 0
+						54 text 0
+						55 text 0
+						56 text 0
+						57 text 0
+						58 text Registered
+						59 text Eligible
+						60 text Applied
+						61 text Shortlisted
+						62 text Interview
+						63 text Offers
+						64 text Placed
+						65 text Data Quality & Readiness
+						66 button View all, ID: flt-semantic-node-7181
+						67 progress indicator Description: 100, ID: flt-semantic-node-7182
+						68 text 100%
+						69 text Records Verified
+						70 container flt-semantic-node-7185
+							71 text Semester records
+							72 text Student profiles
+							73 text Eligibility criteria
+							74 text Placement readiness
+						75 text 0 semester records awaiting verification
+						76 text Students by Department
+						77 button View all, ID: flt-semantic-node-7192
+						78 container flt-semantic-node-7196
+							79 progress indicator Description: Himalaya Computer Science 34 67, Value: 67, ID: flt-semantic-node-7194
+							80 progress indicator Description: Himalaya Electronics 17 33, Value: 33, ID: flt-semantic-node-7195
+						81 text Recently Updated Students
+						82 button View all, ID: flt-semantic-node-7198
+						83 container flt-semantic-node-7203
+							84 button H Himalaya QA Student 051 QA051, ID: flt-semantic-node-7200
+							85 button H Himalaya QA Student 050 QA050, ID: flt-semantic-node-7201
+							86 button H Himalaya QA Student 049 QA049, ID: flt-semantic-node-7202
+						87 text Recruiter Relationships
+						88 button View all, ID: flt-semantic-node-7205
+						89 container flt-semantic-node-7210
+							90 button Himalaya QA Employer 05 Consulting Active Active, ID: flt-semantic-node-7207
+							91 button Himalaya QA Employer 04 Cloud Active Active, ID: flt-semantic-node-7208
+							92 button Himalaya QA Employer 03 Engineering Active Active, ID: flt-semantic-node-7209
+					23 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-7134
+				24 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 3 container Developed by Indian Servers Pvt Ltd.

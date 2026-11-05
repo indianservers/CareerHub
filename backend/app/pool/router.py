@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 """Scoped staff operations and a separate, capability-based candidate gateway."""
 import csv
 import hashlib
@@ -402,12 +403,12 @@ async def applications(drive_id: UUID | None = None, stage: str = '', source: Li
         values=[[safe_cell(item.get(k,'')) for k in headers] for item in items]
         if format=='csv':
             output=io.StringIO();writer=csv.writer(output);writer.writerow(headers);writer.writerows(values)
-            return Response(output.getvalue(),media_type='text/csv',headers={'Content-Disposition':'attachment; filename="drive-applications.csv"'})
+            return await storage_generated(Response(output.getvalue(),media_type='text/csv',headers={'Content-Disposition':'attachment; filename="drive-applications.csv"'}), actor, 'pool')
         from openpyxl import Workbook
         book=Workbook();sheet=book.active;sheet.title='Drive Applications';sheet.append(headers)
         for row in values:sheet.append(row)
         output=io.BytesIO();book.save(output)
-        return Response(output.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="drive-applications.xlsx"'})
+        return await storage_generated(Response(output.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="drive-applications.xlsx"'}), actor, 'pool')
     stages=dict((await session.execute(select(PoolApplication.stage,func.count()).where(PoolApplication.id.in_(select(scoped.c.id))).group_by(PoolApplication.stage))).all())
     sources=dict((await session.execute(select(PoolApplication.external_id.is_not(None),func.count()).where(PoolApplication.id.in_(select(scoped.c.id))).group_by(PoolApplication.external_id.is_not(None)))).all())
     trend=(await session.execute(select(func.date(PoolApplication.created_at),func.count()).where(PoolApplication.id.in_(select(scoped.c.id))).group_by(func.date(PoolApplication.created_at)).order_by(func.date(PoolApplication.created_at)).limit(366))).all()
@@ -673,8 +674,8 @@ async def export_responses(identity: UUID, format: Literal['csv', 'xlsx'] = 'csv
             sheet.append(record)
         binary = io.BytesIO()
         book.save(binary)
-        return StreamingResponse(iter([binary.getvalue()]), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': 'attachment; filename="form-responses.xlsx"'})
-    return StreamingResponse(iter([output.getvalue()]), media_type='text/csv', headers={'Content-Disposition': 'attachment; filename="form-responses.csv"'})
+        return await storage_generated(StreamingResponse(iter([binary.getvalue()]), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': 'attachment; filename="form-responses.xlsx"'}), actor, 'pool')
+    return await storage_generated(StreamingResponse(iter([output.getvalue()]), media_type='text/csv', headers={'Content-Disposition': 'attachment; filename="form-responses.csv"'}), actor, 'pool')
 
 
 def template_catalog():

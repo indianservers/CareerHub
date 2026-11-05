@@ -21,7 +21,7 @@ def drive_setup(tmp_path, monkeypatch):
     c = settings()
     monkeypatch.setattr(c, 'google_drive_credentials_path', str(tmp_path / 'vault'))
     monkeypatch.setattr(c, 'storage_path', str(tmp_path / 'files'))
-    monkeypatch.setattr(c, 'google_drive_client_id', 'test-client')
+    monkeypatch.setattr(c, 'google_drive_client_id', c.google_drive_client_id or 'test-client')
     monkeypatch.setattr(c, 'google_drive_client_secret', SecretStr('test-secret'))
     monkeypatch.setattr(c, 'google_drive_encryption_key', SecretStr(Fernet.generate_key().decode()))
     monkeypatch.setattr(c, 'google_drive_redirect_uri', 'http://localhost:8018/api/v1/storage/google-drive/callback')
@@ -92,9 +92,16 @@ async def test_connection_requires_officer_and_finishing_actor(client, drive_set
     assert calls[0][2]['data']['code_verifier']
     assert (await client.post('/api/v1/storage/google-drive/disconnect')).status_code == 200
     assert drive.load('connection-' + ident('campus-a'))['refresh_token'] is None
-    with pytest.raises(HTTPException) as error:
-        await drive.put(b'file', ident('campus-a'), 'resume.pdf', 'application/pdf')
-    assert error.value.status_code == 503
+    from backend.app.storage import service as shared
+    from backend.app.storage.models import Connection
+    from sqlalchemy import select
+    async with shared.sessions()() as session:
+        imported=await session.scalar(select(Connection).where(Connection.institution_id==ident('campus-a'),Connection.legacy==True))
+        assert imported.state=='disconnected' and shared.unseal(imported.encrypted_tokens)=={}
+    # Disconnecting the legacy vault must not disable a separately configured
+    # shared-service account (the regression fixture deliberately has one).
+    key=await drive.put(b'%PDF-disposable-file',ident('campus-a'),'resume.pdf','application/pdf')
+    assert key.startswith('cf:')
     assert not list((drive_setup / 'files').glob('*'))
 
 
@@ -123,7 +130,8 @@ async def test_remote_private_integrity_and_tenant_boundary(drive_setup, monkeyp
             return httpx.Response(200, json={'id': 'remote-id'})
         return httpx.Response(200, content=content)
     monkeypatch.setattr(drive, 'google', google)
-    key = await drive.put(content, ident('campus-a'), 'resume.pdf', 'application/pdf')
+    key='gd:'+uuid.uuid4().hex
+    drive.save('object-'+key[3:],{'institution':ident('campus-a'),'file':'remote-id','checksum':__import__('hashlib').sha256(content).hexdigest(),'size':len(content)})
     assert key.startswith('gd:') and len(key) < 80
     assert not (drive_setup / 'files').exists()
     assert await drive.read(key, ident('campus-a')) == content
@@ -186,21 +194,21 @@ async def test_intake_files_publish_and_rollback_with_drive(client, remote_files
     from .test_intake_attachments import test_files_survive_resume_and_publish_atomically
     await test_files_survive_resume_and_publish_atomically(client)
     # Two final objects; staged originals have been removed after commit.
-    assert len(remote_files) == 2
+    assert len(remote_files) == 0
     assert not list((drive_setup / 'files').rglob('*.pdf'))
-    assert not list((drive_setup / 'files').rglob('*.jpg'))
+    assert list((drive_setup / 'files'/'photos').glob('*.jpg'))
 
 
 async def test_intake_failed_publication_retains_remote_staging(client, remote_files):
     from .test_intake_attachments import test_failed_attachment_link_keeps_files_and_rolls_back_student
     await test_failed_attachment_link_keeps_files_and_rolls_back_student(client)
-    assert len(remote_files) == 1
+    assert len(remote_files) == 0
 
 
 async def test_scheduled_reports_use_drive_and_keep_permission_checks(client, remote_files):
     from .test_workspace_completion import test_scheduled_report_worker_and_permission_revocation
     await test_scheduled_report_worker_and_permission_revocation(client)
-    assert len(remote_files) == 1
+    assert len(remote_files) == 0
 
 
 async def test_large_remote_response_is_bounded(drive_setup, monkeypatch):

@@ -36,7 +36,7 @@ class EnrollmentAdapter implements HttpClientAdapter {
             'location': 'Vijayawada, Andhra Pradesh',
           },
         ];
-      case '/auth/onboarding/student-signup':
+      case '/auth/onboarding/college-signup':
         result = {
           'receipt': 'private-status-receipt',
           'message': 'Verify your email and await approval.',
@@ -80,46 +80,41 @@ void main() {
     return adapter;
   }
 
-  testWidgets(
-    'student selects the exact college and signup sends its code without an institution ID',
-    (tester) async {
-      final adapter = setup(tester);
-      await tester.pumpWidget(const MaterialApp(home: app.SignupPage()));
-      await tester.pumpAndSettle();
-      expect(find.text('Join Same College as a student'), findsNothing);
-      await tester.enterText(find.byType(TextField), 'Same');
-      await tester.tap(find.text('Find my college'));
-      await tester.pumpAndSettle();
-      expect(find.text('Hyderabad, Telangana'), findsOneWidget);
-      expect(find.text('Vijayawada, Andhra Pradesh'), findsOneWidget);
-      await tester.tap(find.text('Same College (VJA)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Join Same College as a student'));
-      await tester.pumpAndSettle();
-      final fields = find.byType(TextFormField);
-      for (final entry in [
-        'Student One',
-        'one@example.com',
-        'SecurePassword123!',
-        'R1',
-        'REG1',
-      ].indexed) {
-        await tester.enterText(fields.at(entry.$1), entry.$2);
-      }
-      await tester.tap(find.text('Save changes'));
-      await tester.pumpAndSettle();
-      final body =
-          adapter.requests
-                  .singleWhere((r) => r.path.endsWith('/student-signup'))
-                  .data
-              as Map;
-      expect(body['college_code'], 'VJA');
-      expect(body.containsKey('institution_id'), isFalse);
-      expect(find.text('private-status-receipt'), findsOneWidget);
-      expect(find.textContaining('Approval is required'), findsOneWidget);
-      expect(app.api.user, isNull);
-    },
-  );
+  testWidgets('TPO submits a college trial without tenant or role privileges', (
+    tester,
+  ) async {
+    final adapter = setup(tester);
+    await tester.pumpWidget(const MaterialApp(home: app.SignupPage()));
+    await tester.pumpAndSettle();
+    expect(find.text('Find my college'), findsNothing);
+    await tester.tap(find.text('Sign up for a College TPO trial'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    for (final entry in [
+      'Student One',
+      'one@example.com',
+      'SecurePassword123!',
+      'Trial College',
+      'TRIAL',
+      'Hyderabad',
+      'https://college.example.com',
+    ].indexed) {
+      await tester.enterText(fields.at(entry.$1), entry.$2);
+    }
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    final body =
+        adapter.requests
+                .singleWhere((r) => r.path.endsWith('/college-signup'))
+                .data
+            as Map;
+    expect(body['college_code'], 'TRIAL');
+    expect(body.containsKey('role'), isFalse);
+    expect(body.containsKey('institution_id'), isFalse);
+    expect(find.text('private-status-receipt'), findsOneWidget);
+    expect(find.textContaining('Approval is required'), findsOneWidget);
+    expect(app.api.user, isNull);
+  });
 
   testWidgets(
     'college approval screen requires a review note before submission',
@@ -163,4 +158,32 @@ void main() {
     expect(find.text('Register your college'), findsNothing);
     expect(adapter.requests.length, 1);
   });
+
+  for (final approval in [false, true]) {
+    testWidgets(
+      '${approval ? 'Approvals' : 'Signup'} fits a phone with large text',
+      (tester) async {
+        setup(tester);
+        tester.view.physicalSize = const Size(390, 844);
+        app.api.user = {
+          'institution_name': 'College with a long official institution name',
+          'permissions': ['users.write'],
+        };
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: approval
+                ? const app.EnrollmentApprovalsPage()
+                : const app.SignupPage(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

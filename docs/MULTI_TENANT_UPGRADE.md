@@ -87,6 +87,14 @@ email verification/resend require signup to be enabled.
 Deployment ownership remains with the existing native deployment tooling. No
 external server is deployed or reconfigured by adding this feature.
 
+For the existing loopback-only development installation,
+`scripts/enable_local_onboarding.py` first creates a PostgreSQL backup, migrates,
+creates a separate internal platform operator, and enables signup in the private
+`.env`. It refuses production and shared service-role configurations. Generated
+local operator credentials live in `.runtime/multitenant-platform-access.json`.
+`scripts/live_tenant_onboarding.py` exercises approval and isolation using two
+synthetic colleges and closes them afterward, retaining the audit history.
+
 ## Validation
 
 - `scripts/check_migrations.py` migrates a temporary database and directly verifies
@@ -106,3 +114,50 @@ analytics and timezone assertions require PostgreSQL; SQLite is only a fast subs
 New tables or relationships added later must receive the same tenant policies and
 SQL relationship guards in their migrations. Global shared directories and pool-drive
 participation never confer tenant membership or override these approval checks.
+
+## Local acceptance — 5 November 2026
+
+The existing local database was backed up before migration, upgraded to revision
+`0035_tenant_onboarding`, and signup was enabled. The backend was restarted and
+the Flutter web release rebuilt. A separate internal platform operator was created;
+existing college officers were not elevated.
+
+Verified results:
+
+- Fresh PostgreSQL migrations: passed; 167 tables, with direct SQL relationship,
+  immutable ownership, and normalized college-code checks.
+- Focused PostgreSQL onboarding, security, student intake and actual service-role
+  suite: **32 passed**, including SQL relationship checks against foreign parents
+  hidden by runtime row security.
+- Final signup and authentication-contract checks after the last changes:
+  **13 passed** on disposable PostgreSQL. This includes malformed college-owned
+  settings being unable to break shared college lookup.
+- Signup/login/accessibility/responsive Flutter checks: **26 passed**.
+- Flutter analysis: no issues. Flutter web release build: passed.
+- Live local acceptance: **11 checks passed** with two separate synthetic colleges,
+  duplicate student roll/registration numbers across colleges, own-profile access,
+  foreign student/company denial, approval permissions and suspension. Synthetic
+  colleges were closed afterward, preserving audit history.
+
+The broader PostgreSQL run completed with **413 passed and 3 failed** against its
+initial test snapshot. Two failures were test expectations updated during this
+upgrade: the catalog-create response is HTTP 200, and the authentication inventory
+must recognize the seven public signup/verification endpoints. Both pass in the
+final focused reruns. Approval queues and tenant management remain authenticated.
+
+One unrelated backend failure remains in
+`test_profile_tabs.py::test_profile_tab_summary_uses_real_scoped_recruitment_records`:
+its exact-dictionary assertion omits the existing `shortlisted` metric. It was
+reproduced against an isolated untouched HEAD snapshot.
+
+Four unrelated Flutter failures also reproduce against an isolated untouched HEAD
+snapshot: historical student master choices, the desktop 360 workspace heading,
+and existing large-text overflows in student placement history and company CRM.
+These are recorded separately from the passing upgrade checks. No claim is made
+that the complete pre-existing application test suite is green.
+
+Detailed local artifacts are private and ignored by Git:
+`.runtime/tenant-live-acceptance.json`, `.runtime/tenant-focused-ui-tests.log`,
+`.runtime/tenant-analyze.log`, `.runtime/tenant-web-build.log`, and the
+`security-validation-*` directories. Production rollout still requires the
+existing deployment setup and configured verification email delivery.

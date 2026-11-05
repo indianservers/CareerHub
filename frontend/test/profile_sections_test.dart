@@ -63,6 +63,7 @@ class PremiumSectionsAdapter extends StudentOperationsAdapter {
           {
             'id': 'resume-1',
             'filename': 'Resume.pdf',
+            'is_current_resume': true,
             'document_type_code': 'resume',
             'verification': 'verified',
             'record_version': 2,
@@ -92,6 +93,12 @@ class PremiumSectionsAdapter extends StudentOperationsAdapter {
             'size_bytes': 1024,
           },
         ],
+      };
+    }
+    if (path.endsWith('/download') && options.path.contains('preview=true')) {
+      data = {
+        'filename': 'Resume.pdf',
+        'text': 'Private authenticated resume preview',
       };
     }
     if (path.endsWith('/activity')) {
@@ -228,7 +235,7 @@ void main() {
       await t.pumpAndSettle();
       await t.enterText(search, 'Resume');
       await t.pumpAndSettle();
-      expect(find.text('Resume.pdf'), findsOneWidget);
+      expect(find.text('Resume.pdf · Current resume'), findsOneWidget);
       expect(find.text('Degree.pdf'), findsNothing);
       await t.tap(find.text('Clear filters'));
       await t.pumpAndSettle();
@@ -282,4 +289,34 @@ void main() {
     expect(adapter.calls.any((p) => p.contains('/projects?')), isTrue);
     expect(t.takeException(), isNull);
   });
+  testWidgets(
+    'Current resume preview stays in the app and deletion needs confirmation',
+    (t) async {
+      final adapter = await open(t, 'documents');
+      final resume = find.text('Resume.pdf · Current resume');
+      await t.ensureVisible(resume);
+      await t.tap(resume);
+      await t.pumpAndSettle();
+      final preview = find.text('Preview');
+      await t.ensureVisible(preview);
+      await t.tap(preview);
+      await t.pumpAndSettle();
+      expect(find.text('Private authenticated resume preview'), findsOneWidget);
+      expect(
+        adapter.calls.any((path) => path.contains('/download?preview=true')),
+        isTrue,
+      );
+      await t.tap(find.text('Close'));
+      await t.pumpAndSettle();
+      final deletion = find.text('Delete document');
+      await t.ensureVisible(deletion);
+      await t.tap(deletion);
+      await t.pumpAndSettle();
+      expect(find.text('Delete document?'), findsOneWidget);
+      expect(adapter.calls.any((path) => path.endsWith('/delete')), isFalse);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(adapter.calls.any((path) => path.endsWith('/delete')), isFalse);
+    },
+  );
 }

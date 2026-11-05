@@ -223,6 +223,8 @@ setattr(Document, 'uploaded_by', fk('users.id'))
 
 class DocumentVersion(Scoped, Base):
     __tablename__ = 'document_versions'
+    filename: Mapped[str | None] = mapped_column(String(200))
+    mime_type: Mapped[str | None] = mapped_column(String(150))
     document_id: Mapped[str] = mapped_column(ForeignKey('student_documents.id'), index=True)
     version_number: Mapped[int]
     storage_key: Mapped[str] = mapped_column(String(80))

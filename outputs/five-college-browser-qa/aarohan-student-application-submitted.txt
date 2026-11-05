@@ -1,0 +1,89 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/applications".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/applications
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			43 container ID: flt-semantic-node-2496, Description: CampusHub Placement Workspace S LOCAL QA Aarohan Institute of Technology Institution workspace Search students, companies, drives, applications... Ctrl + K A Student Training & Placement Cell Breadcrumb navigation
+				44 button Toggle sidebar, ID: flt-semantic-node-2509
+				45 button Notifications, ID: flt-semantic-node-2510
+				46 button Settings, ID: flt-semantic-node-2511
+				47 button (collapsed) Account, ID: flt-semantic-node-2512, Secondary Actions: Expand
+				48 container flt-semantic-node-2507
+					49 button Dashboard, ID: flt-semantic-node-2498
+					50 button My profile, ID: flt-semantic-node-2499
+					51 button Opportunities, ID: flt-semantic-node-2500
+					52 button Applications, ID: flt-semantic-node-2501
+					53 button Scheduled Interviews, ID: flt-semantic-node-2502
+					54 button Offers & joining, ID: flt-semantic-node-2503
+					55 button Recent Pages, ID: flt-semantic-node-2504
+					56 button Settings, ID: flt-semantic-node-2506
+				57 button Sign out, ID: flt-semantic-node-2508
+				58 container flt-semantic-node-2513
+					59 button Go to dashboard, ID: flt-semantic-node-2514
+					60 text Applications
+				61 container flt-semantic-node-2660
+					62 container ID: flt-semantic-node-2643, Description: Matching applications: 1 Applications Follow every opportunity from application to selection. 1 Matching applications 1 On this page 0 Shortlisted · this page 0 Selected · this page
+						63 button Refresh records, ID: flt-semantic-node-2644
+						64 button Manage / workflow, ID: flt-semantic-node-2719
+						65 container Description: 1 matching records Page 1 · 1 records, ID: flt-semantic-node-2645
+							66 container flt-semantic-node-2646
+								67 text field (settable) Search records
+								68 button Clear search, ID: flt-semantic-node-2647
+							69 button Sort, ID: flt-semantic-node-2648
+							70 button Academic rules, ID: flt-semantic-node-2649
+							71 button Filters, ID: flt-semantic-node-2650
+							72 button Columns, ID: flt-semantic-node-2651
+							73 button (collapsed) Row density, ID: flt-semantic-node-2652, Secondary Actions: Expand
+							74 button Approved aggregate, ID: flt-semantic-node-2653
+							75 button (collapsed) Group entire result set, ID: flt-semantic-node-2654, Secondary Actions: Expand
+							76 button (collapsed) Saved views and recent searches, ID: flt-semantic-node-2655, Secondary Actions: Expand
+							77 button Save layout, ID: flt-semantic-node-2656
+							78 button Save view, ID: flt-semantic-node-2657
+							79 button Restore defaults, ID: flt-semantic-node-2658
+							80 button Select visible page, ID: flt-semantic-node-2663
+							81 button Select all 1 matching, ID: flt-semantic-node-2664
+							82 container Description: Identity Actions, ID: flt-semantic-node-2665
+								83 checkbox Description: Select all records on this page, Value: 0, ID: flt-semantic-node-2702
+								84 container Description: Name · sort entire result set Name, ID: flt-semantic-node-2703
+									85 button Filter Name, ID: flt-semantic-node-2704
+								86 container flt-semantic-node-2680
+									87 text Record
+									88 text Identity
+									89 text Placement
+									90 text Record
+									91 text Placement
+									92 container Description: Email · sort entire result set Email, ID: flt-semantic-node-2682
+										93 button Filter Email, ID: flt-semantic-node-2683
+									94 container Description: Phone · sort entire result set Phone, ID: flt-semantic-node-2684
+										95 button Filter Phone, ID: flt-semantic-node-2685
+									96 container Description: Roll no. · sort entire result set Roll no., ID: flt-semantic-node-2687
+										97 button Filter Roll no., ID: flt-semantic-node-2688
+									98 container Description: Company · sort entire result set Company, ID: flt-semantic-node-2690
+										99 button Filter Company, ID: flt-semantic-node-2691
+									100 container Description: Job Role · sort entire result set Job Role, ID: flt-semantic-node-2692
+										101 button Filter Job Role, ID: flt-semantic-node-2693
+									102 container Description: Drive · sort entire result set Drive, ID: flt-semantic-node-2694
+										103 button Filter Drive, ID: flt-semantic-node-2695
+									104 container Description: Applied At · sort entire result set Applied At, ID: flt-semantic-node-2697
+										105 button Filter Applied At, ID: flt-semantic-node-2698
+									106 container Description: Status · sort entire result set Status, ID: flt-semantic-node-2700
+										107 button Filter Status, ID: flt-semantic-node-2701
+								108 container flt-semantic-node-2706
+									109 checkbox Description: Select Aarohan QA Student 001, Value: 0, ID: flt-semantic-node-2708
+									110 button Aarohan QA Student 001, ID: flt-semantic-node-2710
+								111 container flt-semantic-node-2666
+									112 container flt-semantic-node-2668
+										113 button Not recorded —, ID: flt-semantic-node-2669
+										114 button Not recorded —, ID: flt-semantic-node-2670
+										115 button QA001 QA001, ID: flt-semantic-node-2671
+										116 button Aarohan QA Employer 05 Aarohan QA Employer 05, ID: flt-semantic-node-2672
+										117 button Business Analyst Business Analyst, ID: flt-semantic-node-2673
+										118 button Aarohan QA Campus Drive 05 Aarohan QA Campus Drive 05, ID: flt-semantic-node-2674
+										119 button 2026-11-04 18:55:31.621313+00:00 05/11/2026 00:25, ID: flt-semantic-node-2675
+										120 button Submitted Submitted, ID: flt-semantic-node-2676
+								121 container Description: Record actions, ID: flt-semantic-node-2714
+									122 button (collapsed) Row actions, ID: flt-semantic-node-2715, Secondary Actions: Expand
+							123 button (disabled) Previous page, ID: flt-semantic-node-2717
+							124 button (disabled) Next page, ID: flt-semantic-node-2718
+			41 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 43 container ID: flt-semantic-node-2496, Description: CampusHub Placement Workspace S LOCAL QA Aarohan Institute of Technology Institution workspace Search students, companies, drives, applications... Ctrl + K A Student Training & Placement Cell Breadcrumb navigation

@@ -1,0 +1,99 @@
+{
+  "backend_runs": [
+    {
+      "suite": "security-validation-cp5w97fz",
+      "tests_passed": 45,
+      "database": "fresh disposable PostgreSQL",
+      "status": "passed",
+      "scope": "final shared-storage and retained Google API reconnect/disconnect compatibility",
+      "stages": {
+        "initdb": {
+          "exit_code": 0,
+          "seconds": 4.187
+        },
+        "migrations": {
+          "exit_code": 0,
+          "seconds": 5.953
+        },
+        "regressions": {
+          "exit_code": 0,
+          "seconds": 85.687
+        }
+      }
+    },
+    {
+      "suite": "security-validation-dt2p_nt4",
+      "tests_passed": 65,
+      "database": "fresh disposable PostgreSQL",
+      "status": "passed",
+      "stages": {
+        "initdb": {
+          "exit_code": 0,
+          "seconds": 4.172
+        },
+        "migrations": {
+          "exit_code": 0,
+          "seconds": 6.109
+        },
+        "regressions": {
+          "exit_code": 0,
+          "seconds": 142.172
+        }
+      }
+    },
+    {
+      "suite": "security-validation-ms5lft_z",
+      "tests_passed": 55,
+      "database": "fresh disposable PostgreSQL",
+      "status": "passed",
+      "stages": {
+        "initdb": {
+          "exit_code": 0,
+          "seconds": 4.516
+        },
+        "migrations": {
+          "exit_code": 0,
+          "seconds": 6.016
+        },
+        "regressions": {
+          "exit_code": 0,
+          "seconds": 154.734
+        }
+      }
+    },
+    {
+      "suite": "security-validation-4cz5m13r",
+      "tests_passed": 40,
+      "database": "fresh disposable PostgreSQL",
+      "status": "passed",
+      "stages": {
+        "initdb": {
+          "exit_code": 0,
+          "seconds": 4.219
+        },
+        "migrations": {
+          "exit_code": 0,
+          "seconds": 6.078
+        },
+        "regressions": {
+          "exit_code": 0,
+          "seconds": 82.734
+        }
+      }
+    }
+  ],
+  "note": "Suites overlap; counts are not summed. Provider network tests use explicit mocks.",
+  "flutter": {
+    "analysis": "no issues",
+    "storage_widget_tests": 2,
+    "web_build": "passed"
+  },
+  "actual_browser": [
+    "officer four-provider settings",
+    "student settings exclude cloud connections",
+    "disposable resume upload failure and retry without cloud configuration"
+  ],
+  "five_college_api": "five-college-api.json",
+  "live_oauth_acceptance": "pending provider credentials and sign-in",
+  "production_changes": false
+}

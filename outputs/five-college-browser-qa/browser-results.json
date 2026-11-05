@@ -1,0 +1,120 @@
+{
+  "local_only": true,
+  "college_registration_and_approval": 5,
+  "officer_sessions": 5,
+  "student_sessions": 5,
+  "student_approvals": 5,
+  "final_students": 260,
+  "final_drives": 25,
+  "checks": [
+    {
+      "college": "aarohan",
+      "check": "foreign student search",
+      "result": "passed"
+    },
+    {
+      "college": "aarohan",
+      "check": "five published drives",
+      "result": "passed"
+    },
+    {
+      "college": "aarohan",
+      "check": "foreign drive URL denied",
+      "result": "passed"
+    },
+    {
+      "college": "aarohan",
+      "check": "student application submitted in browser",
+      "result": "passed"
+    },
+    {
+      "college": "aarohan",
+      "check": "student cannot open foreign profile",
+      "result": "passed"
+    },
+    {
+      "college": "vedanta",
+      "check": "officer dashboard, 51 own students, zero foreign search, five own drives, foreign drive denied",
+      "result": "passed"
+    },
+    {
+      "college": "vedanta",
+      "check": "student five own opportunities, own profile, peer and foreign denied",
+      "result": "passed"
+    },
+    {
+      "college": "sahyadri",
+      "check": "officer dashboard, 51 own students, zero foreign search, five own drives, foreign drive denied",
+      "result": "passed"
+    },
+    {
+      "college": "sahyadri",
+      "check": "student sees five own opportunities and own profile; peer and foreign profiles denied",
+      "result": "passed"
+    },
+    {
+      "college": "kaveri",
+      "check": "officer dashboard, 51 own students, zero foreign search, five own drives, foreign drive denied",
+      "result": "passed"
+    },
+    {
+      "college": "kaveri",
+      "check": "student sees five own opportunities and own profile; peer and foreign profiles denied",
+      "result": "passed"
+    },
+    {
+      "college": "himalaya",
+      "check": "officer dashboard, 51 own students, zero foreign search, five own drives, foreign drive denied",
+      "result": "passed"
+    },
+    {
+      "college": "himalaya",
+      "check": "student sees five own opportunities and own profile; peer and foreign profiles denied",
+      "result": "passed"
+    },
+    {
+      "college": "aarohan",
+      "check": "student self-signup in browser; pending login denied",
+      "result": "passed"
+    },
+    {
+      "college": "aarohan",
+      "check": "own student signup approved in browser",
+      "result": "passed"
+    },
+    {
+      "college": "aarohan",
+      "check": "self-signup student can sign in only after browser approval",
+      "result": "passed"
+    },
+    {
+      "college": "vedanta",
+      "check": "only own pending student visible; student approved in browser",
+      "result": "passed"
+    },
+    {
+      "college": "sahyadri",
+      "check": "only own pending student visible; student approved in browser",
+      "result": "passed"
+    },
+    {
+      "college": "kaveri",
+      "check": "only own pending student visible; student approved in browser",
+      "result": "passed"
+    },
+    {
+      "college": "himalaya",
+      "check": "only own pending student visible; student approved in browser",
+      "result": "passed"
+    },
+    {
+      "college": "aarohan",
+      "check": "browser-reviewed XLSX export downloaded and all 52 rows verified college-scoped",
+      "result": "passed"
+    },
+    {
+      "check": "local API health and five-college lookup opened directly in browser",
+      "result": "passed"
+    }
+  ]
+}

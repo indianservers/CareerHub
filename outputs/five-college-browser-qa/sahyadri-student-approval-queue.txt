@@ -1,0 +1,21 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/enrollment-approvals".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/enrollment-approvals
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			31 container flt-semantic-node-9224
+				32 container flt-semantic-node-9232
+					33 button Back to institution settings, ID: flt-semantic-node-9233
+					34 heading Student enrollment approvals, Value: 2, ID: flt-semantic-node-9234
+						35 text Student enrollment approvals
+					36 button Sign out, ID: flt-semantic-node-9235
+				37 container flt-semantic-node-9231
+					38 text LOCAL QA Sahyadri College of Engineering · Verified student requests
+					39 text Approve only after checking identity and college affiliation. Approval creates access; rejection does not create an account.
+					40 container flt-semantic-node-9230
+						41 button Refresh requests, ID: flt-semantic-node-9236
+						42 container ID: flt-semantic-node-9237, Description: Sahyadri QA Student 052 · qa.sahyadri.student052@example.test LOCAL QA Sahyadri College of Engineering (LOCALQA-SAHYADRI) · Pune, Maharashtra Roll: QA052 · Registration: QA-REG-052
+							43 button Approve, ID: flt-semantic-node-9238
+							44 button Reject, ID: flt-semantic-node-9239
+			30 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 33 button Back to institution settings, ID: flt-semantic-node-9233

@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 """Read-only, authorized Student 360 workspace summaries and profile downloads."""
 from io import BytesIO
 from fastapi import HTTPException, Response
@@ -63,4 +64,4 @@ async def profile_export(session, actor, student_id):
         for cell in page[1]:cell.font=Font(bold=True,color='FFFFFF');cell.fill=PatternFill('solid',fgColor='155DFC')
         for column in page.columns:page.column_dimensions[column[0].column_letter].width=min(55,max(18,max(len(str(cell.value or ''))for cell in column)+2))
     output=BytesIO();book.save(output)
-    return Response(output.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="student-{student.id}.xlsx"','Cache-Control':'no-store'})
+    return await storage_generated(Response(output.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="student-{student.id}.xlsx"','Cache-Control':'no-store'}), actor, 'exports')

@@ -1,0 +1,59 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/hiring".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/hiring
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			3 container ID: flt-semantic-node-5840, Description: CampusHub Placement Workspace S LOCAL QA Kaveri Institute of Science Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+				4 button Toggle sidebar, ID: flt-semantic-node-5852
+				5 button Notifications, ID: flt-semantic-node-5853
+				6 button Settings, ID: flt-semantic-node-5854
+				7 button (collapsed) Account, ID: flt-semantic-node-5855, Secondary Actions: Expand
+				8 container flt-semantic-node-5850
+					9 button Dashboard, ID: flt-semantic-node-5842
+					10 button Recent Pages, ID: flt-semantic-node-5843
+					244 button Students, ID: flt-semantic-node-5845
+					22 button Companies & Contacts, ID: flt-semantic-node-5846
+					245 container flt-semantic-node-5847
+						246 button Hiring Drives, ID: flt-semantic-node-6885
+						247 button All hiring drives, ID: flt-semantic-node-6886
+						248 button Forms Dashboard, ID: flt-semantic-node-6887
+						249 button Calendar, ID: flt-semantic-node-6888
+					24 button Reports, ID: flt-semantic-node-5848
+					25 button Settings, ID: flt-semantic-node-5849
+				26 button Sign out, ID: flt-semantic-node-5851
+				27 container flt-semantic-node-5856
+					28 button Go to dashboard, ID: flt-semantic-node-5857
+					250 text All hiring drives
+				251 container flt-semantic-node-6889
+					252 container Hiring Drives
+						253 text Hiring Drives
+					254 text Choose a drive type, then open a drive to manage its hiring process.
+					255 button (collapsed) Hiring tools Hiring tools ▾, ID: flt-semantic-node-6892, Secondary Actions: Expand
+					256 tab group flt-semantic-node-6893
+						257 tab (selected, settable, boolean) Description: Regular campus, Value: 1, ID: flt-semantic-node-6894
+						258 tab (selectable, settable, boolean) Description: Pool campus · multiple colleges, Value: 0, ID: flt-semantic-node-6895
+					259 container flt-semantic-node-6923
+						260 container Description: Recruitment drives Manage company visits, roles, eligibility and applications., ID: flt-semantic-node-6900
+							261 button Create drive, ID: flt-semantic-node-6901
+						262 container flt-semantic-node-6902
+							263 checkbox Description: All drives, Value: 1, ID: flt-semantic-node-6903
+							264 checkbox Description: Draft, Value: 0, ID: flt-semantic-node-6904
+							265 checkbox Description: Scheduled, Value: 0, ID: flt-semantic-node-6905
+							266 checkbox Description: Published, Value: 0, ID: flt-semantic-node-6906
+							267 checkbox Description: Applications Open, Value: 0, ID: flt-semantic-node-6907
+							268 checkbox Description: Applications Closed, Value: 0, ID: flt-semantic-node-6908
+							269 checkbox Description: In Progress, Value: 0, ID: flt-semantic-node-6909
+							270 checkbox Description: Completed, Value: 0, ID: flt-semantic-node-6910
+							271 checkbox Description: Cancelled, Value: 0, ID: flt-semantic-node-6911
+							272 checkbox Description: Archived, Value: 0, ID: flt-semantic-node-6912
+						273 container Description: Drives · 5 Page 1, ID: flt-semantic-node-6915
+							274 button Kaveri QA Campus Drive 05 2026-11-17T18:44:03.655160+00:00 · online Published Published, ID: flt-semantic-node-6916
+							275 button Kaveri QA Campus Drive 04 2026-11-16T18:44:03.655160+00:00 · on_campus Published Published, ID: flt-semantic-node-6917
+							276 button Kaveri QA Campus Drive 03 2026-11-15T18:44:03.655160+00:00 · hybrid Published Published, ID: flt-semantic-node-6918
+							277 button Kaveri QA Campus Drive 02 2026-11-14T18:44:03.655160+00:00 · online Published Published, ID: flt-semantic-node-6919
+							278 button Kaveri QA Campus Drive 01 2026-11-13T18:44:03.655160+00:00 · on_campus Published Published, ID: flt-semantic-node-6920
+							279 button (disabled) Previous page, ID: flt-semantic-node-6921
+							280 button (disabled) Next page, ID: flt-semantic-node-6922
+				242 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-5862
+			243 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 252 container Hiring Drives

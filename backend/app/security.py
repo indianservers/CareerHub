@@ -62,6 +62,8 @@ async def current(request: Request, credentials: HTTPAuthorizationCredentials | 
     if session.info.get('authenticated_actor') is not None:
         user=session.info['authenticated_actor'];request.state.actor_id=user.id
         session.info['tenant_id']=user.institution_id
+        from .setup_checklist import enforce
+        await enforce(request,session,user,await permissions(session,user))
         return user
     try:
         if not credentials:
@@ -74,6 +76,8 @@ async def current(request: Request, credentials: HTTPAuthorizationCredentials | 
         request.state.actor_id=user.id
         if not request.url.path.startswith('/api/auth/'):
             session.info['tenant_id'] = user.institution_id
+        from .setup_checklist import enforce
+        await enforce(request,session,user,await permissions(session,user))
         return user
     except (jwt.PyJWTError, ValueError, KeyError):
         raise HTTPException(401, 'Session expired. Please sign in again')

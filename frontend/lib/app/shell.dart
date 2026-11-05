@@ -303,6 +303,8 @@ class _AppShellState extends State<AppShell> {
                     Expanded(
                       child: Text(
                         'Search students, companies, drives, applications...',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: muted),
                       ),
                     ),
@@ -346,25 +348,27 @@ class _AppShellState extends State<AppShell> {
           style: const TextStyle(color: Color(0xFF21365F), fontSize: 14),
         ),
       ),
-      const SizedBox(width: 12),
-      Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            api.can('admin.write')
-                ? 'Placement Officer'
-                : api.can('companies.read')
-                ? 'Placement Assistant'
-                : 'Student',
-            style: const TextStyle(fontSize: 12),
-          ),
-          const Text(
-            'Training & Placement Cell',
-            style: TextStyle(fontSize: 11, color: muted),
-          ),
-        ],
-      ),
+      if (MediaQuery.sizeOf(context).width >= 1200) ...[
+        const SizedBox(width: 12),
+        Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              api.can('admin.write')
+                  ? 'Placement Officer'
+                  : api.can('companies.read')
+                  ? 'Placement Assistant'
+                  : 'Student',
+              style: const TextStyle(fontSize: 12),
+            ),
+            const Text(
+              'Training & Placement Cell',
+              style: TextStyle(fontSize: 11, color: muted),
+            ),
+          ],
+        ),
+      ],
       const SizedBox(width: 16),
       PopupMenuButton<String>(
         tooltip: 'Account',
@@ -430,6 +434,13 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final desktop = box.maxWidth >= 1050;
+      final crumbs = workspaceBreadcrumbs(path);
+      final (String, String)? mobileParent =
+          UiLayout.mobile(context) &&
+              path != '/' &&
+              (crumbs.length > 1 || path.startsWith('/students/'))
+          ? (crumbs.length > 1 ? crumbs[crumbs.length - 2] : ('Home', '/'))
+          : null;
       return CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
@@ -440,7 +451,8 @@ class _AppShellState extends State<AppShell> {
         child: Scaffold(
           drawer: desktop ? null : Drawer(child: Builder(builder: sidebar)),
           body: RuhiLauncherLayer(
-            enabled: api.user?['ruhi_access'] == true,
+            enabled:
+                api.user?['ruhi_access'] == true && !UiLayout.mobile(context),
             page: path,
             onOpen: () => showDialog<void>(
               context: context,
@@ -455,7 +467,21 @@ class _AppShellState extends State<AppShell> {
                     child: Column(
                       children: [
                         Container(
-                          height: desktop ? 56 : 52,
+                          height: desktop
+                              ? math.max(
+                                  56,
+                                  (MediaQuery.textScalerOf(context).scale(12) +
+                                              MediaQuery.textScalerOf(context)
+                                                  .scale(11)) *
+                                          1.3 +
+                                      8,
+                                )
+                              : math.max(
+                                  52,
+                                  MediaQuery.textScalerOf(context).scale(14) *
+                                          1.3 +
+                                      12,
+                                ),
                           decoration: const BoxDecoration(
                             gradient: LinearGradient(
                               colors: [
@@ -492,10 +518,21 @@ class _AppShellState extends State<AppShell> {
                                     if (!desktop)
                                       Builder(
                                         builder: (context) => IconButton(
-                                          tooltip: 'Open navigation menu',
-                                          icon: const Icon(Icons.menu),
-                                          onPressed: () =>
-                                              Scaffold.of(context).openDrawer(),
+                                          tooltip: mobileParent == null
+                                              ? 'Open navigation menu'
+                                              : 'Back to ${mobileParent.$1}',
+                                          icon: Icon(
+                                            mobileParent == null
+                                                ? Icons.menu
+                                                : Icons.arrow_back_rounded,
+                                          ),
+                                          onPressed: () {
+                                            if (mobileParent != null) {
+                                              context.go(mobileParent.$2);
+                                            } else {
+                                              Scaffold.of(context).openDrawer();
+                                            }
+                                          },
                                         ),
                                       ),
                                     if (desktop)
@@ -653,7 +690,8 @@ class _AppShellState extends State<AppShell> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                WorkspaceBreadcrumbs(path: path),
+                                if (!UiLayout.mobile(context))
+                                  WorkspaceBreadcrumbs(path: path),
                                 Expanded(child: child),
                               ],
                             ),
@@ -704,7 +742,7 @@ extension _PreciseShell on _AppShellState {
               context.go(route);
             },
             child: Container(
-              height: 36,
+              height: UiLayout.mobile(context) ? 44 : 36,
               padding: EdgeInsets.only(left: nested ? 20 : 13, right: 12),
               child: Row(
                 children: [
@@ -893,7 +931,7 @@ extension _PreciseShell on _AppShellState {
                           key: ValueKey(
                             'precise-${group.$1}:${group.$3.any((d) => selectedPage(d.$3))}',
                           ),
-                          minTileHeight: 36,
+                          minTileHeight: UiLayout.mobile(context) ? 44 : 36,
                           initiallyExpanded:
                               expandedMenus.contains(group.$1) ||
                               group.$3.any((d) => selectedPage(d.$3)),
@@ -1000,8 +1038,8 @@ extension _PreciseShell on _AppShellState {
                 IconButton(
                   tooltip: 'Sign out',
                   constraints: const BoxConstraints.tightFor(
-                    width: 24,
-                    height: 28,
+                    width: 44,
+                    height: 44,
                   ),
                   padding: EdgeInsets.zero,
                   onPressed: () => api.logout(),
@@ -1014,6 +1052,25 @@ extension _PreciseShell on _AppShellState {
               ],
             ),
           ),
+          if (UiLayout.mobile(context))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: TextButton.icon(
+                onPressed: () => branding_links.launchUrl(
+                  Uri.parse('https://www.IndianServers.com'),
+                  mode: branding_links.LaunchMode.externalApplication,
+                ),
+                icon: const Icon(
+                  Icons.verified_outlined,
+                  size: 15,
+                  color: Color(0xFFACBEDD),
+                ),
+                label: const Text(
+                  'Built by Indian Servers',
+                  style: TextStyle(color: Color(0xFFACBEDD), fontSize: 11),
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -1,0 +1,54 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/students".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/students
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			3 container ID: flt-semantic-node-7112, Description: CampusHub Placement Workspace S LOCAL QA Himalaya Technical University Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+				4 button Toggle sidebar, ID: flt-semantic-node-7124
+				5 button Notifications, ID: flt-semantic-node-7125
+				6 button Settings, ID: flt-semantic-node-7126
+				7 button (collapsed) Account, ID: flt-semantic-node-7127, Secondary Actions: Expand
+				8 container flt-semantic-node-7122
+					9 button Dashboard, ID: flt-semantic-node-7114
+					10 button Recent Pages, ID: flt-semantic-node-7115
+					11 container flt-semantic-node-7117
+						12 button Students, ID: flt-semantic-node-7211
+						13 button External Students, ID: flt-semantic-node-7212
+						14 button Students, ID: flt-semantic-node-7213
+						15 button Manage Students, ID: flt-semantic-node-7214
+						16 button Add Student, ID: flt-semantic-node-7215
+						17 button Student Import / Export, ID: flt-semantic-node-7216
+						18 button Academics, ID: flt-semantic-node-7217
+						19 button Backlogs, ID: flt-semantic-node-7218
+						20 button Skills, ID: flt-semantic-node-7219
+						21 button Certifications, ID: flt-semantic-node-7220
+					22 button Companies & Contacts, ID: flt-semantic-node-7118
+					23 button Hiring Drives, ID: flt-semantic-node-7119
+					24 button Reports, ID: flt-semantic-node-7120
+					25 button Settings, ID: flt-semantic-node-7121
+				26 button Sign out, ID: flt-semantic-node-7123
+				27 container flt-semantic-node-7128
+					28 button Go to dashboard, ID: flt-semantic-node-7129
+					29 text Students
+				30 container ID: flt-semantic-node-7222, Description: More student tools Student Directory Manage every student's academic and career journey in one place. More tools ▾ Overall institution totals Total Students 51 Active Students 51 Departments 2 Batches 1 Placement Ready 5
+					31 button Import, ID: flt-semantic-node-7223
+					32 button Export, ID: flt-semantic-node-7224
+					33 button Add Student, ID: flt-semantic-node-7225
+					34 container flt-semantic-node-7226
+						35 text field (settable) Description: Search students, Value: <redacted>
+						145 text Ctrl K
+						37 button (collapsed) Departments All departments, ID: flt-semantic-node-7229, Secondary Actions: Expand
+						38 button (collapsed) Batches All batches, ID: flt-semantic-node-7230, Secondary Actions: Expand
+						39 button (collapsed) Status All status, ID: flt-semantic-node-7231, Secondary Actions: Expand
+						40 button (collapsed) Programs All programs, ID: flt-semantic-node-7232, Secondary Actions: Expand
+						41 button Advanced filters (0), ID: flt-semantic-node-7233
+						42 button Save Search, ID: flt-semantic-node-7234
+						43 button Saved Views, ID: flt-semantic-node-7235
+						44 button Clear all, ID: flt-semantic-node-7236
+						45 button Export filtered results, ID: flt-semantic-node-7237
+						46 button 0 students · Directory tools, ID: flt-semantic-node-7238
+						146 text No students match these filters
+						147 button Clear Filters, ID: flt-semantic-node-8149
+				143 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-7134
+			144 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 37 button (collapsed) Departments All departments, ID: flt-semantic-node-7229, Secondary Actions: Expand

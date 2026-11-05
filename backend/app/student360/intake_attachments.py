@@ -19,7 +19,7 @@ TARGETS={'semester_marksheet':('semesters','marksheet_document_id'),'certificati
 async def cleanup(path):
     try:
         if isinstance(path, tuple):
-            from ..drive_storage import remove
+            from ..storage.service import remove
             await remove(*path)
         else:path.unlink(missing_ok=True)
     except (OSError, HTTPException):__import__('logging').getLogger('placement').warning('Intake temporary file cleanup deferred')
@@ -47,12 +47,12 @@ async def upload(id:UUID,request:Request,expected_version:int=Form(...),kind:str
     try:
         if kind=='photo':
             content=normalize_photo(await file.read(2_000_001),file.content_type)
-            from ..drive_storage import put
-            key=await put(content,actor.institution_id,'attachment.jpg','image/jpeg')
+            from ..storage.service import put
+            key=await put(content,actor.institution_id,'attachment.jpg','image/jpeg','photos')
             size=len(content);checksum=hashlib.sha256(content).hexdigest()
         else:
             if document_type_code not in documents.DOCUMENT_TYPES:raise HTTPException(422,'Unknown document type')
-            key,size,checksum,_=await documents.store(file, actor.institution_id)
+            key,size,checksum,_=await documents.store(file, actor.institution_id, module='student_intake', record_type='intake_draft', record_id=draft.id, uploaded_by=actor.id, document_category=document_type_code)
         row=Attachment(institution_id=actor.institution_id,draft_id=draft.id,kind=kind,filename=Path(file.filename or 'attachment').name[:200],document_type=document_type_code if kind=='document' else None,target_key=target_key or None,storage_key=key,checksum=checksum,size_bytes=size)
         session.add(row)
         previous=[r for r in rows if kind=='photo' and r.kind=='photo']
@@ -94,24 +94,25 @@ async def download(id:UUID,attachment_id:UUID,actor=Depends(require('students.wr
     if draft.student_id:raise HTTPException(404,'Draft attachment unavailable')
     row=next((r for r in await items(session,draft) if r.id==str(attachment_id)),None)
     if not row:raise HTTPException(404,'Attachment unavailable')
-    from ..drive_storage import file_response
+    from ..storage.service import file_response
     return await file_response(row.storage_key,actor.institution_id,row.filename,
-        'image/jpeg' if row.kind=='photo' else 'application/pdf')
+        'image/jpeg' if row.kind=='photo' else 'application/pdf',subdirectory='photos' if row.kind=='photo' else '')
 
 async def publish(session,actor,draft,student,local_ids,request,created_paths):
     staged=await items(session,draft)
     for row in staged:
-        from ..drive_storage import read
-        content=await read(row.storage_key,actor.institution_id)
+        from ..storage.service import read
+        content=await read(row.storage_key,actor.institution_id,'photos' if row.kind=='photo' else '')
         if hashlib.sha256(content).hexdigest()!=row.checksum:raise HTTPException(422,'A draft attachment changed; replace it before submitting')
         if row.kind=='photo':
             content=normalize_photo(content,'image/jpeg')
-            from ..drive_storage import put
+            from ..storage.service import put
             key=await put(content,actor.institution_id,'photo.jpg','image/jpeg','photos');created_paths.append((key,actor.institution_id,'photos'))
             student.profile_photo_reference=key
             svc.history(session,request,actor,student.id,'master',student,'photo',after={'photo':key})
         else:
-            file=UploadFile(io.BytesIO(content),filename=row.filename,headers=Headers({'content-type':'application/pdf'}))
+            mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' if row.filename.lower().endswith('.docx') else 'image/png' if row.filename.lower().endswith('.png') else 'image/jpeg' if row.filename.lower().endswith(('.jpg','.jpeg')) else 'application/pdf'
+            file=UploadFile(io.BytesIO(content),filename=row.filename,headers=Headers({'content-type':mime}))
             result=await documents.upload(session,actor,student,file,row.document_type,request,commit=False)
             document=await session.get(Document,result['id']);created_paths.append((document.storage_key, actor.institution_id))
             if row.target_key:

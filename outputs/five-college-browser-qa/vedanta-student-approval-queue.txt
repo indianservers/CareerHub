@@ -1,0 +1,21 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/enrollment-approvals".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/enrollment-approvals
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			31 container flt-semantic-node-9064
+				32 container flt-semantic-node-9072
+					33 button Back to institution settings, ID: flt-semantic-node-9073
+					34 heading Student enrollment approvals, Value: 2, ID: flt-semantic-node-9074
+						35 text Student enrollment approvals
+					36 button Sign out, ID: flt-semantic-node-9075
+				37 container flt-semantic-node-9071
+					38 text LOCAL QA Vedanta Engineering College · Verified student requests
+					39 text Approve only after checking identity and college affiliation. Approval creates access; rejection does not create an account.
+					40 container flt-semantic-node-9070
+						41 button Refresh requests, ID: flt-semantic-node-9076
+						42 container ID: flt-semantic-node-9077, Description: Vedanta QA Student 052 · qa.vedanta.student052@example.test LOCAL QA Vedanta Engineering College (LOCALQA-VEDANTA) · Vijayawada, Andhra Pradesh Roll: QA052 · Registration: QA-REG-052
+							43 button Approve, ID: flt-semantic-node-9078
+							44 button Reject, ID: flt-semantic-node-9079
+			30 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 33 button Back to institution settings, ID: flt-semantic-node-9073

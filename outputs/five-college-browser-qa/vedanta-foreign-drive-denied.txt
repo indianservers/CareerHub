@@ -1,0 +1,35 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/drives/3c672a5a-b9c5-4d90-bfd0-7b41e48bb14b".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/drives/3c672a5a-b9c5-4d90-bfd0-7b41e48bb14b
+	1 container
+		2 container Developed by Indian Servers Pvt Ltd.
+			3 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+				4 container ID: flt-semantic-node-2811, Description: CampusHub Placement Workspace S LOCAL QA Vedanta Engineering College Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+					5 button Toggle sidebar, ID: flt-semantic-node-2823
+					6 button Notifications, ID: flt-semantic-node-2824
+					7 button Settings, ID: flt-semantic-node-2825
+					8 button (collapsed) Account, ID: flt-semantic-node-2826, Secondary Actions: Expand
+					9 container flt-semantic-node-2821
+						10 button Dashboard, ID: flt-semantic-node-2813
+						11 button Recent Pages, ID: flt-semantic-node-2814
+						12 button Students, ID: flt-semantic-node-2816
+						13 button Companies & Contacts, ID: flt-semantic-node-2817
+						14 container flt-semantic-node-2818
+							15 button Hiring Drives, ID: flt-semantic-node-4087
+							16 button All hiring drives, ID: flt-semantic-node-4088
+							17 button Forms Dashboard, ID: flt-semantic-node-4089
+							18 button Calendar, ID: flt-semantic-node-4090
+						19 button Reports, ID: flt-semantic-node-2819
+						20 button Settings, ID: flt-semantic-node-2820
+					21 button Sign out, ID: flt-semantic-node-2822
+					22 container flt-semantic-node-2827
+						23 button Go to dashboard, ID: flt-semantic-node-2828
+						24 button Hiring Drives, ID: flt-semantic-node-4126
+						25 button Regular Campus Drives, ID: flt-semantic-node-4127
+						26 text Details
+					27 container flt-semantic-node-4130
+						28 text Record not found
+						29 button Try again, ID: flt-semantic-node-4132
+					30 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-2833
+				31 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 2 container Developed by Indian Servers Pvt Ltd.

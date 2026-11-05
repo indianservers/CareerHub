@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 from typing import Literal
 import csv
 import hashlib
@@ -333,7 +334,7 @@ async def failed_import_rows(id:str,actor=Depends(require('students.write')),ses
                     values.append(value)
                 page.append(values)
     output=io.BytesIO();book.save(output)
-    return download(output.getvalue(),'student-failed-rows.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    return await storage_generated(download(output.getvalue(),'student-failed-rows.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), actor, 'exports')
 
 
 @router.post('/export')
@@ -407,6 +408,6 @@ async def export(data: dict, request: Request, actor=Depends(require('reports.re
         correlation_id=request.state.correlation_id, summary={'student_count': len(students), 'fields': chosen, 'generated_at': now().isoformat()}))
     await session.commit()
     if csv_output is not None:
-        return download(csv_output, 'student360.csv', 'text/csv')
+        return await storage_generated(download(csv_output, 'student360.csv', 'text/csv'), actor, 'exports')
     buffer = io.BytesIO(); book.save(buffer)
-    return download(buffer.getvalue(), 'student360.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    return await storage_generated(download(buffer.getvalue(), 'student360.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), actor, 'exports')

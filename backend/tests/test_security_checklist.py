@@ -88,6 +88,7 @@ async def test_all_nonpublic_api_operations_require_authentication(client):
                   # callback only stages an expiring code; authenticated,
                   # initiating-officer-only completion establishes credentials.
                   '/api/v1/storage/google-drive/callback',
+                  '/api/v1/storage/providers/{provider}/callback',
                   # Capability URLs publish only recruitment schemas. Candidate
                   # profile/application routes require their separate session.
                   '/api/v1/pool/public/drives/{token}',
@@ -137,7 +138,7 @@ async def test_phone_country_numbering_plan_lengths():
     with pytest.raises(ValueError):phone('+44 20 123')
     with pytest.raises(ValueError):phone('123')
 
-async def test_expired_export_worker_removes_private_file_and_snapshot(client,tmp_path,monkeypatch):
+async def test_expired_export_worker_preserves_legacy_file_and_clears_snapshot(client,tmp_path,monkeypatch):
     from backend.app.operations.exports import purge_expired_exports
     from backend.app.operations.models import ExportJob
     from .conftest import ident
@@ -147,4 +148,4 @@ async def test_expired_export_worker_removes_private_file_and_snapshot(client,tm
         job=ExportJob(institution_id=ident('campus-a'),actor_id=ident('officer'),filename='synthetic.csv',storage_key='synthetic.csv',status='ready',request_data={'rows':[{'name':'Synthetic'}]},expires_at=now()-timedelta(seconds=1))
         session.add(job);await session.commit()
         assert await purge_expired_exports(session)==1
-        assert not file.exists() and job.request_data=={} and job.storage_key is None and job.status=='expired'
+        assert file.read_text()=='synthetic data' and job.request_data=={} and job.storage_key is None and job.status=='expired'

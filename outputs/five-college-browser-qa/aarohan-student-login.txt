@@ -1,0 +1,40 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/
+	1 container
+		2 text Loading content 
+		3 container Developed by Indian Servers Pvt Ltd.
+			4 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+				5 container ID: flt-semantic-node-2496, Description: CampusHub Placement Workspace S LOCAL QA Aarohan Institute of Technology Institution workspace Search students, companies, drives, applications... Ctrl + K A Student Training & Placement Cell Breadcrumb navigation
+					6 button Toggle sidebar, ID: flt-semantic-node-2509
+					7 button Notifications, ID: flt-semantic-node-2510
+					8 button Settings, ID: flt-semantic-node-2511
+					9 button (collapsed) Account, ID: flt-semantic-node-2512, Secondary Actions: Expand
+					10 container flt-semantic-node-2507
+						11 button Dashboard, ID: flt-semantic-node-2498
+						12 button My profile, ID: flt-semantic-node-2499
+						13 button Opportunities, ID: flt-semantic-node-2500
+						14 button Applications, ID: flt-semantic-node-2501
+						15 button Scheduled Interviews, ID: flt-semantic-node-2502
+						16 button Offers & joining, ID: flt-semantic-node-2503
+						17 button Recent Pages, ID: flt-semantic-node-2504
+						18 button Settings, ID: flt-semantic-node-2506
+					19 button Sign out, ID: flt-semantic-node-2508
+					20 container flt-semantic-node-2513
+						21 button Go to dashboard, ID: flt-semantic-node-2514
+						22 text Workspace
+					23 container flt-semantic-node-2543
+						24 text Hello, Aarohan QA Student 001 Your academic journey and placement readiness in one place.
+						25 container Description: Upcoming deadlines & actions, ID: flt-semantic-node-2522
+							26 button ID: flt-semantic-node-2523, Aarohan QA Employer 01 · Software Engineer · Check eligibility before applying Deadline: 11/11/2026 00:13 (local time)
+							27 button ID: flt-semantic-node-2524, Aarohan QA Employer 02 · Data Analyst · Check eligibility before applying Deadline: 12/11/2026 00:13 (local time)
+						28 container Description: Academic snapshot Current CGPA Active backlogs Skills Certifications, ID: flt-semantic-node-2527
+						29 button View my complete profile, ID: flt-semantic-node-2534
+						30 container Description: Placement journey, ID: flt-semantic-node-2537
+							31 button Explore eligible opportunities, ID: flt-semantic-node-2538
+							32 button My applications, ID: flt-semantic-node-2539
+							33 button Interview schedule, ID: flt-semantic-node-2540
+							34 button My offers, ID: flt-semantic-node-2541
+							35 button Placement timeline, ID: flt-semantic-node-2542
+				36 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 3 container Developed by Indian Servers Pvt Ltd.

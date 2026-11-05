@@ -240,7 +240,7 @@ async def analyze(id: UUID, data: Analyze, request: Request, actor=Depends(offic
     if not configured():
         raise HTTPException(503, 'Configure RUHI_API_URL, RUHI_API_KEY and RUHI_MODEL on the server')
     version, checksum = doc.record_version, doc.checksum
-    from .drive_storage import read
+    from .storage.service import read
     content = await read(doc.storage_key, actor.institution_id)
     if len(content) > 5000000 or hashlib.sha256(content).hexdigest() != checksum:
         raise HTTPException(409, 'Stored resume changed; upload a new version')

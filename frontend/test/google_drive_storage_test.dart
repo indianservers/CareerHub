@@ -7,10 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:placement_officer/main.dart' as app;
 import 'package:placement_officer/core/api/client.dart';
 
-class DriveAdapter implements HttpClientAdapter {
+class StorageAdapter implements HttpClientAdapter {
   bool configured = false;
   bool connected = false;
-  bool existed = false;
   final calls = <RequestOptions>[];
   @override
   void close({bool force = false}) {}
@@ -24,12 +23,45 @@ class DriveAdapter implements HttpClientAdapter {
     if (options.path.endsWith('/disconnect')) {
       connected = false;
     }
+    final dynamic result = options.path.endsWith('/files')
+        ? []
+        : {
+            'providers': [
+              for (final p in ['google_drive', 'onedrive', 'box', 'dropbox'])
+                {
+                  'id': p,
+                  'name': {
+                    'google_drive': 'Google Drive',
+                    'onedrive': 'OneDrive',
+                    'box': 'Box',
+                    'dropbox': 'Dropbox',
+                  }[p],
+                  'configured': configured,
+                },
+            ],
+            'connections': connected
+                ? [
+                    {
+                      'id': 'disposable-connection',
+                      'provider': 'google_drive',
+                      'label': 'Disposable college account',
+                      'root_id': 'college-root',
+                      'root_name': 'College attachments',
+                      'state': 'connected',
+                      'last_error': null,
+                    },
+                  ]
+                : [],
+            'default': {
+              'module': '*',
+              'provider': 'google_drive',
+              'folder_name': null,
+            },
+            'overrides': [],
+            'modules': ['documents', 'offers'],
+          };
     return ResponseBody.fromString(
-      jsonEncode({
-        'configured': configured,
-        'connected': connected,
-        'provider': existed ? 'google_drive' : 'local',
-      }),
+      jsonEncode(result),
       200,
       headers: {
         Headers.contentTypeHeader: ['application/json'],
@@ -39,18 +71,18 @@ class DriveAdapter implements HttpClientAdapter {
 }
 
 void main() {
-  late DriveAdapter adapter;
+  late StorageAdapter adapter;
   setUp(() {
     app.api = SessionController();
     app.api.dio.interceptors.clear();
-    adapter = DriveAdapter();
+    adapter = StorageAdapter();
     app.api.dio.httpClientAdapter = adapter;
   });
   Future<void> render(WidgetTester tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: SingleChildScrollView(child: app.GoogleDriveStoragePanel()),
+          body: SingleChildScrollView(child: app.FilesStoragePanel()),
         ),
       ),
     );
@@ -58,37 +90,36 @@ void main() {
   }
 
   testWidgets(
-    'connection stays disabled until server configuration is present',
+    'all provider cards explain setup and keep unconfigured connections disabled',
     (tester) async {
       await render(tester);
-      expect(find.textContaining('Server setup required'), findsOneWidget);
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Connect Google Drive'),
+      for (final name in ['Google Drive', 'OneDrive', 'Box', 'Dropbox']) {
+        expect(find.text(name), findsOneWidget);
+      }
+      expect(
+        find.text('Server OAuth application setup required'),
+        findsNWidgets(4),
       );
-      expect(button.onPressed, isNull);
+      final buttons = tester.widgetList<FilledButton>(
+        find.widgetWithText(FilledButton, 'Connect / reconnect'),
+      );
+      expect(buttons.length, 4);
+      expect(buttons.every((b) => b.onPressed == null), isTrue);
+      expect(find.textContaining('Only this college'), findsOneWidget);
       expect(find.text('Finish connection'), findsNothing);
     },
   );
-
   testWidgets(
-    'disconnect refreshes the storage state and explains reconnection',
+    'disconnect targets one account and refreshes connection status',
     (tester) async {
       adapter.configured = true;
       adapter.connected = true;
-      adapter.existed = true;
       await render(tester);
       await tester.tap(find.text('Disconnect'));
       await tester.pumpAndSettle();
       expect(
-        adapter.calls
-            .where((call) => call.path.endsWith('/disconnect'))
-            .single
-            .method,
-        'POST',
-      );
-      expect(
-        find.textContaining('Google Drive is disconnected'),
-        findsOneWidget,
+        adapter.calls.where((c) => c.path.endsWith('/disconnect')).single.path,
+        '/v1/storage/connections/disposable-connection/disconnect',
       );
       expect(find.text('Disconnect'), findsNothing);
     },

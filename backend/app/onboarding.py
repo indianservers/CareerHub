@@ -13,7 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field, field_validator
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func, or_, select, update
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, cast, func, or_, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .auth_limits import enforce
@@ -128,6 +128,15 @@ def enabled():
         raise HTTPException(503, 'College and student signup is disabled')
 
 
+def public_enrollment(institution):
+    return (institution.config or {}).get('public_signup') not in (False, 0, 'false')
+
+
+def location(institution):
+    value = (institution.config or {}).get('location', '')
+    return value[:200] if isinstance(value, str) else ''
+
+
 def audit(session, actor, action, row, note=''):
     session.add(Audit(institution_id=actor.institution_id, actor_id=actor.id,
                       action=action, entity=row.__tablename__, entity_id=row.id,
@@ -158,10 +167,13 @@ async def colleges(request: Request, q: str = Query(min_length=2, max_length=100
     if len(q.strip()) < 2:
         raise HTTPException(422, 'Enter at least two characters of the college name or code')
     query = q.strip().lower().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-    rows = (await session.scalars(select(Institution).where(Institution.status == 'active', Institution.config['public_signup'].as_boolean().is_not(False),
+    # Do not cast arbitrary college-owned JSON to a PostgreSQL boolean: one
+    # malformed setting must not break the shared public lookup for all colleges.
+    visible = func.coalesce(cast(Institution.config['public_signup'].as_string(), String), 'true').not_in(['false', '0'])
+    rows = (await session.scalars(select(Institution).where(Institution.status == 'active', visible,
         or_(func.lower(Institution.name).like('%' + query + '%', escape='\\'),
             func.lower(Institution.code) == q.strip().lower())).order_by(Institution.name).limit(20))).all()
-    return [{'name': row.name, 'code': row.code, 'location': (row.config or {}).get('location', '')} for row in rows]
+    return [{'name': row.name, 'code': row.code, 'location': location(row)} for row in rows]
 
 
 async def submit(data, kind, request, session):
@@ -178,10 +190,10 @@ async def submit(data, kind, request, session):
         raise HTTPException(409, 'This email already has an account or enrollment request. Sign in or check your request status.')
     if kind == 'student':
         institution = await session.scalar(select(Institution).where(func.upper(Institution.code) == values['college_code'], Institution.status == 'active'))
-        if not institution or (institution.config or {}).get('public_signup') is False:
+        if not institution or not public_enrollment(institution):
             raise HTTPException(422, 'Select an active college using its college code')
         values.update(target_id=institution.id, college_name=institution.name,
-                      location=(institution.config or {}).get('location', ''))
+                      location=location(institution))
     elif await session.scalar(select(Institution.id).where(func.upper(Institution.code) == values['college_code'])):
         raise HTTPException(409, 'This college code is already registered. Contact its administrator.')
     raw, receipt = secrets.token_urlsafe(36), secrets.token_urlsafe(36)
@@ -211,6 +223,8 @@ async def college_signup(data: CollegeSignup, request: Request, session=Depends(
 
 @router.post('/student-signup', status_code=202)
 async def student_signup(data: StudentSignup, request: Request, session=Depends(db)):
+    if not settings().student_onboarding_enabled:
+        raise HTTPException(403, 'Public signup is for College TPOs only. Contact your college administrator.')
     return await submit(data, 'student', request, session)
 
 
@@ -296,7 +310,9 @@ async def review(request_id, data, user, session, kind):
             if await session.scalar(select(Institution.id).where(func.upper(Institution.code) == row.college_code)):
                 raise HTTPException(409, 'College code is already registered')
             institution = Institution(name=row.college_name, code=row.college_code,
-                                      config={'location': row.location, 'website': row.website})
+                                      config={'location': row.location, 'website': row.website,
+                                              'public_signup': False, 'subscription_status': 'trial',
+                                              'trial_started_at': now().isoformat()})
             session.add(institution)
             await session.flush()
             row.target_id = institution.id
@@ -319,7 +335,7 @@ async def review(request_id, data, user, session, kind):
                 or_(func.lower(func.trim(Student.roll_number)) == row.roll_number.lower(),
                     func.lower(func.trim(Student.registration_number)) == row.registration_number.lower())).with_for_update())).all()
             if matches:
-                if len(matches) != 1 or matches[0].roll_number.strip().lower() != row.roll_number.lower() or matches[0].registration_number.strip().lower() != row.registration_number.lower() or matches[0].user_id:
+                if len(matches) != 1 or matches[0].roll_number.strip().lower() != row.roll_number.lower() or matches[0].registration_number.strip().lower() != row.registration_number.lower() or matches[0].user_id or matches[0].status == 'archived' or matches[0].archived_at:
                     raise HTTPException(409, 'Identifiers conflict with the college roster or the student already has an account')
                 matches[0].user_id = account.id
             else:

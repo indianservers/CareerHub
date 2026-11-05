@@ -148,7 +148,7 @@ async def preview(session,actor,draft):
         if submission.status!='approved' or not submission.export_job_id:raise HTTPException(409,'An officer must approve and prepare the exact candidate export first')
         job=await get(session,ExportJob,submission.export_job_id,actor)
         if job.status!='ready' or job.expires_at.replace(tzinfo=timezone.utc)<=now():raise HTTPException(409,'Candidate attachment is not ready or has expired')
-        from ..drive_storage import read
+        from ..storage.service import read
         content=await read(job.storage_key,actor.institution_id,'exports')
         attachments.append({'kind':'candidate_export','export_id':job.id,'filename':job.filename,'bytes':len(content),'sha256':hashlib.sha256(content).hexdigest(),'fields':submission.snapshot['fields'],'students':len(submission.snapshot['student_ids'])})
         variables['student_strengths']=str(len(submission.snapshot['student_ids']))+' reviewed candidates in the attached, consent-checked snapshot.';submission_version=submission.snapshot['shortlist_version']
@@ -224,7 +224,7 @@ async def process(session,limit=10):
             attachments=[]
             for attachment in current['attachments']:
                 if attachment['kind']=='candidate_export':
-                    from ..drive_storage import read
+                    from ..storage.service import read
                     job=await get(session,ExportJob,attachment['export_id'],actor);content=await read(job.storage_key,actor.institution_id,'exports');mime='text/csv' if job.filename.endswith('.csv') else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     if hashlib.sha256(content).hexdigest()!=attachment['sha256']:raise HTTPException(409,'Attachment checksum changed')
                 else:

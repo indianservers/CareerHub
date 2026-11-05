@@ -1,0 +1,26 @@
+[
+  {
+    "level": "error",
+    "message": "Bad state: RenderBox was not laid out: minified:DI#c40c6",
+    "timestamp": "2026-11-04T18:32:29.708Z",
+    "url": "http://localhost:5188/main.dart.js"
+  },
+  {
+    "level": "error",
+    "message": "at Object.ah (http://localhost:5188/main.dart.js:4200:30)\n    at DI.gF (http://localhost:5188/main.dart.js:100042:18)\n    at DI.gkG (http://localhost:5188/main.dart.js:100043:18)\n    at W9.gc5 (http://localhost:5188/main.dart.js:117553:45)\n    at Object.cOf (http://localhost:5188/main.dart.js:28360:5)\n    at aLe.a6R (http://localhost:5188/main.dart.js:118317:19)\n    at Object.cqQ (http://localhost:5188/main.dart.js:28323:14)\n    at aLe.Wd (http://localhost:5188/main.dart.js:117992:11)\n    at aLe.abf (http://localhost:5188/main.dart.js:117996:22)\n    at a_K.amx (http://localhost:5188/main.dart.js:132119:45)",
+    "timestamp": "2026-11-04T18:32:29.709Z",
+    "url": "http://localhost:5188/main.dart.js"
+  },
+  {
+    "level": "error",
+    "message": "Bad state: RenderBox was not laid out: minified:DI#b905d",
+    "timestamp": "2026-11-04T19:18:38.284Z",
+    "url": "http://localhost:5188/main.dart.js"
+  },
+  {
+    "level": "error",
+    "message": "at Object.ah (http://localhost:5188/main.dart.js:4200:30)\n    at DI.gF (http://localhost:5188/main.dart.js:100042:18)\n    at DI.gkG (http://localhost:5188/main.dart.js:100043:18)\n    at W9.gc5 (http://localhost:5188/main.dart.js:117553:45)\n    at Object.cOf (http://localhost:5188/main.dart.js:28360:5)\n    at aLe.a6R (http://localhost:5188/main.dart.js:118317:19)\n    at Object.cqQ (http://localhost:5188/main.dart.js:28323:14)\n    at aLe.Wd (http://localhost:5188/main.dart.js:117992:11)\n    at aLe.abf (http://localhost:5188/main.dart.js:117996:22)\n    at a_K.amx (http://localhost:5188/main.dart.js:132119:45)",
+    "timestamp": "2026-11-04T19:18:38.285Z",
+    "url": "http://localhost:5188/main.dart.js"
+  }
+]

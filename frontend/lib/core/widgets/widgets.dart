@@ -1,5 +1,37 @@
 part of '../../main.dart';
 
+Future<void> previewPrivateDocument(BuildContext context, String path) async {
+  try {
+    final data = await api.request(
+      '$path${path.contains('?') ? '&' : '?'}preview=true',
+    );
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${data['filename']} · Preview'),
+        content: SizedBox(
+          width: 760,
+          height: 520,
+          child: SingleChildScrollView(
+            child: data['image_base64'] != null
+                ? Image.memory(base64Decode(data['image_base64']))
+                : SelectableText(data['text'] ?? 'Preview unavailable'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e));
+  }
+}
+
 String listContactText(dynamic row) {
   final email =
       '${row['email'] ?? row['official_email'] ?? row['primary_hr_email'] ?? ''}'
@@ -449,13 +481,15 @@ class Heading extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) {
         final text = Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.headlineMedium,
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(fontSize: box.maxWidth < 600 ? 22 : null),
             ),
             if (subtitle.isNotEmpty) ...[
               const SizedBox(height: 4),
@@ -468,6 +502,18 @@ class Heading extends StatelessWidget {
             ],
           ],
         );
+        if (box.maxWidth < 600 && action is ButtonStyleButton) {
+          return Row(
+            children: [
+              Expanded(child: text),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * .5),
+                child: action!,
+              ),
+            ],
+          );
+        }
         if (box.maxWidth < 600 && (action == null || action is IconButton)) {
           return Row(
             children: [

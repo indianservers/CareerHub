@@ -1,0 +1,18 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/enrollment-approvals".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/enrollment-approvals
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			3 container flt-semantic-node-8775
+				4 container flt-semantic-node-8783
+					5 button Back to institution settings, ID: flt-semantic-node-8784
+					6 heading Student enrollment approvals, Value: 2, ID: flt-semantic-node-8785
+						7 text Student enrollment approvals
+					8 button Sign out, ID: flt-semantic-node-8786
+				9 container flt-semantic-node-8782
+					10 text LOCAL QA Aarohan Institute of Technology · Verified student requests
+					11 text Approve only after checking identity and college affiliation. Approval creates access; rejection does not create an account.
+					12 container Description: No verified requests awaiting review., ID: flt-semantic-node-8781
+						13 button Refresh requests, ID: flt-semantic-node-8804
+			14 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 5 button Back to institution settings, ID: flt-semantic-node-8784

@@ -7,50 +7,11 @@ class SignupPage extends StatefulWidget {
 }
 
 class _SignupPageState extends State<SignupPage> {
-  final search = TextEditingController();
-  List<dynamic> colleges = [];
-  Map<String, dynamic>? selected;
-  String? error;
-  bool searching = false;
-
-  @override
-  void dispose() {
-    search.dispose();
-    super.dispose();
-  }
-
-  Future<void> findCollege() async {
-    if (search.text.trim().length < 2) {
-      setState(() => error = 'Enter at least two characters.');
-      return;
-    }
-    setState(() {
-      searching = true;
-      error = null;
-    });
-    try {
-      final result = await api.request(
-        '/auth/onboarding/colleges',
-        query: {'q': search.text.trim()},
-      );
-      if (mounted) {
-        setState(() {
-          colleges = result as List;
-          selected = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
-    } finally {
-      if (mounted) setState(() => searching = false);
-    }
-  }
-
-  Future<void> signup(bool college) async {
+  Future<void> signup() async {
     dynamic response;
     final saved = await showEditor(
       context,
-      college ? 'Register your college' : 'Join ${selected!['name']}',
+      'College TPO trial signup',
       [
         const FieldSpec('name', 'Your full name', required: true),
         const FieldSpec('email', 'Your email address', required: true),
@@ -60,7 +21,7 @@ class _SignupPageState extends State<SignupPage> {
           required: true,
           type: 'password',
         ),
-        if (college) ...[
+        ...[
           const FieldSpec(
             'college_name',
             'Official college name',
@@ -73,21 +34,14 @@ class _SignupPageState extends State<SignupPage> {
           ),
           const FieldSpec('location', 'City and state', required: true),
           const FieldSpec('website', 'Official website'),
-        ] else ...[
-          const FieldSpec('roll_number', 'Roll number', required: true),
-          const FieldSpec(
-            'registration_number',
-            'Registration number',
-            required: true,
-          ),
         ],
       ],
       {},
       (values) async {
         response = await api.request(
-          '/auth/onboarding/${college ? 'college' : 'student'}-signup',
+          '/auth/onboarding/college-signup',
           method: 'POST',
-          data: {...values, if (!college) 'college_code': selected!['code']},
+          data: values,
         );
       },
     );
@@ -180,7 +134,7 @@ class _SignupPageState extends State<SignupPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Join CampusHub'),
+      title: const Text('College TPO signup'),
       leading: IconButton(
         tooltip: 'Back to sign in',
         onPressed: () => context.go('/login'),
@@ -194,12 +148,12 @@ class _SignupPageState extends State<SignupPage> {
           padding: const EdgeInsets.all(24),
           children: [
             const Text(
-              'One platform. Your college workspace.',
+              'Try CampusHub for your college.',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 12),
             const Text(
-              'Find your college to request student access, or register a new college. Email verification and approval are required.',
+              'For College Training & Placement Officers only. Verify your email and request Super Admin approval for a private college trial workspace. Students cannot sign up here.',
             ),
             const SizedBox(height: 24),
             Remote(
@@ -208,59 +162,23 @@ class _SignupPageState extends State<SignupPage> {
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        OutlinedButton.icon(
-                          onPressed: () => signup(true),
+                        FilledButton.icon(
+                          onPressed: signup,
                           icon: const Icon(Icons.account_balance_outlined),
-                          label: const Text('Register your college'),
+                          label: const Text('Sign up for a College TPO trial'),
                         ),
-                        const SizedBox(height: 24),
-                        TextField(
-                          controller: search,
-                          decoration: const InputDecoration(
-                            labelText: 'College name or code',
-                            border: OutlineInputBorder(),
-                          ),
-                          onSubmitted: (_) => findCollege(),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Submit your TPO and college details, verify your email, then await Super Admin approval. Once approved, administer your own college workspace.',
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Your workspace starts empty. Manage only your own college students, HR contacts and records. Other colleges data remains private.',
                         ),
                         const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: searching ? null : findCollege,
-                          child: Text(
-                            searching ? 'Searching…' : 'Find my college',
-                          ),
+                        const Text(
+                          'Try the software and decide whether to buy. No payment is collected at signup and there is no automatic purchase.',
                         ),
-                        if (error != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Text(
-                              error!,
-                              style: const TextStyle(color: Colors.red),
-                            ),
-                          ),
-                        for (final college in colleges)
-                          ListTile(
-                            selected: selected?['code'] == college['code'],
-                            leading: Icon(
-                              selected?['code'] == college['code']
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_unchecked,
-                            ),
-                            title: Text(
-                              '${college['name']} (${college['code']})',
-                            ),
-                            subtitle: Text(college['location'] ?? ''),
-                            onTap: () => setState(
-                              () =>
-                                  selected = Map<String, dynamic>.from(college),
-                            ),
-                          ),
-                        if (selected != null)
-                          FilledButton(
-                            onPressed: () => signup(false),
-                            child: Text(
-                              'Join ${selected!['name']} as a student',
-                            ),
-                          ),
                       ],
                     )
                   : const Text(
@@ -305,11 +223,7 @@ class EnrollmentApprovalsPage extends StatelessWidget {
       context,
       '${approve ? 'Approve' : 'Reject'} ${row['name']}',
       const [
-        FieldSpec(
-          'note',
-          'Review note (visible to applicant)',
-          required: true,
-        ),
+        FieldSpec('note', 'Review note (visible to applicant)', required: true),
       ],
       {},
       (values) => api.request(
@@ -325,7 +239,11 @@ class EnrollmentApprovalsPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        platform ? 'College administration' : 'Student enrollment approvals',
+        platform
+            ? 'Super Admin - TPO approvals'
+            : 'Student enrollment approvals',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
       leading: platform
           ? null
@@ -346,13 +264,16 @@ class EnrollmentApprovalsPage extends StatelessWidget {
       children: [
         Text(
           platform
-              ? 'Verified college registration requests'
+              ? 'College TPO trial requests'
               : '${api.user?['institution_name'] ?? 'Your college'} · Verified student requests',
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontSize: UiLayout.section(context),
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 12),
         const Text(
-          'Approve only after checking identity and college affiliation. Approval creates access; rejection does not create an account.',
+          'Approve only after checking identity and college affiliation. College approval creates an empty, separate workspace with college administrator access. Applicants do not receive platform Super Admin access.',
         ),
         const SizedBox(height: 20),
         Remote(
@@ -422,6 +343,14 @@ class EnrollmentApprovalsPage extends StatelessWidget {
             path: '/auth/onboarding/tenants',
             builder: (data, reload) => Column(
               children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: reload,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Refresh colleges'),
+                  ),
+                ),
                 for (final row in data)
                   ListTile(
                     title: Text('${row['name']} (${row['code']})'),

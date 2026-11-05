@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'platform.dart';
+import 'google_sign_in.dart';
 
 class SessionController extends ChangeNotifier {
   final Dio dio = Dio(
@@ -20,11 +21,23 @@ class SessionController extends ChangeNotifier {
   Future<String>? _refreshing;
   final Map<String, (DateTime, Future<dynamic>)> _references = {};
   bool ready = false;
+  final uploadState = ValueNotifier<Map<String, dynamic>?>(null);
+  // Retain the selected multipart bytes for an explicit retry after failure.
+  Future<dynamic> Function()? retryUpload;
   SessionController() {
     configurePlatform(dio);
   }
   bool can(String permission) =>
       (user?['permissions'] as List? ?? []).contains(permission);
+  Future<dynamic> refreshSetupStatus() async {
+    final status = await request('/v1/system/setup-checklist');
+    if (user != null) {
+      user = {...user!, 'setup_required': status['complete'] != true};
+      notifyListeners();
+    }
+    return status;
+  }
+
   Future<void> restore() async {
     try {
       _setToken((await dio.post('/auth/refresh')).data['access_token']);
@@ -80,11 +93,46 @@ class SessionController extends ChangeNotifier {
     Future<void> Function(List<dynamic>)? recoveryCodes,
   }) async {
     _references.clear();
+    retryUpload = null;
+    uploadState.value = null;
     studentEntryDefaults.clear();
     dynamic result = (await dio.post(
       '/auth/login',
       data: {'email': email, 'password': password, 'remember': remember},
     )).data;
+    await _completeSignIn(
+      result,
+      mfaCode: mfaCode,
+      recoveryCodes: recoveryCodes,
+    );
+  }
+
+  Future<void> loginWithGoogle({
+    bool remember = true,
+    Future<String?> Function(dynamic)? mfaCode,
+    Future<void> Function(List<dynamic>)? recoveryCodes,
+  }) async {
+    final idToken = await GoogleSignIn.token();
+    _references.clear();
+    retryUpload = null;
+    uploadState.value = null;
+    studentEntryDefaults.clear();
+    final result = (await dio.post(
+      '/auth/google',
+      data: {'id_token': idToken, 'remember': remember},
+    )).data;
+    await _completeSignIn(
+      result,
+      mfaCode: mfaCode,
+      recoveryCodes: recoveryCodes,
+    );
+  }
+
+  Future<void> _completeSignIn(
+    dynamic result, {
+    Future<String?> Function(dynamic)? mfaCode,
+    Future<void> Function(List<dynamic>)? recoveryCodes,
+  }) async {
     if (result['mfa_required'] == true) {
       final challenge = Map<String, dynamic>.from(result);
       for (int attempt = 0; attempt < 5; attempt++) {
@@ -123,6 +171,8 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    retryUpload = null;
+    uploadState.value = null;
     _references.clear();
     try {
       await dio.post('/auth/logout');
@@ -145,6 +195,39 @@ class SessionController extends ChangeNotifier {
   }) async {
     if (method != 'GET') {
       _references.clear();
+    }
+    if (data is FormData) {
+      final original = data.clone();
+      Future<dynamic> send() async {
+        uploadState.value = {'state': 'uploading', 'progress': 0.0};
+        try {
+          final result = await _networkRequest(
+            path,
+            method: method,
+            data: original.clone(),
+            query: query,
+            responseType: responseType,
+            cancelToken: cancelToken,
+            onSendProgress: (sent, total) {
+              uploadState.value = {
+                'state': sent == total ? 'saving' : 'uploading',
+                'progress': total > 0 ? sent / total : null,
+              };
+            },
+          );
+          retryUpload = null;
+          uploadState.value = {'state': 'success'};
+          return result;
+        } catch (error) {
+          uploadState.value = {'state': 'failed', 'error': errorText(error)};
+          rethrow;
+        }
+      }
+
+      // Retry repeats the form action; close/reopen the form to reload versions
+      // when an optimistic concurrency conflict is reported.
+      retryUpload = send;
+      return send();
     }
     if (method == 'GET' &&
         {
@@ -193,6 +276,7 @@ class SessionController extends ChangeNotifier {
     Map<String, dynamic>? query,
     ResponseType? responseType,
     CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
   }) async {
     try {
       return (await dio.request(
@@ -200,15 +284,26 @@ class SessionController extends ChangeNotifier {
         data: data,
         queryParameters: query,
         cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
         options: Options(
           method: method,
           responseType: responseType,
-          receiveTimeout: path.endsWith('/billable/execute')
+          receiveTimeout: data is FormData
+              ? const Duration(seconds: 300)
+              : path.endsWith('/billable/execute')
               ? const Duration(seconds: 90)
               : null,
         ),
       )).data;
     } on DioException catch (error) {
+      if (error.response?.statusCode == 409 &&
+          error.response?.data is Map &&
+          error.response?.data['detail'] is Map &&
+          error.response?.data['detail']['code'] == 'setup_incomplete' &&
+          user != null) {
+        user = {...user!, 'setup_required': true};
+        notifyListeners();
+      }
       if (error.response?.statusCode == 401) {
         try {
           await refreshAccess();
@@ -223,10 +318,13 @@ class SessionController extends ChangeNotifier {
           data: data is FormData ? data.clone() : data,
           queryParameters: query,
           cancelToken: cancelToken,
+          onSendProgress: onSendProgress,
           options: Options(
             method: method,
             responseType: responseType,
-            receiveTimeout: path.endsWith('/billable/execute')
+            receiveTimeout: data is FormData
+                ? const Duration(seconds: 300)
+                : path.endsWith('/billable/execute')
                 ? const Duration(seconds: 90)
                 : null,
           ),

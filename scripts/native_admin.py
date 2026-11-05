@@ -45,6 +45,30 @@ def initialize_database():
         run_private(base, input='CREATE DATABASE placement OWNER campus_admin;')
 
 
+def sync_browser_policy(target=Path('/etc/nginx/sites-available/campushub')):
+    """Apply the release's CSP to this app's vhost, preserving TLS/proxy settings."""
+    template = (ROOT / 'infrastructure/digitalocean/nginx.conf.template').read_text()
+    pattern = r'^    add_header Content-Security-Policy .*?;$'
+    expected = re.findall(pattern, template, re.M)
+    original = target.read_text()
+    if len(expected) != 1 or len(re.findall(pattern, original, re.M)) != 1:
+        raise ValueError('Expected exactly one CampusHub browser policy')
+    updated = re.sub(pattern, lambda _: expected[0], original, flags=re.M)
+    if original == updated:
+        return
+    backup = target.with_suffix('.conf.before-auth')
+    backup.write_text(original)
+    target.write_text(updated)
+    try:
+        run_private(['nginx', '-t'])
+        run_private(['systemctl', 'reload', 'nginx'])
+    except Exception:
+        target.write_text(original)
+        run_private(['nginx', '-t'])
+        run_private(['systemctl', 'reload', 'nginx'])
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['init-db', 'migrate', 'bootstrap', 'grant-platform-admin', 'verify-roles', 'health'])
@@ -70,6 +94,7 @@ def main():
     elif args.action == 'verify-roles':
         from backend.app.database_security import verify_deployment_roles
         asyncio.run(verify_deployment_roles())
+        sync_browser_policy()
     else:
         domain = json.loads((args.config_dir / 'deployment.json').read_text())['domain']
         request = urllib.request.Request('http://127.0.0.1:8018/api/health', headers={'Host': domain})

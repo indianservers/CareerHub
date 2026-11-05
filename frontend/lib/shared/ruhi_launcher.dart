@@ -58,10 +58,18 @@ class _RuhiLauncherLayerState extends State<RuhiLauncherLayer> {
         );
   List<Rect> controls() {
     final origin = surface.currentContext?.findRenderObject();
-    if (origin is! RenderBox) return [];
+    if (origin is! RenderBox || !origin.attached || !origin.hasSize) return [];
     final rectangles = <Rect>[];
     void visit(Element element) {
+      if (!element.mounted) return;
       final w = element.widget;
+      // Retained detail tabs keep old child sizes even when their ancestors
+      // have no current layout. Hidden controls must not be measured or dodged.
+      if (w is Offstage && w.offstage ||
+          w is Visibility && !w.visible ||
+          w is TickerMode && !w.enabled) {
+        return;
+      }
       if (w is ButtonStyleButton ||
           w is IconButton ||
           w is FloatingActionButton ||
@@ -74,10 +82,24 @@ class _RuhiLauncherLayerState extends State<RuhiLauncherLayer> {
           w is RichText ||
           w is SelectableText) {
         final render = element.findRenderObject();
-        if (render is RenderBox && render.attached && render.hasSize) {
+        bool laidOut(RenderObject? node) {
+          while (node != null) {
+            if (node is RenderBox && !node.hasSize) return false;
+            if (node is RenderSliver && node.geometry == null) return false;
+            if (node == origin) return true;
+            node = node.parent;
+          }
+          return false;
+        }
+
+        if (render is RenderBox &&
+            render.attached &&
+            render.hasSize &&
+            laidOut(render)) {
           final offset = origin.globalToLocal(
             render.localToGlobal(Offset.zero),
           );
+          if (!offset.dx.isFinite || !offset.dy.isFinite) return;
           final rect = offset & render.size;
           if (rect.overlaps(Offset.zero & bounds)) {
             rectangles.add(rect.inflate(5));
@@ -147,6 +169,7 @@ class _RuhiLauncherLayerState extends State<RuhiLauncherLayer> {
     if (!widget.enabled) return widget.child;
     return LayoutBuilder(
       builder: (context, box) {
+        if (!box.hasBoundedWidth || !box.hasBoundedHeight) return widget.child;
         final next = Size(box.maxWidth, box.maxHeight);
         wide = box.maxWidth >= 700;
         if (bounds != next) {
@@ -193,7 +216,9 @@ class _RuhiLauncherLayerState extends State<RuhiLauncherLayer> {
                   onPanStart: (_) => setState(() => dragging = true),
                   onPanUpdate: (event) {
                     final render = surface.currentContext?.findRenderObject();
-                    if (render is RenderBox) {
+                    if (render is RenderBox &&
+                        render.attached &&
+                        render.hasSize) {
                       setState(
                         () => position = clamp(
                           render.globalToLocal(event.globalPosition) -

@@ -12,6 +12,7 @@ PASSWORD = 'EnrollmentPass123!'
 @pytest.fixture(autouse=True)
 def enrollment_config(monkeypatch, tmp_path):
     monkeypatch.setattr(settings(), 'onboarding_enabled', True)
+    monkeypatch.setattr(settings(), 'student_onboarding_enabled', True)
     monkeypatch.setattr(settings(), 'onboarding_outbox', str(tmp_path))
     monkeypatch.setattr(settings(), 'external_delivery_enabled', False)
 
@@ -94,6 +95,20 @@ async def test_college_approval_requires_platform_permission(client):
     me = (await client.get('/api/me')).json()
     assert me['institution_code'] == 'NEW-CAMPUS' and me['institution_id'] != ident('campus-a')
     assert 'users.write' in me['permissions'] and 'platform.manage' not in me['permissions']
+    assert me['setup_required'] is True
+    from backend.app.core import db
+    from backend.app.main import app
+    from backend.app.models import Institution
+    async for session in app.dependency_overrides[db]():
+        college = await session.get(Institution, me['institution_id'])
+        assert college.config['subscription_status'] == 'trial'
+        assert college.config['trial_started_at']
+        assert college.config['public_signup'] is False
+    assert (await client.get(PREFIX + '/college-requests')).status_code == 403
+    assert (await client.get(PREFIX + '/tenants')).status_code == 403
+    assert (await client.get('/api/students')).status_code==409
+    from .conftest import complete_college_setup
+    await complete_college_setup(client)
     students = await client.get('/api/students')
     assert students.status_code == 200 and 'Own Student' not in students.text
     assert (await client.get('/api/students/' + ident('own'))).status_code == 404
@@ -213,3 +228,30 @@ async def test_internal_platform_institution_cannot_receive_public_student_signu
     assert (await client.get(PREFIX + '/colleges?q=OTHER')).json() == []
     response = await client.post(PREFIX + '/student-signup', json={'name': 'Applicant', 'email': 'internal@example.com', 'password': PASSWORD, 'college_code': 'OTHER', 'roll_number': 'X', 'registration_number': 'Y'})
     assert response.status_code == 422
+
+
+async def test_malformed_college_settings_cannot_break_shared_lookup(client):
+    from backend.app.core import db
+    from backend.app.main import app
+    from backend.app.models import Institution
+    async for session in app.dependency_overrides[db]():
+        row = await session.get(Institution, ident('campus-b'))
+        row.config = {'public_signup': 'invalid boolean', 'location': {'invalid': 'shape'}}
+        await session.commit()
+    response = await client.get(PREFIX + '/colleges?q=OTHER')
+    assert response.status_code == 200
+    assert response.json() == [{'name': 'Other College', 'code': 'OTHER', 'location': ''}]
+
+
+async def test_public_tpo_signup_blocks_students_and_privilege_injection(client, monkeypatch):
+    monkeypatch.setattr(settings(), 'student_onboarding_enabled', False)
+    response = await client.post(PREFIX + '/student-signup', json=dict(
+        name='Student Applicant', email='blocked@example.com', password=PASSWORD,
+        college_code='TEST', roll_number='X', registration_number='Y'))
+    assert response.status_code == 403
+    for extra in [{'institution_id': ident('campus-a')}, {'role': 'platform_admin'}]:
+        response = await client.post(PREFIX + '/college-signup', json=dict(
+            name='TPO Applicant', email='tpo@example.com', password=PASSWORD,
+            college_name='Trial College', college_code='TRIAL', location='Hyderabad', **extra))
+        assert response.status_code == 422
+    await signup(client, kind='college', code='TRIAL')

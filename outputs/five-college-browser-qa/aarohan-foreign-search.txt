@@ -1,0 +1,9 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/students".
+The following is a diff from the previous accessibility tree with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.
+Removed element IDs: 241-243, 245, 437-630
+~						35 text field (settable) Description: Search students, Value: <redacted>
++						50 text Ctrl K
+~						45 button 0 students · Directory tools, ID: flt-semantic-node-778
++						51 text No students match these filters
++						52 button Clear Filters, ID: flt-semantic-node-2145
+The focused UI element is 36 button (collapsed) Departments All departments, ID: flt-semantic-node-769, Secondary Actions: Expand

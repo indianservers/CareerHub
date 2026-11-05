@@ -285,7 +285,15 @@ void main() {
           expect(find.byType(NavigationBar), findsNothing);
         } else {
           expect(find.byType(NavigationBar), findsOneWidget);
-          expect(find.byTooltip('Open navigation menu'), findsOneWidget);
+          final hasParent = app.workspaceBreadcrumbs(path).length > 1;
+          expect(
+            find.byTooltip('Open navigation menu'),
+            hasParent ? findsNothing : findsOneWidget,
+          );
+          if (hasParent) {
+            expect(find.byTooltip(RegExp('^Back to ')), findsOneWidget);
+          }
+          expect(find.text('More'), findsOneWidget);
         }
         expect(t.takeException(), isNull);
       });

@@ -30,7 +30,7 @@ async def photo(id: UUID, actor=Depends(current), session=Depends(db)):
     owner = await svc.student(session, str(id), actor)
     if not owner.profile_photo_reference:
         raise HTTPException(404, 'No profile photo')
-    from ..drive_storage import file_response
+    from ..storage.service import file_response
     return await file_response(owner.profile_photo_reference, actor.institution_id, media_type='image/jpeg', subdirectory='photos')
 
 
@@ -41,7 +41,7 @@ async def upload_photo(id: UUID, request: Request, expected_version: int = Form(
     data = await file.read(2_000_001)
     normalized = normalize_photo(data, file.content_type)
     await svc.optimistic(session, owner, expected_version)
-    from ..drive_storage import put, remove
+    from ..storage.service import put, remove
     key = await put(normalized, actor.institution_id, 'photo.jpg', 'image/jpeg', 'photos')
     previous = owner.profile_photo_reference
     owner.profile_photo_reference = key

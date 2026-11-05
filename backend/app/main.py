@@ -1,3 +1,4 @@
+from .storage.service import generated as storage_generated
 from backend.app.student360.contact_summary import enrich as enrich_student_contacts
 from typing import Literal
 import csv
@@ -106,6 +107,10 @@ app.add_middleware(CORSMiddleware, allow_origins=settings().cors_origins, allow_
 app.add_middleware(SecurityLimitsMiddleware)
 from .drive_storage import router as drive_storage_router
 app.include_router(drive_storage_router)
+from .storage.router import router as cloud_storage_router
+app.include_router(cloud_storage_router)
+from .setup_checklist import router as setup_checklist_router
+app.include_router(setup_checklist_router)
 app.include_router(document_router)
 app.include_router(photo_router)
 app.include_router(exchange_router)
@@ -309,7 +314,9 @@ async def logout(request: Request, response: Response, session=Depends(db)):
 async def me(user=Depends(current), session=Depends(db)):
     student = await session.scalar(select(Student).where(Student.user_id == user.id))
     institution = await session.get(Institution, user.institution_id)
-    return {**public(user, ('password_hash', 'failures', 'locked_until')), 'institution_name': institution.name, 'institution_code': institution.code, 'permissions': sorted(await permissions(session, user)),
+    from .setup_checklist import checklist,is_staff
+    setup_required=is_staff(await permissions(session,user)) and not (await checklist(session,user.institution_id))['complete']
+    return {**public(user, ('password_hash', 'failures', 'locked_until')), 'setup_required':setup_required, 'institution_name': institution.name, 'institution_code': institution.code, 'permissions': sorted(await permissions(session, user)), 'can_manage_storage': ('admin.write' in await permissions(session,user) and 'officer' in await student_service.role_names(session,user) and 'student' not in await student_service.role_names(session,user)),
             'student_id': student.id if student else None, 'editable_fields': institution.editable_fields,
             'ruhi_access': 'officer' in await student_service.role_names(session, user) and 'student' not in await student_service.role_names(session, user)}
 
@@ -412,6 +419,8 @@ async def add_catalog(kind: str, data: dict, request: Request, user=Depends(requ
     model, allowed = {'departments': (Department, {'name', 'code'}), 'courses': (Course, {'name', 'semesters'}), 'batches': (Batch, {'name', 'admission_year', 'graduation_year'})}.get(kind, (None, set()))
     if not model or set(data) - allowed or not data.get('name'):
         raise HTTPException(422, 'Invalid catalog fields')
+    from .setup_checklist import clean_catalog
+    data=clean_catalog(kind,data)
     record = model(institution_id=user.institution_id, **data)
     session.add(record)
     await session.flush()
@@ -818,8 +827,8 @@ async def export_students(request: Request, format: str = 'csv', ids: str = '', 
             sheet.column_dimensions[column].width = 28
         buffer = io.BytesIO()
         workbook.save(buffer)
-        return StreamingResponse(iter([buffer.getvalue()]), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': 'attachment; filename=students.xlsx'})
-    return StreamingResponse(iter([output.getvalue().encode('utf-8-sig')]), media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=students.csv'})
+        return await storage_generated(StreamingResponse(iter([buffer.getvalue()]), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': 'attachment; filename=students.xlsx'}), user, 'exports')
+    return await storage_generated(StreamingResponse(iter([output.getvalue().encode('utf-8-sig')]), media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=students.csv'}), user, 'exports')
 
 
 @app.get('/api/import/students/template')
@@ -922,3 +931,7 @@ app.include_router(calendar_workspace_router)
 from .operations.calendar_connections import router as calendar_connections_router
 app.include_router(calendar_connections_router)
 
+
+
+from .google_auth import router as google_auth_router
+app.include_router(google_auth_router)

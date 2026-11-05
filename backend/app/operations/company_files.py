@@ -1,3 +1,4 @@
+from ..storage.service import generated as storage_generated
 from typing import Literal
 import csv
 import io
@@ -28,8 +29,8 @@ async def export(format:str='csv',actor=Depends(require('companies.read')),sessi
     if format=='xlsx':
         book=Workbook();sheet=book.active;sheet.title='Companies';sheet.append(FIELDS)
         for row in data:sheet.append(row)
-        output=io.BytesIO();book.save(output);return download(output.getvalue(),'companies.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    output=io.StringIO();writer=csv.writer(output);writer.writerow(FIELDS);writer.writerows(data);return download(output.getvalue().encode('utf-8-sig'),'companies.csv','text/csv')
+        output=io.BytesIO();book.save(output);return await storage_generated(download(output.getvalue(),'companies.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), actor, 'companies')
+    output=io.StringIO();writer=csv.writer(output);writer.writerow(FIELDS);writer.writerows(data);return await storage_generated(download(output.getvalue().encode('utf-8-sig'),'companies.csv','text/csv'), actor, 'companies')
 
 
 @router.get('/companies/import/template')
@@ -67,8 +68,8 @@ async def upload_logo(id:str,request:Request,expected_version:int=Form(...),file
             image.load();image=image.convert('RGB');image.thumbnail((600,600));output=io.BytesIO();image.save(output,format='JPEG')
     except Exception:raise HTTPException(422,'Invalid logo image')
     await svc.version(session,row,expected_version)
-    from ..drive_storage import put, remove
-    key=await put(output.getvalue(),actor.institution_id,'logo.jpg','image/jpeg','company-logos')
+    from ..storage.service import put, remove
+    key=await put(output.getvalue(),actor.institution_id,'logo.jpg','image/jpeg','company-logos',module='companies',record_type='company',record_id=row.id,uploaded_by=actor.id)
     try:
         row.logo_reference=key
         svc.audit(session,request,actor,'company.logo',row);await session.commit()
@@ -82,5 +83,5 @@ async def upload_logo(id:str,request:Request,expected_version:int=Form(...),file
 async def logo(id:str,actor=Depends(require('companies.read')),session=Depends(db)):
     row=await svc.get(session,Company,id,actor)
     if not row.logo_reference:raise HTTPException(404,'No company logo')
-    from ..drive_storage import file_response
+    from ..storage.service import file_response
     return await file_response(row.logo_reference,actor.institution_id,media_type='image/jpeg',subdirectory='company-logos')

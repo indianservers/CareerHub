@@ -75,17 +75,17 @@ async def run_export(id,bind):
                 meta=book.create_sheet('Export metadata')
                 for key_name,value in [('generated_at',now().isoformat()),('rule_version_id',job.request_data['rule_version_id']),('company_id',job.request_data['company_id']),('creator_id',actor.id),('student_count',len(rows))]:meta.append([key_name,str(value)])
                 book.save(path)
-            from ..drive_storage import put
+            from ..storage.service import put
             try:
                 key=await put(path.read_bytes(),job.institution_id,path.name,
-                    'text/csv' if path.suffix=='.csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','exports')
+                    'text/csv' if path.suffix=='.csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','exports',module='exports',record_type='export_job',record_id=job.id,uploaded_by=actor.id)
             finally:
                 path.unlink(missing_ok=True)
             job.storage_key=key;job.row_count=len(rows);job.progress_count=len(rows);job.status='ready'
             session.add(ExportAudit(institution_id=job.institution_id,export_job_id=job.id,actor_id=actor.id,company_id=job.request_data['company_id'],rule_version_id=job.request_data['rule_version_id'],fields=fields,row_count=len(rows)))
             await session.commit()
         except Exception as error:
-            await session.rollback();job=await session.get(ExportJob,id);job.status='failed';job.error='Export generation failed; check input and authorized fields';await session.commit()
+            await session.rollback();job=await session.get(ExportJob,id);job.status='failed';job.error=str(error.detail) if isinstance(error,HTTPException) else 'Export generation failed; check input and authorized fields';await session.commit()
 
 
 from collections import defaultdict
@@ -105,8 +105,8 @@ async def resume_exports():
 
 
 async def purge_expired_exports(session):
-    """Worker-only retention: remove file and snapshot, preserving audit metadata."""
-    from ..drive_storage import remove
+    """Worker retention: trash new cloud files and clear snapshots; retain legacy source files."""
+    from ..storage.service import remove
     jobs=(await session.scalars(select(ExportJob).where(ExportJob.expires_at<=now(),ExportJob.status!='expired').limit(100).with_for_update(skip_locked=True))).all()
     for job in jobs:
         if job.storage_key:
@@ -176,7 +176,7 @@ async def download_export(id:str,actor=Depends(require('reports.read')),session=
     if row.status!='ready'or row.expires_at.replace(tzinfo=timezone.utc)<now():raise HTTPException(409,'Export is not ready or has expired')
     from .export_authorization import authorize
     await authorize(session,actor,row.request_data['fields'],row.request_data.get('grid_module'),row.institution_id,row.request_data)
-    from ..drive_storage import file_response
+    from ..storage.service import file_response
     return await file_response(row.storage_key,actor.institution_id,row.filename,'text/csv'if row.filename.endswith('.csv')else'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','exports')
 
 

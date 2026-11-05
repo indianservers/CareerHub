@@ -10,11 +10,11 @@ def policy(origins):
         parsed=urlsplit(origin)
         if parsed.scheme not in {'http','https'} or not parsed.hostname or parsed.path not in {'','/'} or parsed.query or parsed.fragment or parsed.username or '*'in origin:
             raise ValueError('Provide explicit API origins')
-    return ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; "
+    return ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; "
         "img-src 'self' data: blob:; worker-src 'self' blob:; "
-        "connect-src 'self' https://www.gstatic.com https://fonts.googleapis.com https://fonts.gstatic.com "+' '.join(origins)+"; "
-        "object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://trainingplacement-c10df.firebaseapp.com https://www.gstatic.com https://fonts.googleapis.com https://fonts.gstatic.com "+' '.join(origins)+"; "
+        "object-src 'none'; frame-src https://trainingplacement-c10df.firebaseapp.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
 class PortalHandler(SimpleHTTPRequestHandler):
     csp=''

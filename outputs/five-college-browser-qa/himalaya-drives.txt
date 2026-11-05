@@ -1,0 +1,59 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/hiring".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/hiring
+	1 container
+		2 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+			3 container ID: flt-semantic-node-7112, Description: CampusHub Placement Workspace S LOCAL QA Himalaya Technical University Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+				4 button Toggle sidebar, ID: flt-semantic-node-7124
+				5 button Notifications, ID: flt-semantic-node-7125
+				6 button Settings, ID: flt-semantic-node-7126
+				7 button (collapsed) Account, ID: flt-semantic-node-7127, Secondary Actions: Expand
+				8 container flt-semantic-node-7122
+					9 button Dashboard, ID: flt-semantic-node-7114
+					10 button Recent Pages, ID: flt-semantic-node-7115
+					145 button Students, ID: flt-semantic-node-7117
+					22 button Companies & Contacts, ID: flt-semantic-node-7118
+					146 container flt-semantic-node-7119
+						147 button Hiring Drives, ID: flt-semantic-node-8150
+						148 button All hiring drives, ID: flt-semantic-node-8151
+						149 button Forms Dashboard, ID: flt-semantic-node-8152
+						150 button Calendar, ID: flt-semantic-node-8153
+					24 button Reports, ID: flt-semantic-node-7120
+					25 button Settings, ID: flt-semantic-node-7121
+				26 button Sign out, ID: flt-semantic-node-7123
+				27 container flt-semantic-node-7128
+					28 button Go to dashboard, ID: flt-semantic-node-7129
+					151 text All hiring drives
+				152 container flt-semantic-node-8154
+					153 container Hiring Drives
+						154 text Hiring Drives
+					155 text Choose a drive type, then open a drive to manage its hiring process.
+					156 button (collapsed) Hiring tools Hiring tools ▾, ID: flt-semantic-node-8157, Secondary Actions: Expand
+					157 tab group flt-semantic-node-8158
+						158 tab (selected, settable, boolean) Description: Regular campus, Value: 1, ID: flt-semantic-node-8159
+						159 tab (selectable, settable, boolean) Description: Pool campus · multiple colleges, Value: 0, ID: flt-semantic-node-8160
+					160 container flt-semantic-node-8188
+						161 container Description: Recruitment drives Manage company visits, roles, eligibility and applications., ID: flt-semantic-node-8165
+							162 button Create drive, ID: flt-semantic-node-8166
+						163 container flt-semantic-node-8167
+							164 checkbox Description: All drives, Value: 1, ID: flt-semantic-node-8168
+							165 checkbox Description: Draft, Value: 0, ID: flt-semantic-node-8169
+							166 checkbox Description: Scheduled, Value: 0, ID: flt-semantic-node-8170
+							167 checkbox Description: Published, Value: 0, ID: flt-semantic-node-8171
+							168 checkbox Description: Applications Open, Value: 0, ID: flt-semantic-node-8172
+							169 checkbox Description: Applications Closed, Value: 0, ID: flt-semantic-node-8173
+							170 checkbox Description: In Progress, Value: 0, ID: flt-semantic-node-8174
+							171 checkbox Description: Completed, Value: 0, ID: flt-semantic-node-8175
+							172 checkbox Description: Cancelled, Value: 0, ID: flt-semantic-node-8176
+							173 checkbox Description: Archived, Value: 0, ID: flt-semantic-node-8177
+						174 container Description: Drives · 5 Page 1, ID: flt-semantic-node-8180
+							175 button Himalaya QA Campus Drive 05 2026-11-17T18:44:13.411907+00:00 · online Published Published, ID: flt-semantic-node-8181
+							176 button Himalaya QA Campus Drive 04 2026-11-16T18:44:13.411907+00:00 · on_campus Published Published, ID: flt-semantic-node-8182
+							177 button Himalaya QA Campus Drive 03 2026-11-15T18:44:13.411907+00:00 · hybrid Published Published, ID: flt-semantic-node-8183
+							178 button Himalaya QA Campus Drive 02 2026-11-14T18:44:13.411907+00:00 · online Published Published, ID: flt-semantic-node-8184
+							179 button Himalaya QA Campus Drive 01 2026-11-13T18:44:13.411907+00:00 · on_campus Published Published, ID: flt-semantic-node-8185
+							180 button (disabled) Previous page, ID: flt-semantic-node-8186
+							181 button (disabled) Next page, ID: flt-semantic-node-8187
+				143 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-7134
+			144 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 153 container Hiring Drives

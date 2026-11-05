@@ -10,7 +10,7 @@ import ssl
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file='.env', extra='ignore')
+    model_config = SettingsConfigDict(env_file=('.env', '.runtime/storage-oauth.env'), extra='ignore')
     database_url: str
     jwt_secret: str
     cors_origins: list[str] = ['http://localhost:5188']
@@ -21,6 +21,18 @@ class Settings(BaseSettings):
     google_drive_redirect_uri: str = ''
     google_drive_encryption_key: SecretStr | None = None
     google_drive_credentials_path: str = '.runtime/drive-private'
+    storage_encryption_key: SecretStr | None = None
+    storage_max_file_bytes: int = Field(default=30_000_000, ge=1_000_000, le=100_000_000)
+    onedrive_client_id: str = ''
+    onedrive_client_secret: SecretStr | None = None
+    onedrive_redirect_uri: str = ''
+    onedrive_tenant: str = 'common'
+    box_client_id: str = ''
+    box_client_secret: SecretStr | None = None
+    box_redirect_uri: str = ''
+    dropbox_client_id: str = ''
+    dropbox_client_secret: SecretStr | None = None
+    dropbox_redirect_uri: str = ''
     calendar_google_client_id: str = ''
     calendar_google_client_secret: SecretStr | None = None
     calendar_google_redirect_uri: str = ''
@@ -67,7 +79,8 @@ class Settings(BaseSettings):
     mfa_encryption_key: SecretStr | None = None
     require_staff_mfa: bool = False
     recovery_email_enabled: bool = False
-    onboarding_enabled: bool = False
+    onboarding_enabled: bool = True
+    student_onboarding_enabled: bool = False
     onboarding_outbox: str = '.runtime/onboarding-outbox'
     outreach_demo: bool = False
     outreach_test_webhook_secret: SecretStr | None = None
@@ -171,9 +184,10 @@ def database_engine_options(url):
 
 
 engine = create_async_engine(settings().database_url, **database_engine_options(settings().database_url))
-Session = async_sessionmaker(engine, expire_on_commit=False)
+from .storage.sessions import BusinessSession
+Session = async_sessionmaker(engine, class_=BusinessSession, expire_on_commit=False)
 worker_engine=create_async_engine(settings().worker_database_url,**database_engine_options(settings().worker_database_url)) if settings().worker_database_url else engine
-WorkerSession=async_sessionmaker(worker_engine,expire_on_commit=False)
+WorkerSession=async_sessionmaker(worker_engine,class_=BusinessSession,expire_on_commit=False)
 
 
 async def db(request: Request):

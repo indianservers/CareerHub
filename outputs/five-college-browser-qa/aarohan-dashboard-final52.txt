@@ -1,0 +1,94 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/
+	1 container
+		2 container Developed by Indian Servers Pvt Ltd.
+			3 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+				4 container ID: flt-semantic-node-9605, Description: CampusHub Placement Workspace S LOCAL QA Aarohan Institute of Technology Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+					5 button Toggle sidebar, ID: flt-semantic-node-9617
+					6 button Notifications, ID: flt-semantic-node-9618
+					7 button Settings, ID: flt-semantic-node-9619
+					8 button (collapsed) Account, ID: flt-semantic-node-9620, Secondary Actions: Expand
+					9 container flt-semantic-node-9615
+						10 button Dashboard, ID: flt-semantic-node-9607
+						11 button Recent Pages, ID: flt-semantic-node-9608
+						12 button Students, ID: flt-semantic-node-9610
+						13 button Companies & Contacts, ID: flt-semantic-node-9611
+						14 button Hiring Drives, ID: flt-semantic-node-9612
+						15 button Reports, ID: flt-semantic-node-9613
+						16 button Settings, ID: flt-semantic-node-9614
+					17 button Sign out, ID: flt-semantic-node-9616
+					18 container flt-semantic-node-9621
+						19 button Go to dashboard, ID: flt-semantic-node-9622
+						20 text Workspace
+					21 container flt-semantic-node-9630
+						22 text Good Morning, Placement Officer! 👋
+						23 text Here’s what’s happening in your placement workspace today.
+						24 checkbox Description: 5/11/2026, Value: 0, ID: flt-semantic-node-9633
+						25 button Refresh, ID: flt-semantic-node-9634
+						26 button Total Students 52 Registered in system, ID: flt-semantic-node-9635
+						27 button Active Drives 5 Ongoing recruitment drives, ID: flt-semantic-node-9636
+						28 button Students Placed 0 Successfully placed, ID: flt-semantic-node-9637
+						29 button Offers Released 0 Job offers released, ID: flt-semantic-node-9638
+						30 button Eligible Students 5 Meet criteria, ID: flt-semantic-node-9639
+						31 button Registered Companies 5 Partner companies, ID: flt-semantic-node-9640
+						32 button Open Applications 1 Pending review, ID: flt-semantic-node-9641
+						33 button Upcoming Interviews 0 Scheduled this week, ID: flt-semantic-node-9642
+						34 button Students Shortlisted 0 For next round, ID: flt-semantic-node-9643
+						35 button Students Not Placed 52 Need opportunities, ID: flt-semantic-node-9644
+						36 button Find Student, ID: flt-semantic-node-9645
+						37 button Check Eligibility, ID: flt-semantic-node-9646
+						38 button Create Drive, ID: flt-semantic-node-9647
+						39 button View Applications, ID: flt-semantic-node-9648
+						40 text Placement Operations
+						41 button View all, ID: flt-semantic-node-9650
+						42 text Recruitment Drives
+						43 text Student Applications
+						44 image flt-semantic-node-9656
+						45 text Placement Funnel
+						46 button View all, ID: flt-semantic-node-9658
+						47 text 52
+						48 text 5
+						49 text 1
+						50 text 0
+						51 text 0
+						52 text 0
+						53 text 0
+						54 text Registered
+						55 text Eligible
+						56 text Applied
+						57 text Shortlisted
+						58 text Interview
+						59 text Offers
+						60 text Placed
+						61 text Data Quality & Readiness
+						62 button View all, ID: flt-semantic-node-9674
+						63 progress indicator Description: 100, ID: flt-semantic-node-9675
+						64 text 100%
+						65 text Records Verified
+						66 container flt-semantic-node-9678
+							67 text Semester records
+							68 text Student profiles
+							69 text Eligibility criteria
+							70 text Placement readiness
+						71 text 0 semester records awaiting verification
+						72 text Students by Department
+						73 button View all, ID: flt-semantic-node-9685
+						74 container flt-semantic-node-9689
+							75 progress indicator Description: Aarohan Computer Science 34 65, Value: 65, ID: flt-semantic-node-9687
+							76 progress indicator Description: Aarohan Electronics 17 33, Value: 33, ID: flt-semantic-node-9688
+						77 text Recently Updated Students
+						78 button View all, ID: flt-semantic-node-9691
+						79 container flt-semantic-node-9696
+							80 button A Aarohan QA Student 052 QA052, ID: flt-semantic-node-9693
+							81 button A Aarohan QA Student 051 QA051, ID: flt-semantic-node-9694
+							82 button A Aarohan QA Student 050 QA050, ID: flt-semantic-node-9695
+						83 text Recruiter Relationships
+						84 button View all, ID: flt-semantic-node-9698
+						85 container flt-semantic-node-9703
+							86 button Aarohan QA Employer 05 Consulting Active Active, ID: flt-semantic-node-9700
+							87 button Aarohan QA Employer 04 Cloud Active Active, ID: flt-semantic-node-9701
+							88 button Aarohan QA Employer 03 Engineering Active Active, ID: flt-semantic-node-9702
+					89 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-9627
+				90 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 2 container Developed by Indian Servers Pvt Ltd.

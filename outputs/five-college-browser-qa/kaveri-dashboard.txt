@@ -1,0 +1,94 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/
+	1 container
+		2 container Developed by Indian Servers Pvt Ltd.
+			3 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+				4 container ID: flt-semantic-node-5840, Description: CampusHub Placement Workspace S LOCAL QA Kaveri Institute of Science Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+					5 button Toggle sidebar, ID: flt-semantic-node-5852
+					6 button Notifications, ID: flt-semantic-node-5853
+					7 button Settings, ID: flt-semantic-node-5854
+					8 button (collapsed) Account, ID: flt-semantic-node-5855, Secondary Actions: Expand
+					9 container flt-semantic-node-5850
+						10 button Dashboard, ID: flt-semantic-node-5842
+						11 button Recent Pages, ID: flt-semantic-node-5843
+						12 button Students, ID: flt-semantic-node-5845
+						13 button Companies & Contacts, ID: flt-semantic-node-5846
+						14 button Hiring Drives, ID: flt-semantic-node-5847
+						15 button Reports, ID: flt-semantic-node-5848
+						16 button Settings, ID: flt-semantic-node-5849
+					17 button Sign out, ID: flt-semantic-node-5851
+					18 container flt-semantic-node-5856
+						19 button Go to dashboard, ID: flt-semantic-node-5857
+						20 text Workspace
+					21 container flt-semantic-node-5865
+						22 text Good Morning, Placement Officer! 👋
+						23 text Here’s what’s happening in your placement workspace today.
+						24 checkbox Description: 5/11/2026, Value: 0, ID: flt-semantic-node-5868
+						25 button Refresh, ID: flt-semantic-node-5869
+						26 button Total Students 51 Registered in system, ID: flt-semantic-node-5870
+						27 button Active Drives 5 Ongoing recruitment drives, ID: flt-semantic-node-5871
+						28 button Students Placed 0 Successfully placed, ID: flt-semantic-node-5872
+						29 button Offers Released 0 Job offers released, ID: flt-semantic-node-5873
+						30 button Eligible Students 5 Meet criteria, ID: flt-semantic-node-5874
+						31 button Registered Companies 5 Partner companies, ID: flt-semantic-node-5875
+						32 button Open Applications 0 Pending review, ID: flt-semantic-node-5876
+						33 button Upcoming Interviews 0 Scheduled this week, ID: flt-semantic-node-5877
+						34 button Students Shortlisted 0 For next round, ID: flt-semantic-node-5878
+						35 button Students Not Placed 51 Need opportunities, ID: flt-semantic-node-5879
+						36 button Find Student, ID: flt-semantic-node-5880
+						37 button Check Eligibility, ID: flt-semantic-node-5881
+						38 button Create Drive, ID: flt-semantic-node-5882
+						39 button View Applications, ID: flt-semantic-node-5883
+						40 text Placement Operations
+						41 button View all, ID: flt-semantic-node-5885
+						42 text Recruitment Drives
+						43 text Student Applications
+						44 image flt-semantic-node-5891
+						45 text Placement Funnel
+						46 button View all, ID: flt-semantic-node-5893
+						47 text 51
+						48 text 5
+						49 text 0
+						50 text 0
+						51 text 0
+						52 text 0
+						53 text 0
+						54 text Registered
+						55 text Eligible
+						56 text Applied
+						57 text Shortlisted
+						58 text Interview
+						59 text Offers
+						60 text Placed
+						61 text Data Quality & Readiness
+						62 button View all, ID: flt-semantic-node-5909
+						63 progress indicator Description: 100, ID: flt-semantic-node-5910
+						64 text 100%
+						65 text Records Verified
+						66 container flt-semantic-node-5913
+							67 text Semester records
+							68 text Student profiles
+							69 text Eligibility criteria
+							70 text Placement readiness
+						71 text 0 semester records awaiting verification
+						72 text Students by Department
+						73 button View all, ID: flt-semantic-node-5920
+						74 container flt-semantic-node-5924
+							75 progress indicator Description: Kaveri Electronics 17 33, Value: 33, ID: flt-semantic-node-5922
+							76 progress indicator Description: Kaveri Computer Science 34 67, Value: 67, ID: flt-semantic-node-5923
+						77 text Recently Updated Students
+						78 button View all, ID: flt-semantic-node-5926
+						79 container flt-semantic-node-5931
+							80 button K Kaveri QA Student 051 QA051, ID: flt-semantic-node-5928
+							81 button K Kaveri QA Student 050 QA050, ID: flt-semantic-node-5929
+							82 button K Kaveri QA Student 049 QA049, ID: flt-semantic-node-5930
+						83 text Recruiter Relationships
+						84 button View all, ID: flt-semantic-node-5933
+						85 container flt-semantic-node-5938
+							86 button Kaveri QA Employer 05 Consulting Active Active, ID: flt-semantic-node-5935
+							87 button Kaveri QA Employer 04 Cloud Active Active, ID: flt-semantic-node-5936
+							88 button Kaveri QA Employer 03 Engineering Active Active, ID: flt-semantic-node-5937
+					89 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-5862
+				90 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 2 container Developed by Indian Servers Pvt Ltd.

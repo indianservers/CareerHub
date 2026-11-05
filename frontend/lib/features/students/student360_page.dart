@@ -382,7 +382,8 @@ class _Student360PageState extends State<Student360Page> {
                     ),
                   if (api.can('admin.write'))
                     TextButton.icon(
-                      onPressed: () => reviewStudentDuplicates(context, widget.id),
+                      onPressed: () =>
+                          reviewStudentDuplicates(context, widget.id),
                       icon: const Icon(Icons.merge_type, size: 16),
                       label: const Text('Review duplicates'),
                     ),
@@ -1484,6 +1485,7 @@ class Student360Documents extends StatefulWidget {
 
 class _Student360DocumentsState extends State<Student360Documents> {
   int revision = 0;
+  int maxFileBytes = 20000000;
   final documentSearch = TextEditingController();
   String documentVerification = '';
   @override
@@ -1506,15 +1508,20 @@ class _Student360DocumentsState extends State<Student360Documents> {
   Future<void> upload(String code, dynamic previous) async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: ['pdf'],
+      allowedExtensions: code == 'resume'
+          ? ['pdf', 'docx']
+          : ['pdf', 'png', 'jpg', 'jpeg'],
     );
     if (file == null) {
       return;
     }
     final size = await file.length();
-    if (size == null || size > 5000000) {
+    if (size == null || size > maxFileBytes) {
       if (mounted) {
-        toast(context, 'Choose a PDF no larger than 5 MB.');
+        toast(
+          context,
+          'Choose a supported file no larger than $maxFileBytes bytes.',
+        );
       }
       return;
     }
@@ -1528,7 +1535,18 @@ class _Student360DocumentsState extends State<Student360Documents> {
           'file': MultipartFile.fromBytes(
             await file.readAsBytes(),
             filename: file.name,
-            contentType: DioMediaType.parse('application/pdf'),
+            contentType: DioMediaType.parse(
+              file.name.toLowerCase().endsWith('.docx')
+                  ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                  : file.name.toLowerCase().endsWith('.png')
+                  ? 'image/png'
+                  : RegExp(
+                      r'\.jpe?g$',
+                      caseSensitive: false,
+                    ).hasMatch(file.name)
+                  ? 'image/jpeg'
+                  : 'application/pdf',
+            ),
           ),
         }),
       );
@@ -1557,7 +1575,11 @@ class _Student360DocumentsState extends State<Student360Documents> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextButton.icon(
-                    onPressed: () => upload('resume', null),
+                    onPressed: () {
+                      maxFileBytes =
+                          types['max_file_bytes'] as int? ?? maxFileBytes;
+                      upload('resume', null);
+                    },
                     icon: const Icon(Icons.upload_file_outlined),
                     label: const Text('Upload resume'),
                   ),
@@ -1573,7 +1595,10 @@ class _Student360DocumentsState extends State<Student360Documents> {
                                     'resume',
                                     'certification_evidence',
                                   ].contains(r['code'])) ||
-                              r['code'] == 'resume',
+                              [
+                                'resume',
+                                'certification_evidence',
+                              ].contains(r['code']),
                         )
                         .map<PopupMenuEntry<String>>(
                           (r) => PopupMenuItem(
@@ -1582,7 +1607,11 @@ class _Student360DocumentsState extends State<Student360Documents> {
                           ),
                         )
                         .toList(),
-                    onSelected: (code) => upload(code, null),
+                    onSelected: (code) {
+                      maxFileBytes =
+                          types['max_file_bytes'] as int? ?? maxFileBytes;
+                      upload(code, null);
+                    },
                   ),
                 ],
               )
@@ -1684,7 +1713,8 @@ class _Student360DocumentsState extends State<Student360Documents> {
               ProfileRecordCard(
                 icon: Icons.picture_as_pdf_outlined,
                 color: const Color(0xFFCF4D55),
-                title: row['filename'],
+                title:
+                    '${row['filename']}${row['is_current_resume'] == true ? ' · Current resume' : ''}',
                 subtitle: profileRecordSubtitle('documents', row),
                 children: [
                   Wrap(
@@ -1703,6 +1733,15 @@ class _Student360DocumentsState extends State<Student360Documents> {
                   Wrap(
                     spacing: 10,
                     children: [
+                      if (row['can_download'] == true)
+                        TextButton.icon(
+                          onPressed: () => previewPrivateDocument(
+                            context,
+                            '/v1/documents/${row['id']}/download',
+                          ),
+                          icon: const Icon(Icons.visibility_outlined),
+                          label: const Text('Preview'),
+                        ),
                       if (row['can_download'] == true)
                         TextButton.icon(
                           onPressed: () async {
@@ -1726,11 +1765,63 @@ class _Student360DocumentsState extends State<Student360Documents> {
                         ),
                       if (api.can('students.read') ||
                           (api.user?['student_id'] == widget.studentId &&
-                              row['document_type_code'] == 'resume'))
+                              [
+                                'resume',
+                                'certification_evidence',
+                              ].contains(row['document_type_code'])))
                         TextButton(
-                          onPressed: () =>
-                              upload(row['document_type_code'], row),
+                          onPressed: () {
+                            maxFileBytes =
+                                types['max_file_bytes'] as int? ?? maxFileBytes;
+                            upload(row['document_type_code'], row);
+                          },
                           child: const Text('Submit new version'),
+                        ),
+                      if (widget.officer ||
+                          (api.user?['student_id'] == widget.studentId &&
+                              [
+                                'resume',
+                                'certification_evidence',
+                              ].contains(row['document_type_code'])))
+                        TextButton(
+                          child: const Text('Delete document'),
+                          onPressed: () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (dialogContext) => AlertDialog(
+                                title: const Text('Delete document?'),
+                                content: const Text(
+                                  'Remove this document from the active profile? Previous versions are retained for authorized access.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext, true),
+                                    child: const Text('Delete'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed != true) return;
+                            try {
+                              await api.request(
+                                '/v1/students/${widget.studentId}/documents/${row['id']}/delete',
+                                method: 'POST',
+                                data: {
+                                  'confirmed': true,
+                                  'expected_version': row['record_version'],
+                                },
+                              );
+                              reload();
+                            } catch (e) {
+                              if (context.mounted) toast(context, errorText(e));
+                            }
+                          },
                         ),
                       if (widget.officer)
                         TextButton(
@@ -1782,7 +1873,28 @@ class _Student360DocumentsState extends State<Student360Documents> {
                                 'File version ${v['version_number']}',
                               ),
                               subtitle: Text('${v['created_at']}'),
-                              trailing: Text('${v['size_bytes']} bytes'),
+                              trailing: row['can_download'] == true
+                                  ? IconButton(
+                                      tooltip: 'Download this version',
+                                      icon: const Icon(Icons.download_outlined),
+                                      onPressed: () async {
+                                        try {
+                                          final bytes = await api.request(
+                                            '/v1/documents/${row['id']}/download?version=${v['version_number']}',
+                                            responseType: ResponseType.bytes,
+                                          );
+                                          await saveDownload(
+                                            List<int>.from(bytes),
+                                            v['filename'] ?? row['filename'],
+                                          );
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            toast(context, errorText(e));
+                                          }
+                                        }
+                                      },
+                                    )
+                                  : Text('${v['size_bytes']} bytes'),
                             ),
                           )
                           .toList(),

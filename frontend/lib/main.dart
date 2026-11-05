@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -15,6 +16,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart' as branding_links;
 
 import 'core/api/client.dart';
+import 'core/api/google_sign_in.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'core/api/platform.dart';
 
 part 'core/widgets/widgets.dart';
@@ -62,6 +65,7 @@ part 'features/students/student_directory_page.dart';
 part 'features/students/student_workspace_views.dart';
 part 'features/students/directory_experience.dart';
 part 'features/settings/settings_page.dart';
+part 'features/settings/setup_checklist.dart';
 part 'features/discovery/company_discovery.dart';
 part 'features/discovery/recruiter_discovery.dart';
 part 'features/settings/master_hub.dart';
@@ -133,6 +137,12 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
         if (api.can('platform.manage') &&
             state.uri.path != '/college-administration') {
           return '/college-administration';
+        }
+        if (api.user?['setup_required'] == true &&
+            state.uri.path != '/setup' &&
+            !state.uri.path.startsWith('/settings') &&
+            state.uri.path != '/account-security') {
+          return '/setup';
         }
         if (['/login', '/loading'].contains(state.matchedLocation)) {
           final destination = pendingLocation ?? '/';
@@ -532,6 +542,11 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             ),
             GoRoute(
               onExit: confirmWorkspaceExit,
+              path: '/setup',
+              builder: (_, _) => const CollegeSetupPage(),
+            ),
+            GoRoute(
+              onExit: confirmWorkspaceExit,
               path: '/settings',
               builder: (_, _) => const SettingsPage(),
             ),
@@ -775,44 +790,112 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
         Theme.of(context),
         MediaQuery.sizeOf(context).width,
       ),
-      child: Column(
-        children: [
-          Expanded(child: child!),
-          Material(
-            color: Colors.white,
-            child: SafeArea(
-              top: false,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: Color(0xFFE5EAF3))),
-                ),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    const Text(
-                      'Developed by Indian Servers Pvt Ltd.',
-                      style: TextStyle(fontSize: 12, color: muted),
+      child: FocusTraversalGroup(
+        // Keep keyboard order stable while routes and retained tabs mount.
+        // Geometric reading-order traversal can inspect unlaid-out boxes.
+        policy: WidgetOrderTraversalPolicy(),
+        child: Column(
+          children: [
+            ValueListenableBuilder<Map<String, dynamic>?>(
+              valueListenable: api.uploadState,
+              builder: (context, state, _) {
+                if (state == null) return const SizedBox.shrink();
+                final failed = state['state'] == 'failed';
+                return Material(
+                  color: failed
+                      ? const Color(0xFFFFEBEE)
+                      : const Color(0xFFE8F5E9),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
                     ),
-                    TextButton(
-                      onPressed: () => branding_links.launchUrl(
-                        Uri.parse('https://www.IndianServers.com'),
-                        mode: branding_links.LaunchMode.externalApplication,
-                      ),
-                      child: const Text('www.IndianServers.com'),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                failed
+                                    ? '${state['error']}'
+                                    : state['state'] == 'success'
+                                    ? 'Upload saved successfully'
+                                    : state['state'] == 'saving'
+                                    ? 'Saving attachment...'
+                                    : 'Uploading attachment...',
+                              ),
+                            ),
+                            if (failed && api.retryUpload != null)
+                              TextButton(
+                                onPressed: () async {
+                                  try {
+                                    await api.retryUpload!();
+                                  } catch (_) {}
+                                },
+                                child: const Text('Retry'),
+                              ),
+                            if (failed || state['state'] == 'success')
+                              IconButton(
+                                tooltip: 'Dismiss',
+                                onPressed: () {
+                                  api.retryUpload = null;
+                                  api.uploadState.value = null;
+                                },
+                                icon: const Icon(Icons.close),
+                              ),
+                          ],
+                        ),
+                        if (state['state'] == 'uploading' ||
+                            state['state'] == 'saving')
+                          LinearProgressIndicator(
+                            value: state['state'] == 'saving'
+                                ? null
+                                : state['progress'] as double?,
+                          ),
+                      ],
                     ),
-                  ],
+                  ),
+                );
+              },
+            ),
+            Expanded(child: child!),
+            if (!UiLayout.mobile(context))
+              Material(
+                color: Colors.white,
+                child: SafeArea(
+                  top: false,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    decoration: const BoxDecoration(
+                      border: Border(top: BorderSide(color: Color(0xFFE5EAF3))),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        const Text(
+                          'Developed by Indian Servers Pvt Ltd.',
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                        TextButton(
+                          onPressed: () => branding_links.launchUrl(
+                            Uri.parse('https://www.IndianServers.com'),
+                            mode: branding_links.LaunchMode.externalApplication,
+                          ),
+                          child: const Text('www.IndianServers.com'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
     theme: ThemeData(

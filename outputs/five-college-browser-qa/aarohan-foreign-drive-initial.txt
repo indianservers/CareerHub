@@ -1,0 +1,46 @@
+Browser tab: 1, Title: "Career Hub · PlacementOfficer", URL: "http://localhost:5188/#/drives/aaa532ef-8f9d-4496-b0d1-ac10d16d7516".
+0 AXWebArea Career Hub · PlacementOfficer, URL: localhost:5188/#/drives/aaa532ef-8f9d-4496-b0d1-ac10d16d7516
+	1 container
+		52 text Loading content
+		3 container Developed by Indian Servers Pvt Ltd.
+			4 container Description: Developed by Indian Servers Pvt Ltd., ID: flt-semantic-node-1
+				5 container ID: flt-semantic-node-632, Description: CampusHub Placement Workspace S LOCAL QA Aarohan Institute of Technology Institution workspace Search students, companies, drives, applications... Ctrl + K S Placement Officer Training & Placement Cell Breadcrumb navigation
+					6 button Toggle sidebar, ID: flt-semantic-node-644
+					7 button Notifications, ID: flt-semantic-node-645
+					8 button Settings, ID: flt-semantic-node-646
+					9 button (collapsed) Account, ID: flt-semantic-node-647, Secondary Actions: Expand
+					10 container flt-semantic-node-642
+						11 button Dashboard, ID: flt-semantic-node-634
+						12 button Recent Pages, ID: flt-semantic-node-635
+						13 container flt-semantic-node-637
+							14 button Students, ID: flt-semantic-node-2392
+							15 button External Students, ID: flt-semantic-node-2393
+							16 button Students, ID: flt-semantic-node-2394
+							17 button Manage Students, ID: flt-semantic-node-2395
+							18 button Add Student, ID: flt-semantic-node-2396
+							19 button Student Import / Export, ID: flt-semantic-node-2397
+							20 button Academics, ID: flt-semantic-node-2398
+							21 button Backlogs, ID: flt-semantic-node-2399
+							22 button Skills, ID: flt-semantic-node-2400
+							23 button Certifications, ID: flt-semantic-node-2401
+						24 button Companies & Contacts, ID: flt-semantic-node-638
+						25 container flt-semantic-node-639
+							26 button Hiring Drives, ID: flt-semantic-node-2402
+							27 button All hiring drives, ID: flt-semantic-node-2403
+							28 button Forms Dashboard, ID: flt-semantic-node-2404
+							29 button Calendar, ID: flt-semantic-node-2405
+						30 button Reports, ID: flt-semantic-node-640
+						31 button Settings, ID: flt-semantic-node-641
+					32 button Sign out, ID: flt-semantic-node-643
+					33 container flt-semantic-node-648
+						34 button Go to dashboard, ID: flt-semantic-node-649
+						35 button Hiring Drives, ID: flt-semantic-node-2441
+						36 button Regular Campus Drives, ID: flt-semantic-node-2442
+						37 text Details
+					53 container flt-semantic-node-2466
+						54 text Record not found
+						55 button Try again, ID: flt-semantic-node-2468
+					50 button Chat with Ruhi Robo · drag to move, ID: flt-semantic-node-654
+				51 button www.IndianServers.com, ID: flt-semantic-node-28
+
+The focused UI element is 3 container Developed by Indian Servers Pvt Ltd.
