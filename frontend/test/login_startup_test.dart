@@ -13,16 +13,44 @@ class SignedOutSession extends SessionController {
   }
 }
 
+class CancelledGoogleSession extends SessionController {
+  @override
+  Future<void> loginWithGoogle({
+    bool remember = true,
+    Future<String?> Function(dynamic)? mfaCode,
+    Future<void> Function(List<dynamic>)? recoveryCodes,
+  }) async {
+    throw Exception('Google sign-in was cancelled.');
+  }
+}
+
 void main() {
+  testWidgets('Google cancellation shows its message and allows retry', (tester) async {
+    app.api = CancelledGoogleSession();
+    await tester.pumpWidget(const MaterialApp(home: app.LoginPage()));
+    final google = find.byKey(const ValueKey('google-sign-in'));
+    await tester.ensureVisible(google);
+    await tester.tap(google);
+    await tester.pumpAndSettle();
+    expect(find.text('Google sign-in was cancelled.'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(google).onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
   for (final size in [const Size(1280, 720), const Size(390, 844)]) {
-    testWidgets('Real app login renders and supports keyboard at $size', (tester) async {
+    testWidgets('Real app login renders and supports keyboard at $size', (
+      tester,
+    ) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(ProviderScope(
-        overrides: [app.sessionProvider.overrideWithValue(SignedOutSession())],
-        child: const app.PlacementApp(),
-      ));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            app.sessionProvider.overrideWithValue(SignedOutSession()),
+          ],
+          child: const app.PlacementApp(),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Welcome back'), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
@@ -31,7 +59,10 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
       }
-      expect(tester.getSize(find.byKey(const ValueKey('login-email'))).width, greaterThan(100));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('login-email'))).width,
+        greaterThan(100),
+      );
     });
   }
 }

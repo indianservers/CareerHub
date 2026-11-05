@@ -37,7 +37,13 @@ class _LoginPageState extends State<LoginPage> {
         recoveryCodes: (codes) => showMfaRecoveryCodes(context, codes),
       );
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (mounted) {
+        setState(
+          () => error = e is DioException
+              ? errorText(e)
+              : e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
