@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'platform.dart';
+import 'google_sign_in.dart';
 
 class SessionController extends ChangeNotifier {
   final Dio dio = Dio(
@@ -85,6 +86,37 @@ class SessionController extends ChangeNotifier {
       '/auth/login',
       data: {'email': email, 'password': password, 'remember': remember},
     )).data;
+    await _completeSignIn(
+      result,
+      mfaCode: mfaCode,
+      recoveryCodes: recoveryCodes,
+    );
+  }
+
+  Future<void> loginWithGoogle({
+    bool remember = true,
+    Future<String?> Function(dynamic)? mfaCode,
+    Future<void> Function(List<dynamic>)? recoveryCodes,
+  }) async {
+    final idToken = await GoogleSignIn.token();
+    _references.clear();
+    studentEntryDefaults.clear();
+    final result = (await dio.post(
+      '/auth/google',
+      data: {'id_token': idToken, 'remember': remember},
+    )).data;
+    await _completeSignIn(
+      result,
+      mfaCode: mfaCode,
+      recoveryCodes: recoveryCodes,
+    );
+  }
+
+  Future<void> _completeSignIn(
+    dynamic result, {
+    Future<String?> Function(dynamic)? mfaCode,
+    Future<void> Function(List<dynamic>)? recoveryCodes,
+  }) async {
     if (result['mfa_required'] == true) {
       final challenge = Map<String, dynamic>.from(result);
       for (int attempt = 0; attempt < 5; attempt++) {

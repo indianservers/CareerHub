@@ -922,3 +922,6 @@ app.include_router(calendar_workspace_router)
 from .operations.calendar_connections import router as calendar_connections_router
 app.include_router(calendar_connections_router)
 
+
+from .google_auth import router as google_auth_router
+app.include_router(google_auth_router)

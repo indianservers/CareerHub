@@ -15,6 +15,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart' as branding_links;
 
 import 'core/api/client.dart';
+import 'core/api/google_sign_in.dart';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'core/api/platform.dart';
 
 part 'core/widgets/widgets.dart';
@@ -770,49 +774,52 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
     title: 'Career Hub · PlacementOfficer',
     debugShowCheckedModeBanner: false,
     routerConfig: router,
-    builder: (context, child) => Theme(
-      data: productivityTheme(
-        Theme.of(context),
-        MediaQuery.sizeOf(context).width,
-      ),
-      child: Column(
-        children: [
-          Expanded(child: child!),
-          Material(
-            color: Colors.white,
-            child: SafeArea(
-              top: false,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: Color(0xFFE5EAF3))),
-                ),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    const Text(
-                      'Developed by Indian Servers Pvt Ltd.',
-                      style: TextStyle(fontSize: 12, color: muted),
-                    ),
-                    TextButton(
-                      onPressed: () => branding_links.launchUrl(
-                        Uri.parse('https://www.IndianServers.com'),
-                        mode: branding_links.LaunchMode.externalApplication,
+    builder: (context, child) => FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: Theme(
+        data: productivityTheme(
+          Theme.of(context),
+          MediaQuery.sizeOf(context).width,
+        ),
+        child: Column(
+          children: [
+            Expanded(child: child!),
+            Material(
+              color: Colors.white,
+              child: SafeArea(
+                top: false,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  decoration: const BoxDecoration(
+                    border: Border(top: BorderSide(color: Color(0xFFE5EAF3))),
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      const Text(
+                        'Developed by Indian Servers Pvt Ltd.',
+                        style: TextStyle(fontSize: 12, color: muted),
                       ),
-                      child: const Text('www.IndianServers.com'),
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: () => branding_links.launchUrl(
+                          Uri.parse('https://www.IndianServers.com'),
+                          mode: branding_links.LaunchMode.externalApplication,
+                        ),
+                        child: const Text('www.IndianServers.com'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
     theme: ThemeData(
