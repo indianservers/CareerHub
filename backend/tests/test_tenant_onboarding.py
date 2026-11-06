@@ -9,6 +9,26 @@ PREFIX = '/api/auth/onboarding'
 PASSWORD = 'EnrollmentPass123!'
 
 
+async def test_subscription_pause_resume(client):
+    await sign_in(client)
+    assert (await client.get(PREFIX + '/tenants')).status_code == 403
+    await sign_in(client, 'platform_admin')
+    rows = (await client.get(PREFIX + '/tenants')).json()
+    foreign = next(row for row in rows if row['id'] == ident('campus-b'))
+    assert foreign['users'] == 1 and foreign['active_users'] == 1
+    path = PREFIX + '/tenants/' + foreign['id']
+    assert (await client.patch(path, json={'status': 'active', 'subscription_status': 'paused', 'note': 'Payment hold'})).status_code == 422
+    await sign_in(client, 'otherofficer')
+    token = client.headers['Authorization']
+    await sign_in(client, 'platform_admin')
+    assert (await client.patch(path, json={'status': 'suspended', 'subscription_status': 'paused', 'note': 'Payment hold'})).status_code == 200
+    assert (await client.patch(path, json={'status': 'active', 'note': 'Resume access'})).status_code == 422
+    assert (await client.patch(path, json={'status': 'active', 'subscription_status': 'active', 'note': 'Payment received'})).status_code == 200
+    client.headers['Authorization'] = token
+    assert (await client.get('/api/me')).status_code == 401
+    await sign_in(client, 'otherofficer')
+
+
 @pytest.fixture(autouse=True)
 def enrollment_config(monkeypatch, tmp_path):
     monkeypatch.setattr(settings(), 'onboarding_enabled', True)
@@ -19,7 +39,7 @@ def enrollment_config(monkeypatch, tmp_path):
 
 async def signup(client, kind='student', email='applicant@example.com', code='TEST', **extra):
     body = dict(name='New Applicant', email=email, password=PASSWORD, college_code=code)
-    body.update(dict(college_name='New College', location='Hyderabad, Telangana') if kind == 'college'
+    body.update(dict(college_name='New College', address='123 Campus Road', city='Hyderabad', state='Telangana', pincode='500001', contact_designation='Placement Officer', contact_phone='+919876543210', institute_email='office@example.com', institute_phone='+914023456789', principal_name='Principal Example', principal_email='principal@example.com', principal_phone='+919876543211') if kind == 'college'
                 else dict(roll_number='NEW1', registration_number='NEWREG1'))
     body.update(extra)
     response = await client.post(PREFIX + '/' + kind + '-signup', json=body)
@@ -96,14 +116,12 @@ async def test_college_approval_requires_platform_permission(client):
     assert me['institution_code'] == 'NEW-CAMPUS' and me['institution_id'] != ident('campus-a')
     assert 'users.write' in me['permissions'] and 'platform.manage' not in me['permissions']
     assert me['setup_required'] is True
-    from backend.app.core import db
-    from backend.app.main import app
-    from backend.app.models import Institution
-    async for session in app.dependency_overrides[db]():
-        college = await session.get(Institution, me['institution_id'])
-        assert college.config['subscription_status'] == 'trial'
-        assert college.config['trial_started_at']
-        assert college.config['public_signup'] is False
+    catalog = await client.get('/api/catalog')
+    assert catalog.status_code == 200, catalog.text
+    config = catalog.json()['institution']['config']
+    assert config['subscription_status'] == 'trial'
+    assert config['trial_started_at']
+    assert config['public_signup'] is False
     assert (await client.get(PREFIX + '/college-requests')).status_code == 403
     assert (await client.get(PREFIX + '/tenants')).status_code == 403
     assert (await client.get('/api/students')).status_code==409
@@ -255,3 +273,35 @@ async def test_public_tpo_signup_blocks_students_and_privilege_injection(client,
             college_name='Trial College', college_code='TRIAL', location='Hyderabad', **extra))
         assert response.status_code == 422
     await signup(client, kind='college', code='TRIAL')
+
+
+async def test_professional_details_are_private_and_visible_to_platform_reviewer(client):
+    row, receipt = await verified(client, kind='college', code='PROFESSIONAL')
+    public = (await client.post(PREFIX + '/status', json={'token': receipt})).json()
+    assert 'professional_details' not in public
+    assert 'principal@example.com' not in str(public)
+    await sign_in(client)
+    assert (await client.get(PREFIX + '/college-requests')).status_code == 403
+    await sign_in(client, 'platform_admin')
+    request = (await client.get(PREFIX + '/college-requests')).json()[0]
+    assert request['professional_details']['pincode'] == '500001'
+    assert request['professional_details']['principal_email'] == 'principal@example.com'
+    assert request['professional_details']['contact_designation'] == 'Placement Officer'
+    assert request['website'] == ''
+
+
+@pytest.mark.parametrize('field,value', [
+    ('pincode', '000000'), ('pincode', '50001'), ('principal_email', 'invalid'),
+    ('institute_email', 'bad'), ('contact_phone', '123'), ('principal_phone', 'abc'),
+    ('website', 'javascript:alert(1)'), ('address', '  '), ('principal_name', ' '),
+])
+async def test_professional_signup_validation(client, field, value):
+    body = dict(name='TPO Example', email='tpo@example.com', password=PASSWORD,
+        college_name='Institute Example', college_code='VALID', address='123 Campus Road',
+        city='Hyderabad', state='Telangana', pincode='500001', contact_designation='TPO',
+        contact_phone='+919876543210', institute_email='office@example.com',
+        institute_phone='+914023456789', principal_name='Principal Example',
+        principal_email='principal@example.com', principal_phone='+919876543211')
+    body[field] = value
+    response = await client.post(PREFIX + '/college-signup', json=body)
+    assert response.status_code == 422

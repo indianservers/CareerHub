@@ -39,8 +39,18 @@ async def permissions(session, user):
 
 
 def decode_access(token):
-    return jwt.decode(token, settings().jwt_secret, algorithms=['HS256'], audience=settings().jwt_audience,
+    payload = jwt.decode(token, settings().jwt_secret, algorithms=['HS256'], audience=settings().jwt_audience,
         issuer=settings().jwt_issuer, options={'require':['exp','iat','nbf','sub','sid','iss','aud','jti']})
+    # Validate identifiers before passing signed claims to UUID database columns.
+    for key in ('sub', 'sid'):
+        value = payload[key]
+        if not isinstance(value, str):
+            raise jwt.InvalidTokenError('Invalid session identifier')
+        try:
+            payload[key] = str(uuid.UUID(value))
+        except ValueError:
+            raise jwt.InvalidTokenError('Invalid session identifier') from None
+    return payload
 
 
 async def live_session(session,user,record):

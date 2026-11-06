@@ -147,7 +147,9 @@ async def test_provider_json_validation_and_budget(client, monkeypatch):
 async def test_student_cannot_upload_other_files_or_peers(client, monkeypatch, tmp_path):
     monkeypatch.setattr(settings(), 'storage_path', str(tmp_path))
     await sign_in(client, 'student')
-    for owner, code in [('own', 'certification_evidence'), ('peer', 'resume'), ('foreign', 'resume')]:
+    # Own certification evidence is supported by the student document workflow.
+    for owner, code in [('own', 'other'), ('peer', 'resume'), ('foreign', 'resume'),
+                        ('peer', 'certification_evidence'), ('foreign', 'certification_evidence')]:
         response = await client.post('/api/v1/students/' + ident(owner) + '/documents',
             data={'document_type_code': code}, files={'file': ('resume.pdf', pdf(), 'application/pdf')})
         assert response.status_code in {403, 404}, response.text

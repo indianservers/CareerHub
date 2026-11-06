@@ -318,9 +318,12 @@ class Remote extends StatefulWidget {
 }
 
 class _RemoteState extends State<Remote> {
-  late Future<dynamic> future;
   Map<String, Future<dynamic>>? cache;
-  bool initialized = false;
+  bool initialized = false, loading = true, hasValue = false;
+  dynamic value;
+  Object? error;
+  int generation = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -335,12 +338,30 @@ class _RemoteState extends State<Remote> {
 
   String get requestKey =>
       '${widget.method}:${widget.path}:${jsonEncode(widget.data)}';
-  void load() {
+
+  Future<void> load() async {
+    final ticket = ++generation;
+    final key = requestKey;
     Future<dynamic> request() =>
         api.request(widget.path, method: widget.method, data: widget.data);
-    future = widget.method == 'GET' && cache != null
-        ? cache!.putIfAbsent(requestKey, request)
-        : request();
+    try {
+      final result = await (widget.method == 'GET' && cache != null
+          ? cache!.putIfAbsent(key, request)
+          : request());
+      if (!mounted || ticket != generation) return;
+      setState(() {
+        value = result;
+        hasValue = true;
+        loading = false;
+        error = null;
+      });
+    } catch (e) {
+      if (!mounted || ticket != generation) return;
+      setState(() {
+        loading = false;
+        error = e;
+      });
+    }
   }
 
   @override
@@ -349,53 +370,66 @@ class _RemoteState extends State<Remote> {
     if (old.path != widget.path ||
         old.method != widget.method ||
         jsonEncode(old.data) != jsonEncode(widget.data)) {
+      // A different resource must never display the previous resource's data.
+      hasValue = false;
+      value = null;
       reload();
     }
   }
 
   void reload() {
     setState(() {
+      loading = true;
+      error = null;
       cache?.remove(requestKey);
-      load();
     });
+    load();
   }
 
+  Widget failure() => Material(
+    color: Theme.of(context).colorScheme.errorContainer,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_outlined),
+          const SizedBox(width: 12),
+          Expanded(child: Text(errorText(error!))),
+          TextButton(onPressed: reload, child: const Text('Try again')),
+        ],
+      ),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: future,
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return SingleChildScrollView(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.cloud_off_outlined, color: muted, size: 40),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text(
-                    errorText(snapshot.error!),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: reload,
-                  child: const Text('Try again'),
-                ),
-              ],
+  Widget build(BuildContext context) {
+    if (!hasValue) {
+      if (error != null) {
+        return SingleChildScrollView(child: failure());
+      }
+      return const ContentSkeleton();
+    }
+    // Keep the content at the same tree position so scroll, focus, and local
+    // widget state survive refreshes, including failed refresh requests.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.builder(value, reload),
+        if (loading)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              semanticsLabel: 'Refreshing content',
             ),
           ),
-        );
-      }
-      if (!snapshot.hasData ||
-          snapshot.connectionState == ConnectionState.waiting) {
-        return const ContentSkeleton();
-      }
-      return widget.builder(snapshot.data, reload);
-    },
-  );
+        if (error != null)
+          Positioned(bottom: 0, left: 0, right: 0, child: failure()),
+      ],
+    );
+  }
 }
 
 class PageContent extends StatelessWidget {

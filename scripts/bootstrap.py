@@ -57,6 +57,8 @@ async def run():
         session.add(user)
         await session.flush()
         session.add(UserRole(user_id=user.id, role_id=role_map['officer']))
+        if email == 'saisatish@indianservers.com':
+            session.add(UserRole(user_id=user.id, role_id=role_map['platform_admin']))
         await session.commit()
         print('Institution and officer created. No sample student or company data was added.')
 

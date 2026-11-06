@@ -71,7 +71,7 @@ async def test_api_role_denial_matrix_and_no_record_existence_leaks(client):
             assert response.status_code == 403,(role,path,response.text)
 
 async def test_all_nonpublic_api_operations_require_authentication(client):
-    public = {'/api/health','/api/auth/mfa/verify','/api/auth/login','/api/auth/logout','/api/auth/refresh','/api/auth/reset-request','/api/auth/reset-password',
+    public = {'/api/health','/api/auth/google','/api/auth/mfa/verify','/api/auth/login','/api/auth/logout','/api/auth/refresh','/api/auth/reset-request','/api/auth/reset-password',
                   # Signup is public; verification/status require high-entropy
                   # secrets. Review queues and tenant management stay protected.
                   '/api/auth/onboarding/availability',

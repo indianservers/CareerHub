@@ -89,19 +89,29 @@ void main() {
     expect(find.text('Find my college'), findsNothing);
     await tester.tap(find.text('Sign up for a College TPO trial'));
     await tester.pumpAndSettle();
-    final fields = find.byType(TextFormField);
-    for (final entry in [
-      'Student One',
-      'one@example.com',
-      'SecurePassword123!',
-      'Trial College',
-      'TRIAL',
-      'Hyderabad',
-      'https://college.example.com',
-    ].indexed) {
-      await tester.enterText(fields.at(entry.$1), entry.$2);
+    for (final entry in {
+      'college_name': 'Trial College',
+      'college_code': 'TRIAL',
+      'institute_email': 'office@example.com',
+      'institute_phone': '+914023456789',
+      'address': '123 Campus Road',
+      'city': 'Hyderabad',
+      'state': 'Telangana',
+      'pincode': '500001',
+      'name': 'TPO Example',
+      'contact_designation': 'TPO',
+      'email': 'one@example.com',
+      'contact_phone': '+919876543210',
+      'principal_name': 'Principal Example',
+      'principal_email': 'principal@example.com',
+      'principal_phone': '+919876543211',
+      'password': 'SecurePassword123!',
+    }.entries) {
+      final field = find.byKey(ValueKey('tpo-${entry.key}'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, entry.value);
     }
-    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Submit signup'));
     await tester.pumpAndSettle();
     final body =
         adapter.requests
@@ -109,6 +119,9 @@ void main() {
                 .data
             as Map;
     expect(body['college_code'], 'TRIAL');
+    expect(body['pincode'], '500001');
+    expect(body['principal_email'], 'principal@example.com');
+    expect(body['website'], '');
     expect(body.containsKey('role'), isFalse);
     expect(body.containsKey('institution_id'), isFalse);
     expect(find.text('private-status-receipt'), findsOneWidget);
@@ -149,6 +162,32 @@ void main() {
       expect(body['note'], 'Identity and official roster checked');
     },
   );
+
+  testWidgets('professional form validates required records and fits a phone', (
+    tester,
+  ) async {
+    final adapter = setup(tester);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.5)),
+          child: child!,
+        ),
+        home: const Scaffold(body: app.TpoSignupForm()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit signup'));
+    await tester.pumpAndSettle();
+    expect(
+      adapter.requests.where((r) => r.path.endsWith('/college-signup')),
+      isEmpty,
+    );
+    expect(find.text('Required'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('disabled signup displays closed enrollment', (tester) async {
     final adapter = setup(tester)..enabled = false;

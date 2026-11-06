@@ -99,6 +99,10 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
             report['sql_relationship_guard_sees_foreign_parents_hidden_by_rls']=True
         finally:await runtime.close()
         await sign_in(client,'student')
+        token=client.headers['Authorization'].split(' ',1)[1]
+        for scheme in ['bearer','BEARER']:
+            response=await client.get('/api/me',headers={'Authorization':scheme+' '+token})
+            assert response.status_code==200,response.text
         for path in ['/api/me','/api/catalog',f'/api/v1/students/{ident("own")}/360',f'/api/v1/students/{ident("own")}/academics']:
             response=await client.get(path);assert response.status_code==200,(path,response.status_code,response.text[:200])
         assert (await client.get(f'/api/v1/students/{ident("peer")}/360')).status_code==404
@@ -169,9 +173,13 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
         # credentials, not the test dependency override.
         from .test_tenant_onboarding import test_college_approval_requires_platform_permission, verified, PREFIX, PASSWORD
         monkeypatch.setattr(settings(),'onboarding_enabled',True)
+        monkeypatch.setattr(settings(),'student_onboarding_enabled',True)
         monkeypatch.setattr(settings(),'onboarding_outbox',str(tmp_path/'enrollment'))
         monkeypatch.setattr(settings(),'external_delivery_enabled',False)
         await test_college_approval_requires_platform_permission(client)
+        # Trials start with student signup closed; explicitly opt this synthetic
+        # college in before exercising the optional student enrollment flow.
+        await admin.execute("UPDATE institutions SET config=jsonb_set(config::jsonb,'{public_signup}','true'::jsonb)::json WHERE code='NEW-CAMPUS'")
         row,_=await verified(client,email='service-student@example.com',code='NEW-CAMPUS')
         response=await client.post(PREFIX+f"/student-requests/{row['id']}/review",json={'decision':'approve','note':'Official roster checked using service credentials'})
         assert response.status_code==200,response.text

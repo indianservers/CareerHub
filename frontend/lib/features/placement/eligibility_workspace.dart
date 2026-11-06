@@ -19,6 +19,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
   Map<String, dynamic>? ruleset, current, expression, results;
   String? setId, error;
   String outcome = 'eligible';
+  bool hasLoaded = false;
   bool loading = true,
       evaluating = false,
       saving = false,
@@ -78,7 +79,10 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
   @override
   void didUpdateWidget(CriteriaPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.id != widget.id) load();
+    if (oldWidget.id != widget.id) {
+      hasLoaded = false;
+      load();
+    }
   }
 
   @override
@@ -125,6 +129,7 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
       if (!mounted) return;
       setState(() {
         loading = false;
+        hasLoaded = true;
         page = 1;
         selection.clear();
       });
@@ -1975,8 +1980,10 @@ class _MatchingWorkspaceState extends State<CriteriaPage> {
                             ],
                           ),
                         ),
+                      if (loading && hasLoaded)
+                        const LinearProgressIndicator(minHeight: 2),
                       Expanded(
-                        child: loading
+                        child: loading && !hasLoaded
                             ? const Center(child: CircularProgressIndicator())
                             : SingleChildScrollView(
                                 padding: EdgeInsets.all(

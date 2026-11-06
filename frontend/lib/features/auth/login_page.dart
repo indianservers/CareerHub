@@ -483,10 +483,6 @@ class _LoginPageState extends State<LoginPage> {
                 style: TextStyle(fontSize: 13),
               ),
             ),
-          TextButton(
-            onPressed: busy ? null : () => context.go('/signup'),
-            child: const Text('College TPO? Sign up for a trial'),
-          ),
         ],
       ),
     ),

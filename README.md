@@ -162,3 +162,11 @@ Set `ONBOARDING_ENABLED=true` to accept applications (the default), and keep
 Existing installations may override these defaults in their environment.
 Production signup requires configured verification email delivery. The platform
 approval screen also supports suspension/closure of a college's access.
+
+TPO applications collect official institute email/phone, campus address, city,
+state, six-digit Indian PIN code, point of contact designation/mobile and
+principal name/email/phone. Website is optional. These records are kept privately
+with the application for platform approval review, including after approval;
+they are excluded from public receipt status and college lookup responses.
+Existing applications remain reviewable without retroactively requiring fields.
+Apply migration `0038_tpo_professional_details` before starting the updated API.

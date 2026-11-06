@@ -13,7 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field, field_validator
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, cast, func, or_, select, update
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, JSON, String, Text, cast, func, or_, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .auth_limits import enforce
@@ -35,6 +35,7 @@ class Enrollment(Record, Base):
     college_code: Mapped[str] = mapped_column(String(40), default='')
     location: Mapped[str] = mapped_column(String(200), default='')
     website: Mapped[str] = mapped_column(String(300), default='')
+    professional_details: Mapped[dict] = mapped_column(JSON, default=dict, server_default='{}')
     roll_number: Mapped[str] = mapped_column(String(60), default='')
     registration_number: Mapped[str] = mapped_column(String(60), default='')
     status: Mapped[str] = mapped_column(String(24), default='verification_pending', index=True)
@@ -71,13 +72,47 @@ class Signup(Credentials):
 class CollegeSignup(Signup):
     college_name: str = Field(min_length=2, max_length=200)
     college_code: str = Field(min_length=2, max_length=40)
-    location: str = Field(min_length=2, max_length=200)
+    address: str = Field(min_length=5, max_length=500)
+    city: str = Field(min_length=2, max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    pincode: str = Field(pattern=r'^[1-9][0-9]{5}$')
+    contact_designation: str = Field(min_length=2, max_length=100)
+    contact_phone: str = Field(min_length=8, max_length=30)
+    institute_email: str = Field(min_length=3, max_length=254)
+    institute_phone: str = Field(min_length=8, max_length=30)
+    principal_name: str = Field(min_length=2, max_length=150)
+    principal_email: str = Field(min_length=3, max_length=254)
+    principal_phone: str = Field(min_length=8, max_length=30)
     website: str = Field(default='', max_length=300)
 
-    @field_validator('college_name', 'location', 'website', mode='before')
+    @field_validator('college_name', 'address', 'city', 'state', 'pincode',
+                     'contact_designation', 'contact_phone', 'institute_email',
+                     'institute_phone', 'principal_name', 'principal_email',
+                     'principal_phone', 'website', mode='before')
     @classmethod
     def strip_labels(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator('principal_email', 'institute_email')
+    @classmethod
+    def official_email_valid(cls, value):
+        return Signup.email_valid(value)
+
+    @field_validator('contact_phone', 'institute_phone', 'principal_phone')
+    @classmethod
+    def phone_valid(cls, value):
+        from .contact_validation import phone
+        return phone(value)
+
+    @field_validator('website')
+    @classmethod
+    def website_valid(cls, value):
+        from urllib.parse import urlsplit
+        if value:
+            parsed = urlsplit(value)
+            if parsed.scheme not in {'http', 'https'} or not parsed.hostname or parsed.username or parsed.password:
+                raise ValueError('Enter a valid http:// or https:// website, or leave blank')
+        return value
 
     @field_validator('college_code')
     @classmethod
@@ -113,6 +148,7 @@ class Decision(Strict):
 
 class TenantState(Strict):
     status: Literal['active', 'suspended', 'closed']
+    subscription_status: Literal['trial', 'active', 'paused', 'cancelled'] | None = None
     note: str = Field(min_length=3, max_length=1000)
 
 
@@ -150,6 +186,7 @@ def view(row, private=False):
               'verified_at': row.verified_at, 'reviewed_at': row.reviewed_at,
               'review_note': row.review_note, 'delivery_status': row.delivery_status}
     if private:
+        result['professional_details'] = row.professional_details or {}
         result.update(name=row.name, email=row.email, website=row.website,
                       roll_number=row.roll_number, registration_number=row.registration_number)
     return result
@@ -184,6 +221,12 @@ async def submit(data, kind, request, session):
     if config.environment == 'production' and not (config.external_delivery_enabled and config.smtp_host and config.mfa_encryption_key):
         raise HTTPException(503, 'Signup email delivery is not configured')
     values = data.model_dump(exclude={'password'})
+    if kind == 'college':
+        detail_fields = ('address', 'city', 'state', 'pincode', 'contact_designation',
+                         'contact_phone', 'institute_email', 'institute_phone',
+                         'principal_name', 'principal_email', 'principal_phone')
+        values['professional_details'] = {key: values.pop(key) for key in detail_fields}
+        values['location'] = (values['professional_details']['city'] + ', ' + values['professional_details']['state'])[:200]
     values['password_hash'] = hasher.hash(password_policy(data.password))
     values['college_code'] = data.college_code.strip().upper()
     if await session.scalar(select(User.id).where(func.lower(User.email) == data.email)) or await session.scalar(select(Enrollment.id).where(Enrollment.email == data.email)):
@@ -284,8 +327,8 @@ async def resend(data: Token, request: Request, session=Depends(db)):
 
 
 @router.get('/college-requests')
-async def college_requests(user=Depends(require('platform.manage')), session=Depends(db)):
-    rows = (await session.scalars(select(Enrollment).where(Enrollment.kind == 'college', Enrollment.status == 'pending').order_by(Enrollment.created_at).limit(200))).all()
+async def college_requests(status: Literal['pending', 'verification_pending', 'approved', 'rejected'] = 'pending', user=Depends(require('platform.manage')), session=Depends(db)):
+    rows = (await session.scalars(select(Enrollment).where(Enrollment.kind == 'college', Enrollment.status == status).order_by(Enrollment.created_at.desc()).limit(200))).all()
     return [view(row, True) for row in rows]
 
 
@@ -366,7 +409,15 @@ async def review_student(request_id: UUID, data: Decision, user=Depends(require(
 @router.get('/tenants')
 async def tenants(user=Depends(require('platform.manage')), session=Depends(db)):
     rows = (await session.scalars(select(Institution).order_by(Institution.name).limit(200))).all()
-    return [{'id': row.id, 'name': row.name, 'code': row.code, 'status': row.status} for row in rows]
+    counts = dict((await session.execute(select(User.institution_id, func.count(User.id)).group_by(User.institution_id))).all())
+    active = dict((await session.execute(select(User.institution_id, func.count(User.id)).where(User.active.is_(True)).group_by(User.institution_id))).all())
+    return [{'id': row.id, 'name': row.name, 'code': row.code, 'status': row.status,
+             'created_at': row.created_at, 'users': counts.get(row.id, 0),
+             'active_users': active.get(row.id, 0),
+             'subscription_status': (row.config or {}).get('subscription_status', 'unconfigured'),
+             'trial_started_at': (row.config or {}).get('trial_started_at'),
+             'subscription_updated_at': (row.config or {}).get('subscription_updated_at')}
+            for row in rows]
 
 
 @router.patch('/tenants/{tenant_id}')
@@ -376,11 +427,19 @@ async def tenant_state(tenant_id: UUID, data: TenantState, user=Depends(require(
         raise HTTPException(404, 'College not found')
     if row.id == user.institution_id and data.status != 'active':
         raise HTTPException(409, 'You cannot suspend your own platform administrator institution')
+    if data.subscription_status in {'paused', 'cancelled'} and data.status == 'active':
+        raise HTTPException(422, 'Paused or cancelled subscriptions require suspended or closed access')
+    if data.status == 'active' and (data.subscription_status or (row.config or {}).get('subscription_status')) in {'paused', 'cancelled'}:
+        raise HTTPException(422, 'Resume the subscription before activating college access')
+    before = {'status': row.status, 'subscription_status': (row.config or {}).get('subscription_status')}
     row.status = data.status
+    if data.subscription_status is not None:
+        row.config = {**(row.config or {}), 'subscription_status': data.subscription_status,
+                      'subscription_updated_at': now().isoformat()}
     if row.status != 'active':
         ids = select(User.id).where(User.institution_id == row.id)
         await session.execute(update(Refresh).where(Refresh.user_id.in_(ids)).values(revoked=True))
-    audit(session, user, 'institution.' + row.status, row, data.note)
+    audit(session, user, 'institution.' + row.status, row, data.note + ' | previous=' + str(before) + ' | subscription=' + str((row.config or {}).get('subscription_status')))
     await session.commit()
     return {'status': row.status}
 

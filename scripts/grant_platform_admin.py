@@ -40,5 +40,5 @@ async def run(email):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--email', required=True)
+    parser.add_argument('--email', default='saisatish@indianservers.com')
     asyncio.run(run(parser.parse_args().email))

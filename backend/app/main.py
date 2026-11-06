@@ -749,6 +749,7 @@ async def users(user=Depends(require('users.write')), session=Depends(db)):
 @app.patch('/api/users/{id}')
 async def update_user(id: str, data: UserUpdate, request: Request, user=Depends(require('users.write')), session=Depends(db)):
     from sqlalchemy import delete
+    id = student_service.valid_id(id)
     if id == user.id:
         raise HTTPException(422, 'You cannot change your own administrative access')
     record = await scoped(session, User, id, user)

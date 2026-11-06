@@ -71,10 +71,11 @@ async def request_session(request):
         async with auth() as session:yield session
         return
     header=request.headers.get('authorization','')
-    if not header.startswith('Bearer '):
+    scheme, _, token = header.partition(' ')
+    if scheme.lower() != 'bearer' or not token:
         async with factory(config.student_database_url,True)() as session:yield session
         return
-    try:claims=decode_access(header[7:])
+    try:claims=decode_access(token)
     except Exception:raise HTTPException(401,'Session expired. Please sign in again')
     async with auth() as auth_session:
         user=await auth_session.get(User,claims['sub'])
