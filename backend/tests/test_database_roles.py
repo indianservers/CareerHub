@@ -189,6 +189,25 @@ async def test_actual_student_credentials_and_api_dispatch(client,monkeypatch,tm
         assert (await client.get('/api/me')).json()['institution_code']=='NEW-CAMPUS'
         assert (await client.get(f'/api/students/{ident("own")}')).status_code==404
         report['college_and_student_approval_through_service_roles']=True
+        # Chat records are accessible only through membership checks in the
+        # auth gateway, including when students use read-only portal credentials.
+        await sign_in(client,'assistant')
+        response=await client.get('/api/auth/messaging/directory')
+        assert response.status_code==200,response.text
+        await sign_in(client,'officer')
+        response=await client.post('/api/auth/messaging/conversations',json={'title':'Service-role chat','kind':'student','user_ids':[ident('student')]})
+        assert response.status_code==201,response.text
+        chat=response.json()['id']
+        response=await client.post(f'/api/auth/messaging/conversations/{chat}/messages',json={'body':'Service-role message','request_key':'service-role-chat'})
+        assert response.status_code==201,response.text
+        message=response.json()['id']
+        await sign_in(client,'student')
+        response=await client.get(f'/api/auth/messaging/conversations/{chat}')
+        assert response.status_code==200,response.text
+        assert response.json()['messages'][0]['body']=='Service-role message'
+        response=await client.post(f'/api/auth/messaging/conversations/{chat}/read',json={'message_id':message})
+        assert response.status_code==200,response.text
+        report['chat_membership_through_auth_service']=True
         await sign_in(client,'officer')
         monkeypatch.setattr(settings(),'require_staff_mfa',True)
         assert (await client.get('/api/me')).status_code==401

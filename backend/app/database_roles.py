@@ -111,6 +111,18 @@ async def provision(connection,passwords):
     for name,table in Base.metadata.tables.items():
         quoted=identifier(name);qualified='public.'+quoted
         await connection.execute(f'ALTER TABLE {qualified} OWNER TO campus_migration')
+        if name in {'communication_conversations','communication_members','communication_chat_messages','communication_chat_attachments'}:
+            # Membership is checked through the auth gateway. No direct portal access.
+            await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
+            await connection.execute(f'GRANT SELECT,UPDATE ON {qualified} TO campus_worker')
+            await connection.execute(f'ALTER TABLE {qualified} ENABLE ROW LEVEL SECURITY')
+            await connection.execute(f'ALTER TABLE {qualified} FORCE ROW LEVEL SECURITY')
+            for role in ('campus_auth','campus_worker','campus_migration'):
+                await connection.execute(f'DROP POLICY IF EXISTS chat_{role} ON {qualified}')
+                await connection.execute(f'CREATE POLICY chat_{role} ON {qualified} TO {role} USING (true) WITH CHECK (true)')
+            continue
+        if name in {'company_hr_contacts','student_field_permissions','departments','courses','academic_batches'}:
+            await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
         if name == 'enrollment_requests':
             # Applicants contain password hashes and secret receipts. Auth only.
             await connection.execute(f'GRANT SELECT,INSERT,UPDATE,DELETE ON {qualified} TO campus_auth')

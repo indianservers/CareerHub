@@ -58,7 +58,7 @@ async def checklist(session,institution_id):
 
 def setup_path(path,method):
     # These are settings/account APIs, not business-operation bypasses.
-    if path.startswith('/api/auth/'):return True
+    if path.startswith('/api/auth/') and not path.startswith('/api/auth/messaging'):return True
     if path in {'/api/me','/api/catalog','/api/institution','/api/users','/api/roles','/api/permissions','/api/v1/student-schema','/api/v1/student-field-permissions','/api/v1/document-types','/api/v1/system/readiness','/api/v1/system/setup-checklist','/api/v1/system/academic-year'}:return True
     if path.startswith(('/api/catalog/','/api/v1/master-hub/','/api/v1/storage/','/api/users/','/api/roles/')):return True
     if path in {'/api/v1/master-hub','/api/v1/data-entry/branches','/api/v1/data-entry/choices'}:return True

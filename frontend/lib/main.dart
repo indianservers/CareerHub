@@ -17,7 +17,9 @@ import 'package:url_launcher/url_launcher.dart' as branding_links;
 
 import 'core/api/client.dart';
 import 'core/api/google_sign_in.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'core/api/platform.dart';
 
 part 'core/widgets/widgets.dart';
@@ -93,6 +95,7 @@ part 'features/placement/lifecycle_pages.dart';
 part 'features/placement/recruitment_premium.dart';
 part 'features/placement/selection_studio.dart';
 part 'features/placement/communication_center.dart';
+part 'features/placement/communication_workspace.dart';
 part 'features/placement/operational_imports.dart';
 
 const navy = Color(0xFF101F3D),
@@ -627,6 +630,10 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
             GoRoute(
               onExit: confirmWorkspaceExit,
               path: '/communications',
+              builder: (_, _) => const CommunicationWorkspace(),
+            ),
+            GoRoute(
+              path: '/communications/manage',
               builder: (_, _) => const CommunicationCenter(),
             ),
             GoRoute(

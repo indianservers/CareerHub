@@ -183,8 +183,7 @@ List<(String, IconData, String)> workspaceDestinations() {
       ('Placement analytics', Icons.insights_outlined, '/analytics'),
     if (api.can('reports.read'))
       ('Custom report builder', Icons.table_chart_outlined, '/custom-reports'),
-    if (api.can('companies.write'))
-      ('Communication center', Icons.mail_outline, '/communications'),
+    ('Communication center', Icons.forum_outlined, '/communications'),
     if (api.can('companies.write'))
       (
         'Operational imports',
@@ -256,7 +255,9 @@ bool canOpenWorkspace(String location) {
       path == '/rounds') {
     return api.can('companies.write');
   }
-  if (path == '/communications' || path == '/operational-imports') {
+  if (path == '/communications') return true;
+  if (path.startsWith('/communications/')) return api.can('companies.read');
+  if (path == '/operational-imports') {
     return api.can('companies.write');
   }
   if (path == '/academics' ||

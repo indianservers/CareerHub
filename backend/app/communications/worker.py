@@ -122,6 +122,8 @@ async def run():
                     await due_reminders(session)
                     from ..operations.exports import purge_expired_exports
                     await purge_expired_exports(session)
+                from .chat import publish_due
+                await publish_due(session)
                 await process(session)
         except asyncio.CancelledError:raise
         except Exception:logging.getLogger('placement').error('Communication worker iteration failed; retrying without logging message content')

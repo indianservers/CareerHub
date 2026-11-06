@@ -18,7 +18,7 @@ from . import service as svc
 from .providers import PROVIDERS, LABELS, StorageError, configured, config, authorization_url, exchange, Adapter
 
 router = APIRouter(prefix='/api/v1/storage', tags=['College files and storage'])
-MODULES = ('documents','student_intake','companies','drives','offers','exports','reports','crm','matching','pool')
+MODULES = ('documents','student_intake','companies','drives','offers','exports','reports','crm','matching','pool','communications')
 
 async def officer(actor=Depends(require('admin.write')), session=Depends(db)):
     roles = await role_names(session, actor)

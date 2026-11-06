@@ -131,6 +131,8 @@ app.include_router(lifecycle_bulk_router)
 app.include_router(lifecycle_report_router)
 app.include_router(lifecycle_timeline_router)
 app.include_router(communication_router)
+from .communications.chat import router as chat_router
+app.include_router(chat_router)
 app.include_router(mfa_router)
 from .onboarding import router as onboarding_router
 app.include_router(onboarding_router)

@@ -20,6 +20,7 @@ class MessageInput(Strict):
     priority:Literal['normal','high']='normal'
     idempotency_key:str=Field(min_length=8,max_length=100)
     review_token:UUID|None=None
+    scheduled_at:datetime|None=None
 class TemplateInput(Strict):
     key:str=Field(min_length=1,max_length=80,pattern=r'^[a-z0-9_]+$')
     name:str=Field(min_length=1,max_length=160)

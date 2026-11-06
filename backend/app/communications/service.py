@@ -103,6 +103,8 @@ async def create_batch(session,actor,data):
     if not template or template.institution_id!=actor.institution_id:raise HTTPException(404,'Template not found')
     if payload.channel=='whatsapp'and not template.approved:raise HTTPException(409,'WhatsApp requires an approved template')
     if template.channel!=payload.channel:raise HTTPException(422,'Template channel mismatch')
+    if payload.scheduled_at and (payload.scheduled_at.tzinfo is None or payload.scheduled_at <= now()):
+        raise HTTPException(422,'Schedule a future time including its timezone')
     students=await audience(session,actor,payload.audience)
     if not students:raise HTTPException(422,'No authorized recipients match')
     if payload.review_token:
@@ -116,5 +118,5 @@ async def create_batch(session,actor,data):
     session.add(row);await session.flush()
     for student in students:
         values={**payload.variables,'student_name':student.full_name}
-        session.add(MessageDelivery(institution_id=actor.institution_id,batch_id=row.id,student_id=student.id,user_id=student.user_id,channel=payload.channel,subject=render(template.subject,values),body=render(template.body,values),priority=payload.priority,provider_payload={'template_id':template.id,'template':template.provider_template,'language':template.language,'parameters':[values.get(key,'') for key in __import__('re').findall(r'{([a-z_]+)}',template.body)]} if payload.channel=='whatsapp' else None))
+        session.add(MessageDelivery(institution_id=actor.institution_id,batch_id=row.id,student_id=student.id,user_id=student.user_id,channel=payload.channel,subject=render(template.subject,values),body=render(template.body,values),priority=payload.priority,next_attempt_at=payload.scheduled_at,provider_payload={'template_id':template.id,'template':template.provider_template,'language':template.language,'parameters':[values.get(key,'') for key in __import__('re').findall(r'{([a-z_]+)}',template.body)]} if payload.channel=='whatsapp' else None))
     return row

@@ -697,6 +697,10 @@ Future<void> composeStudentMessage(
       const FieldSpec('drive_date', 'Drive / interview date'),
       const FieldSpec('venue', 'Venue'),
       const FieldSpec('application_deadline', 'Application deadline'),
+      const FieldSpec(
+        'scheduled_at',
+        'Schedule (optional: 2026-11-12 10:00, device time)',
+      ),
     ],
     {'kind': 'individual'},
     (values) async {
@@ -720,6 +724,16 @@ Future<void> composeStudentMessage(
                 'drive_id'] =
             id;
       }
+      final scheduleText = '${values['scheduled_at'] ?? ''}'.trim();
+      final schedule = scheduleText.isEmpty
+          ? null
+          : DateTime.tryParse(scheduleText);
+      if (scheduleText.isNotEmpty &&
+          (schedule == null || !schedule.isAfter(DateTime.now()))) {
+        throw Exception(
+          'Enter a future date and time, for example 2026-11-12 10:00.',
+        );
+      }
       final payload = {
         'template_id': template['id'],
         'channel': template['channel'],
@@ -735,6 +749,8 @@ Future<void> composeStudentMessage(
             if ('${values[k] ?? ''}'.isNotEmpty) k: '${values[k]}',
         },
         'idempotency_key': key,
+        if (schedule != null)
+          'scheduled_at': schedule.toUtc().toIso8601String(),
       };
       final preview = await api.request(
         '$communicationRoot/audience-preview',
@@ -754,7 +770,7 @@ Future<void> composeStudentMessage(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Local processing only. Email/WhatsApp consent is checked again by the worker.',
+                    'Messages use the configured channel. WhatsApp and email require opt-in consent; external sending requires an enabled provider. Attachments can be shared in portal conversations.',
                   ),
                   for (final row in preview['items'])
                     Padding(
@@ -783,9 +799,17 @@ Future<void> composeStudentMessage(
       final result = await api.request(
         '$communicationRoot/batches',
         method: 'POST',
-        data: payload,
+        data: {...payload, 'review_token': preview['review_token']},
       );
-      if (context.mounted) onQueued?.call();
+      if (context.mounted) {
+        onQueued?.call();
+        toast(
+          context,
+          schedule == null
+              ? 'Messages queued. See delivery history for outcomes.'
+              : 'Reminders scheduled. See delivery history for outcomes.',
+        );
+      }
       return result;
     },
   );
