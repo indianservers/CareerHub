@@ -1,6 +1,9 @@
 // Preload FlutterFire modules from an external script to keep strict CSP:
 // FlutterFire's default loader creates inline scripts, which CSP rejects.
 (() => {
+  window.addEventListener('flutter-first-frame', () => {
+    document.getElementById('startup-status')?.remove();
+  }, { once: true });
   let started = false;
   const startFlutter = () => {
     if (started) return;

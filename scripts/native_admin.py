@@ -54,6 +54,12 @@ def sync_browser_policy(target=Path('/etc/nginx/sites-available/campushub')):
     if len(expected) != 1 or len(re.findall(pattern, original, re.M)) != 1:
         raise ValueError('Expected exactly one CampusHub browser policy')
     updated = re.sub(pattern, lambda _: expected[0], original, flags=re.M)
+    # Replace only this application's static location, retaining API/TLS settings.
+    static_pattern = r'^    location / \{\s*(?:#.*\n\s*|gzip(?:_\w+)? [^;]+;\s*)*try_files \$uri \$uri/ /index\.html;\s*\}'
+    static_blocks = re.findall(static_pattern, template, re.M)
+    if len(static_blocks) != 1:
+        raise ValueError('Expected one application static location in template')
+    updated = re.sub(static_pattern, lambda _: static_blocks[0], updated, flags=re.M)
     if original == updated:
         return
     backup = target.with_suffix('.conf.before-auth')
@@ -95,6 +101,10 @@ def main():
         from backend.app.database_security import verify_deployment_roles
         asyncio.run(verify_deployment_roles())
         sync_browser_policy()
+        # The dedicated app domain has its own vhost after domain activation.
+        app_vhost = Path('/etc/nginx/sites-available/tpodesk.app')
+        if app_vhost.is_file():
+            sync_browser_policy(app_vhost)
     else:
         domain = json.loads((args.config_dir / 'deployment.json').read_text())['domain']
         request = urllib.request.Request('http://127.0.0.1:8018/api/health', headers={'Host': domain})
