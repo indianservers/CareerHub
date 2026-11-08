@@ -63,7 +63,9 @@ sudo /opt/campushub/current/.venv/bin/python \
   /opt/campushub/current/scripts/native_admin.py bootstrap
 ```
 
-The command prompts for officer email, institution name/code and password. It refuses an existing email and adds no demo students or companies. Staff MFA enrollment is required at first login; save the recovery codes privately.
+The command prompts for officer email, institution name/code and password. It refuses an existing email and adds no demo students or companies. MFA enrollment is optional by default. Users who enable an authenticator continue to verify it at sign-in and should save their recovery codes privately.
+
+Set `REQUIRE_STAFF_MFA=false` for password-only access by staff who have not opted into MFA. Keep `MFA_ENCRYPTION_KEY` configured for optional enrollment. A release can explicitly update this non-secret policy by adding `"runtime_settings": {"REQUIRE_STAFF_MFA": false}` to `release.json`; native verification applies only this allowlisted boolean and retains a private original configuration backup. Omitting the field preserves the server's existing policy.
 
 For a main platform operator, explicitly grant the additional permission after bootstrap:
 

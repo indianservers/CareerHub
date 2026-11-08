@@ -158,8 +158,8 @@ class Settings(BaseSettings):
         if self.environment=='production':
             from sqlalchemy.engine import make_url
             if len({make_url(url).username for url in [self.database_url,*role_urls]})!=6:raise ValueError('Database service accounts must be distinct')
-        if self.environment=='production' and (not self.mfa_encryption_key or not self.require_staff_mfa):
-            raise ValueError('Production requires MFA_ENCRYPTION_KEY and REQUIRE_STAFF_MFA=true')
+        if self.environment=='production' and not self.mfa_encryption_key:
+            raise ValueError('Production requires MFA_ENCRYPTION_KEY for optional authenticator enrollment')
         return self
 
 

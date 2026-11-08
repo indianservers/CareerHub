@@ -36,7 +36,7 @@ def generate(directory, domain, email):
     runtime = {
         'ENVIRONMENT': 'production', 'JWT_SECRET': secrets.token_urlsafe(64),
         'MFA_ENCRYPTION_KEY': base64.urlsafe_b64encode(os.urandom(32)).decode(),
-        'REQUIRE_STAFF_MFA': 'true', 'COOKIE_SECURE': 'true',
+        'REQUIRE_STAFF_MFA': 'false', 'COOKIE_SECURE': 'true',
         'CORS_ORIGINS': "'" + json.dumps(['https://' + domain]) + "'",
         'ALLOWED_HOSTS': "'" + json.dumps([domain]) + "'",
         'SSL_CERT_FILE': '/etc/campushub/ca-bundle.pem',

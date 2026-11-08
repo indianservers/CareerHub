@@ -35,6 +35,7 @@ class PrivateConfigurationTests(unittest.TestCase):
             self.assertNotIn('DATABASE_ADMIN_URL', runtime)
             self.assertNotIn('MALWARE_SCANNER', runtime)
             self.assertIn('DATABASE_MAX_OVERFLOW=0', runtime)
+            self.assertIn('REQUIRE_STAFF_MFA=false', runtime)
             self.assertIn('https://campus.example.org', runtime)
             self.assertNotIn(next(iter(passwords.values())), (target / 'deployment.json').read_text())
             before = (target / 'maintenance.env').read_bytes()

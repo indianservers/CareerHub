@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -45,6 +46,40 @@ def initialize_database():
         run_private(base, input='CREATE DATABASE placement OWNER campus_admin;')
 
 
+def apply_release_settings(directory):
+    """Apply explicitly declared, allowlisted non-secret deployment settings."""
+    manifest = ROOT / 'release.json'
+    if not manifest.is_file():
+        return
+    release = json.loads(manifest.read_text())
+    overrides = release.get('runtime_settings', {})
+    if not isinstance(overrides, dict) or set(overrides) - {'REQUIRE_STAFF_MFA'}:
+        raise ValueError('Unsupported release runtime setting')
+    if any(type(value) is not bool for value in overrides.values()):
+        raise ValueError('Release authentication policy must be boolean')
+    if not overrides:
+        return
+    from dotenv import dotenv_values, set_key
+    target = directory / 'runtime.env'
+    current = dotenv_values(target, interpolate=False)
+    changes = {key: str(value).lower() for key, value in overrides.items()
+               if current.get(key) != str(value).lower()}
+    if not changes:
+        return
+    original = target.stat()
+    backup = directory / 'runtime.env.before-auth-policy'
+    if not backup.exists():
+        shutil.copy2(target, backup)
+        backup.chmod(0o600)
+    try:
+        for key, value in changes.items():
+            set_key(str(target), key, value, quote_mode='always')
+    finally:
+        target.chmod(original.st_mode & 0o777)
+        if os.name == 'posix':
+            os.chown(target, original.st_uid, original.st_gid)
+
+
 def sync_browser_policy(target=Path('/etc/nginx/sites-available/campushub')):
     """Apply the release's CSP to this app's vhost, preserving TLS/proxy settings."""
     template = (ROOT / 'infrastructure/digitalocean/nginx.conf.template').read_text()
@@ -83,6 +118,8 @@ def main():
     args = parser.parse_args()
     if os.name == 'posix' and os.geteuid() != 0:
         raise ValueError('Run maintenance as root')
+    if args.action == 'verify-roles':
+        apply_release_settings(args.config_dir)
     load_environment(args.config_dir)
     if args.action == 'init-db':
         initialize_database()

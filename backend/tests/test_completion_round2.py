@@ -56,6 +56,29 @@ async def test_required_staff_mfa_cannot_be_disabled(client,monkeypatch):
     status=(await client.get('/api/auth/mfa/status')).json()
     assert not status['can_disable'] and status['recovery_codes_remaining']==10
 
+async def test_optional_mfa_allows_password_login_but_preserves_enrolled_factor(client,monkeypatch):
+    monkeypatch.setattr(settings(),'require_staff_mfa',False)
+    credentials={'email':'officer@test.local','password':'TestPassword123!'}
+    login=await post(client,'/api/auth/login',credentials)
+    assert login['access_token'] and not login.get('mfa_required')
+    await enroll(client,monkeypatch)
+    login=await post(client,'/api/auth/login',credentials)
+    assert login['mfa_required'] and not login.get('enrollment_secret')
+    assert 'access_token' not in login
+
+async def test_production_supports_optional_mfa_with_encryption_key():
+    from backend.app.core import Settings
+    data=settings().model_dump()
+    data.update(environment='production',cookie_secure=True,cors_origins=['https://campus.example.org'],
+                require_staff_mfa=False,mfa_encryption_key=SecretStr(Fernet.generate_key().decode()))
+    for n,key in enumerate(['database_url','auth_database_url','student_database_url',
+                            'student_write_database_url','worker_database_url','migration_database_url']):
+        data[key]=f'postgresql+asyncpg://role{n}:test@127.0.0.1/placement'
+    assert Settings(**data).require_staff_mfa is False
+    data['mfa_encryption_key']=None
+    with pytest.raises(ValueError,match='MFA_ENCRYPTION_KEY'):
+        Settings(**data)
+
 async def test_recovery_email_is_committed_before_transport_and_uncertain_sends_are_not_retried(client,monkeypatch):
     from backend.app.communications.providers import SMTPAdapter
     from backend.app.recovery import process
