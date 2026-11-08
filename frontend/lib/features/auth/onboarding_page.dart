@@ -559,13 +559,16 @@ class _TpoSignupFormState extends State<TpoSignupForm> {
         final value = field.type == 'password' ? raw ?? '' : (raw ?? '').trim();
         if (field.required && value.isEmpty) return 'Required';
         if (value.isEmpty) return null;
-        if (email && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value))
+        if (email && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value)) {
           return 'Enter a valid email address';
+        }
         if (field.key == 'pincode' &&
-            !RegExp(r'^[1-9][0-9]{5}$').hasMatch(value))
+            !RegExp(r'^[1-9][0-9]{5}$').hasMatch(value)) {
           return 'Enter a valid 6-digit PIN code';
-        if (field.type == 'password' && value.length < 12)
+        }
+        if (field.type == 'password' && value.length < 12) {
           return 'Use at least 12 characters';
+        }
         return null;
       },
     );
