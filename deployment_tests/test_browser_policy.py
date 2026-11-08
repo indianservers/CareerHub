@@ -27,6 +27,7 @@ class BrowserPolicyTests(unittest.TestCase):
                 self.assertIn('frame-src https://trainingplacement-c10df.firebaseapp.com', updated)
                 self.assertIn('gzip on;', updated)
                 self.assertIn('font/ttf', updated)
+                self.assertIn('application/octet-stream', updated)
                 self.assertIn('location /api/ { proxy_pass http://127.0.0.1:8018; }', updated)
                 self.assertEqual(run.call_count, 2)
                 admin.sync_browser_policy(target)

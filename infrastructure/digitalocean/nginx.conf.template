@@ -44,7 +44,7 @@ server {
         gzip on;
         gzip_vary on;
         gzip_min_length 1024;
-        gzip_types application/javascript application/json application/wasm text/css font/ttf font/otf application/x-font-ttf application/vnd.ms-opentype;
+        gzip_types application/javascript application/json application/wasm application/octet-stream text/css font/ttf font/otf application/x-font-ttf application/vnd.ms-opentype;
         try_files $uri $uri/ /index.html;
     }
 }
