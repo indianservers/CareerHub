@@ -32,7 +32,7 @@ resume() {
 trap resume EXIT
 systemctl stop campushub
 # PostgreSQL administrator includes every tenant despite FORCE RLS.
-runuser -u postgres -- pg_dump -h /var/run/postgresql -p 55434 -U postgres -d placement -Fc --no-owner --no-acl \
+runuser -u postgres -- /usr/lib/postgresql/16/bin/pg_dump -h /var/run/postgresql -p 55434 -U postgres -d placement -Fc --no-owner --no-acl \
     | age -r "$recipient" -o "$directory/database.dump.age"
 tar -C /var/lib/campushub --exclude=acme --exclude=maintenance -czf - . \
     | age -r "$recipient" -o "$directory/documents.tar.gz.age"

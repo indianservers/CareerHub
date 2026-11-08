@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Installed root-owned as /usr/local/sbin/campushub-release.
 set -Eeuo pipefail
+# Releases and virtual environments must be traversable by the service account,
+# even when a root caller uses a private-file umask.
+umask 022
 [[ $(id -u) == 0 ]] || { echo 'Run through sudo'; exit 1; }
 [[ $# == 3 ]] || { echo 'Usage: campushub-release ARCHIVE COMMIT_SHA ARCHIVE_SHA256'; exit 1; }
 archive=$(realpath -e -- "$1")
