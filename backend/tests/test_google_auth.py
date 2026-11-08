@@ -29,11 +29,12 @@ def identity(monkeypatch):
 
 @pytest.mark.parametrize('changes', [
     {'aud': 'another-project'}, {'iss': 'https://untrusted.example'},
-    {'exp': int(time.time()) - 60}, {'email_verified': False},
-    {'firebase': {'sign_in_provider': 'password'}}, {'auth_time': int(time.time()) - 600},
-    {'auth_time': int(time.time()) + 600}, {'email': ''},
+    {'exp': lambda: int(time.time()) - 60}, {'email_verified': False},
+    {'firebase': {'sign_in_provider': 'password'}}, {'auth_time': lambda: int(time.time()) - 600},
+    {'auth_time': lambda: int(time.time()) + 600}, {'email': ''},
 ])
 def test_identity_rejects_invalid_claims(identity, changes):
+    changes = {key: value() if callable(value) else value for key, value in changes.items()}
     with pytest.raises(jwt.PyJWTError):
         google.verify_identity(identity(**changes))
 
