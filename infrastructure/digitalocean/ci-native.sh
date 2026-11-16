@@ -22,6 +22,13 @@ admin=("$release/.venv/bin/python" "$release/scripts/native_admin.py")
 "${admin[@]}" init-db
 "${admin[@]}" migrate
 "${admin[@]}" migrate
+# Role verification also synchronizes the browser policy, so its real vhost
+# and TLS files must exist before running that maintenance command.
+install -d /etc/letsencrypt/live/ci.example.org /var/www/letsencrypt
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=ci.example.org' -addext 'subjectAltName=DNS:ci.example.org' \
+    -keyout /etc/letsencrypt/live/ci.example.org/privkey.pem -out /etc/letsencrypt/live/ci.example.org/fullchain.pem >/dev/null 2>&1
+sed 's/__DOMAIN__/ci.example.org/g' "$SOURCE/infrastructure/digitalocean/nginx.conf.template" > /etc/nginx/sites-available/campushub
+ln -s /etc/nginx/sites-available/campushub /etc/nginx/sites-enabled/campushub
 "${admin[@]}" verify-roles
 export BOOTSTRAP_NONINTERACTIVE=true BOOTSTRAP_EMAIL=ci@example.org BOOTSTRAP_INSTITUTION=CI BOOTSTRAP_CODE=CI
 : "${BOOTSTRAP_PASSWORD:?Synthetic CI password is required}"
@@ -37,11 +44,7 @@ for _attempt in {1..30}; do
 done
 "${admin[@]}" health
 "$release/.venv/bin/python" "$release/scripts/native_smoke.py"
-# Render and validate the real Nginx TLS vhost with a disposable certificate.
-install -d /etc/letsencrypt/live/ci.example.org /var/www/letsencrypt
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=ci.example.org' -addext 'subjectAltName=DNS:ci.example.org' \
-    -keyout /etc/letsencrypt/live/ci.example.org/privkey.pem -out /etc/letsencrypt/live/ci.example.org/fullchain.pem >/dev/null 2>&1
-sed 's/__DOMAIN__/ci.example.org/g' "$SOURCE/infrastructure/digitalocean/nginx.conf.template" > /etc/nginx/sites-enabled/campushub
+# Validate the configured Nginx TLS vhost and exercise it against the service.
 nginx -t
 systemctl restart nginx
 curl --fail --silent --noproxy '*' --resolve ci.example.org:443:127.0.0.1 --cacert /etc/letsencrypt/live/ci.example.org/fullchain.pem https://ci.example.org/api/health

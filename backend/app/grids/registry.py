@@ -1,8 +1,8 @@
 """Whitelisted SQL projections. Hidden UI columns never confer data access."""
 from dataclasses import dataclass,field
-from sqlalchemy import select,func,and_,cast,String,literal,case,exists
+from sqlalchemy import select,func,and_,cast,String,literal,case,exists,Numeric
 from ..models import Student,Company,Department,Batch,User,Audit,SECTION_MODELS
-from ..student360.models import AcademicSummary,Semester,Attempt,Subject,Degree
+from ..student360.models import AcademicSummary,Semester,Attempt,Subject,Degree,GradingScheme
 from ..student360.placement_models import Application,Interview,Attendance,Offer,JobRole,Drive,Assessment,Evaluation
 from ..operations.models import HR,JobOpening,Shortlist,CRMFollowUp
 from ..student360.contact_summary import contact_column
@@ -22,6 +22,28 @@ def projection(model,columns,permission,title,workflow='',query=None,student=Non
     if hasattr(model,'archived_at'):query=query.where(model.archived_at.is_(None))
     return Definition(model,query,cols,permission,student,editable or {},title,workflow)
 
+def semester_scores():
+    """Live credit-weighted semester/cumulative scores, matching profile policy."""
+    institution=__import__('sqlalchemy').bindparam('institution_id')
+    ranked=select(Subject.semester_id.label('semester_id'),Subject.credits.label('credits'),
+        Attempt.grade_points.label('points'),func.row_number().over(partition_by=Subject.id,
+            order_by=[case((GradingScheme.attempt_policy=='best',Attempt.grade_points),else_=0).desc(),Attempt.attempt_number.desc()]).label('rank')).select_from(Attempt).join(
+        Subject,Subject.id==Attempt.subject_id).join(Semester,Semester.id==Subject.semester_id).join(
+        Degree,Degree.id==Semester.degree_enrollment_id).join(GradingScheme,GradingScheme.id==Degree.grading_scheme_id).where(
+        *[model.institution_id==institution for model in [Attempt,Subject,Semester,Degree,GradingScheme]],
+        *[model.archived_at.is_(None) for model in [Attempt,Subject,Semester,Degree]]).subquery()
+    totals=select(ranked.c.semester_id,func.sum(ranked.c.credits).label('credits'),
+        func.sum(ranked.c.credits*ranked.c.points).label('weighted')).where(ranked.c.rank==1).group_by(ranked.c.semester_id).subquery()
+    semesters=select(Semester.id.label('semester_id'),Semester.degree_enrollment_id.label('degree_id'),Semester.number.label('number'),
+        func.coalesce(totals.c.credits,0).label('credits'),func.coalesce(totals.c.weighted,0).label('weighted')).outerjoin(
+        totals,totals.c.semester_id==Semester.id).where(Semester.institution_id==institution,Semester.archived_at.is_(None)).subquery()
+    window={'partition_by':semesters.c.degree_id,'order_by':semesters.c.number,'rows':(None,0)}
+    cumulative_credits=func.sum(semesters.c.credits).over(**window)
+    cumulative_weighted=func.sum(semesters.c.weighted).over(**window)
+    return select(semesters.c.semester_id,
+        func.round(cast(semesters.c.weighted/func.nullif(semesters.c.credits,0),Numeric),3).label('sgpa'),
+        case((semesters.c.degree_id.is_not(None),func.round(cast(cumulative_weighted/func.nullif(cumulative_credits,0),Numeric),3)),else_=None).label('cgpa')).subquery()
+
 def registry():
     d={}
     fresh=and_(Degree.verification=='verified',AcademicSummary.attempted_credits>0,*[~exists(select(model.id).where(model.student_id==Degree.student_id,model.updated_at>AcademicSummary.computed_at).correlate(Degree,AcademicSummary))for model in [Semester,Subject,Attempt]])
@@ -35,6 +57,10 @@ def registry():
       ('skills',SECTION_MODELS['skills'],{'skill':SECTION_MODELS['skills'].name,'proficiency':SECTION_MODELS['skills'].proficiency,'verification':SECTION_MODELS['skills'].verification},'Student skills'),
       ('certifications',SECTION_MODELS['certifications'],{'title':SECTION_MODELS['certifications'].title,'issuer':SECTION_MODELS['certifications'].issuer,'expiry_date':SECTION_MODELS['certifications'].expiry_date,'verification':SECTION_MODELS['certifications'].verification},'Certifications')]:
         query=select().join(Student,Student.id==model.student_id).outerjoin(Department,Department.id==Student.department_id)
+        if key=='academics':
+            scores=semester_scores()
+            query=query.outerjoin(scores,scores.c.semester_id==Semester.id)
+            columns={**columns,'sgpa':func.coalesce(scores.c.sgpa,Semester.sgpa),'cgpa':func.coalesce(scores.c.cgpa,Semester.cgpa)}
         if key=='backlogs':query=query.join(Subject,Subject.id==Attempt.subject_id).where(Attempt.result_status.in_(['failed','absent']))
         d[key]=projection(model,{'student_id':model.student_id,'name':Student.full_name,'roll_number':Student.roll_number,'department':Department.code,**columns},'students.read',title,'/workflows/academics',query,model.student_id)
     d['companies']=projection(Company,{'name':Company.name,'industry':Company.industry,'website':Company.website,'headquarters':Company.headquarters,'status':Company.status},'companies.read','Companies','/workflows/companies',editable={'status':['prospect','contacted','interested','confirmed','active','completed']})

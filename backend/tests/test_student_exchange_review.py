@@ -142,3 +142,45 @@ async def test_change_after_merge_review_blocks_entire_commit(client):
     assert result.status_code==409
     assert (await client.get(ROOT+'?q=V2')).json()['total']==0
     assert (await client.get(ROOT+'/'+owner['id'])).json()['first_name']=='Concurrent edit'
+
+
+async def test_bulk_school_results_from_downloaded_excel(client):
+    await sign_in(client)
+    response = await client.get(ROOT+'/import/template')
+    book = load_workbook(io.BytesIO(response.content))
+    for i in range(20):
+        code = f'SCHOOL-{i:03}'
+        await post(client, ROOT, {'student_code':code,'first_name':f'Mock Student {i}','roll_number':code,'university_registration_number':'REG-'+code})
+        for title, marks in [('Class 10',450),('Class 12',475)]:
+            values = {'student_code':code,'record_key':'school','institution_name':'Mock School','marks_obtained':marks,'maximum_marks':500,'passing_year':2022 if title=='Class 10' else 2024}
+            book[title].append([values.get(c.value) for c in book[title][1]])
+    output = io.BytesIO(); book.save(output)
+    response = await client.post(ROOT+'/import/preview', files={'file':('school-results.xlsx',output.getvalue())})
+    assert response.status_code == 200, response.text
+    job = response.json()
+    assert job['errors'] == [] and job['summary']['conflicts'] == [], job
+    assert job['summary']['created'] == 40
+    result = await post(client,ROOT+'/import/commit',{'job_id':job['id']})
+    assert result['summary']['committed_rows'] == 40
+    for i in range(20):
+        owner = (await client.get(ROOT+f'?q=SCHOOL-{i:03}')).json()['items'][0]
+        records = (await client.get(ROOT+'/'+owner['id']+'/qualifications')).json()['items']
+        assert len(records) == 2
+        assert {r['qualification_type']:float(r['percentage']) for r in records} == {'class10':90,'class12':95}
+    repeat = (await client.post(ROOT+'/import/preview', files={'file':('school-results.xlsx',output.getvalue())})).json()
+    assert repeat['id'] == job['id'] and repeat['status'] == 'committed'
+    book['Instructions'].append(['Mock repeat upload with identical student results'])
+    output = io.BytesIO(); book.save(output)
+    repeat = (await client.post(ROOT+'/import/preview', files={'file':('school-results.xlsx',output.getvalue())})).json()
+    assert not repeat['errors'] and not repeat['summary']['conflicts'], repeat
+    assert repeat['summary']['skipped'] == 40
+
+
+async def test_invalid_school_marks_block_atomic_import(client):
+    await sign_in(client)
+    owner = await post(client,ROOT,{'student_code':'INVALID-SCHOOL','first_name':'Mock','roll_number':'INVALID-SCHOOL','university_registration_number':'REG-INVALID-SCHOOL'})
+    job = await preview(client,{'Class 10':[['student_code','record_key','institution_name','marks_obtained','maximum_marks'],['INVALID-SCHOOL','10th','Mock School',450,500]],'Class 12':[['student_code','record_key','institution_name','marks_obtained','maximum_marks'],['INVALID-SCHOOL','12th','Mock College',600,500]]})
+    assert job['errors'] and job['errors'][0]['sheet'] == 'Class 12'
+    result = await post(client,ROOT+'/import/commit',{'job_id':job['id']})
+    assert result['status'] == 'validation_failed' and result['summary']['committed_rows'] == 0
+    assert (await client.get(ROOT+'/'+owner['id']+'/qualifications')).json()['items'] == []

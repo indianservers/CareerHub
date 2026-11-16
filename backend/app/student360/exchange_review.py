@@ -95,7 +95,10 @@ async def apply_reviewed_rows(session, actor, request, rows, decisions=None, exp
                 from ..import_templates import structured_values
                 values=structured_values(values,Master if section=='master' else SCHEMAS[section])
                 if not code: raise HTTPException(422, 'student_code is required')
-                identity = (section, code.casefold(), key)
+                if section == 'qualifications':
+                    values.setdefault('qualification_type', {'Class 10': 'class10', 'Class 12': 'class12', 'Diploma': 'diploma'}.get(source['sheet'], 'other'))
+                scoped_key = f"{values['qualification_type']}:{key}" if section == 'qualifications' else key
+                identity = (section, code.casefold(), scoped_key)
                 if identity in seen: raise HTTPException(422, 'Duplicate student/record key in this workbook; combine those rows first')
                 seen.add(identity)
                 decision = decisions.get(row_key, {})
@@ -142,9 +145,8 @@ async def apply_reviewed_rows(session, actor, request, rows, decisions=None, exp
                         if alias in values:
                             reference = str(values.pop(alias))
                             values[target_field] = linked.get((code, target_section, reference), stable_id(actor.institution_id, owner.student_code, target_section, reference))
-                    if section == 'qualifications': values.setdefault('qualification_type', {'Class 10': 'class10', 'Class 12': 'class12', 'Diploma': 'diploma'}.get(source['sheet'], 'other'))
                     model = REGISTRY[section]
-                    record_id = stable_id(actor.institution_id, owner.student_code, section, key)
+                    record_id = stable_id(actor.institution_id, owner.student_code, section, scoped_key)
                     existing = await session.scalar(select(model).where(model.id == record_id, model.institution_id == actor.institution_id, model.student_id == owner.id, model.archived_at.is_(None)).with_for_update())
                     natural = NATURAL.get(section)
                     if section == 'contacts' and not values.get('label'): natural = ['contact_type', 'value']

@@ -1,0 +1,35 @@
+{
+  "all_mock_values_match_excel": true,
+  "students": [
+    {
+      "student_code": "UI-MOCK-001",
+      "class10": 90,
+      "class12": 95,
+      "attempts": 3,
+      "cgpa": 9.333,
+      "credits": 6,
+      "active_backlogs": 0,
+      "historical_backlogs": 1
+    },
+    {
+      "student_code": "UI-MOCK-002",
+      "class10": 90,
+      "class12": 95,
+      "attempts": 3,
+      "cgpa": 9.333,
+      "credits": 6,
+      "active_backlogs": 0,
+      "historical_backlogs": 1
+    },
+    {
+      "student_code": "UI-MOCK-003",
+      "class10": 90,
+      "class12": 95,
+      "attempts": 3,
+      "cgpa": 9.333,
+      "credits": 6,
+      "active_backlogs": 0,
+      "historical_backlogs": 1
+    }
+  ]
+}

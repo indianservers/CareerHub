@@ -151,7 +151,7 @@ class _Student360ToolsState extends State<Student360Tools> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'A 12-sheet workbook links master, contacts, guardians, qualifications, degree, semesters, subjects, attempts, skills and certifications using student_code and stable record keys. Preview never commits student records.',
+                  'The workbook links student profiles, school marks, degrees, semesters, subjects and exam attempts using student_code and stable record keys. Preview never saves student records.',
                   style: TextStyle(color: muted, height: 1.6),
                 ),
                 const SizedBox(height: 16),
@@ -254,7 +254,14 @@ class _Student360ToolsState extends State<Student360Tools> {
                     ),
                     if (job != null && job['status'] != 'committed')
                       FilledButton(
-                        onPressed: busy ? null : commit,
+                        onPressed:
+                            busy ||
+                                (!partial &&
+                                    (job['errors'] as List).isNotEmpty) ||
+                                (job['summary']['conflicts'] as List? ?? [])
+                                    .isNotEmpty
+                            ? null
+                            : commit,
                         child: const Text('Commit this preview'),
                       ),
                   ],
@@ -279,8 +286,23 @@ class _Student360ToolsState extends State<Student360Tools> {
                               '${job['summary']['skipped']}',
                             ),
                             Info('Errors', '${(job['errors'] as List).length}'),
+                            Info(
+                              'Records saved',
+                              '${job['summary']['committed_rows'] ?? 0}',
+                            ),
                           ],
                         ),
+                        if (job['status'] != 'committed' &&
+                            !partial &&
+                            (job['errors'] as List).isNotEmpty)
+                          const Text(
+                            'No records have been saved. Correct the errors in Excel and upload the full workbook again.',
+                          ),
+                        if ((job['summary']['conflicts'] as List? ?? [])
+                            .isNotEmpty)
+                          const Text(
+                            'Matching records need review. Use the student directory import to review duplicate choices before saving.',
+                          ),
                         if ((job['errors'] as List).isNotEmpty)
                           ImportErrorDownload(
                             errors: List<dynamic>.from(job['errors']),

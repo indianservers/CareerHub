@@ -107,3 +107,17 @@ async def test_master_offer_and_round_templates_round_trip(client,fmt):
     offer=await filled(client,'/api/v1/exchange/offers/template',offer_data(application),fmt)
     preview=await client.post('/api/v1/exchange/offers/preview',data={'drive_id':drive['id']},files={'file':offer});assert preview.status_code==200,preview.text
     assert preview.json()['valid'] is True,preview.text
+
+
+@pytest.mark.parametrize('sheet',['Class 10','Class 12'])
+async def test_school_section_excel_opens_on_data_and_explains_marks(client,sheet):
+    await sign_in(client)
+    response = await client.get('/api/v1/students/import/template',params={'sheet':sheet,'purpose':'Update academics'})
+    assert response.status_code == 200
+    book = load_workbook(io.BytesIO(response.content))
+    assert book.active.title == sheet
+    guide = {row[1]:row for row in book['Field guide'].iter_rows(min_row=2,values_only=True)}
+    assert guide['institution_name'][2] == 'Required'
+    assert guide['qualification_type'][2] == 'Optional'
+    assert '0–100' in guide['percentage'][4]
+    assert any('existing student_code' in str(row[0]) for row in book['Instructions'].values)

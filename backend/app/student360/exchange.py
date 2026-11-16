@@ -68,19 +68,30 @@ async def template(format:Literal['xlsx','csv']='xlsx',sheet:str='Student master
             actual=LINKS[column][1] if column in LINKS else column
             detail=spec.get(actual,['Required','text','Use the same student_code on all linked sheets.'] if column=='student_code' else ['Required','text','Unique record key within this sheet and student.'])
             if column=='student_code':detail=['Required','text','Use the same student_code across linked sheets.']
+            if section=='qualifications' and column=='qualification_type':detail=['Optional','text','Defaults to '+{'Class 10':'class10','Class 12':'class12','Diploma':'diploma'}[title]+'. Leave blank to use this sheet\'s qualification type.']
+            if section=='qualifications' and column=='percentage':detail=['Optional','number','Enter 0–100 (for example 90 for 90%). Alternatively enter marks_obtained and maximum_marks to calculate it.']
+            if section=='attempts' and column=='exam_type':detail=['Optional','text','regular, supplementary, revaluation or improvement. Defaults to regular. Backlogs holds all subject exam attempts, including passed regular exams.']
+            if section=='attempts' and column=='attempt_number':detail=['Required','integer','Start at 1 for each subject and enter attempts in sequence, oldest first. Continue the sequence when adding exams to existing results.']
+            if section=='attempts' and column=='result_status':detail=['Required','text','passed, failed, absent or withheld. Failed attempts require zero grade_points.']
+            if section=='attempts' and column in {'internal_marks','external_marks'}:detail=['Required','number','Enter actual marks, from zero up to the matching maximum on the Subjects sheet.']
+            if section=='attempts' and column=='grade_points':detail=['Required','number','Enter points within the degree grading scheme scale. Failed attempts must use zero.']
             if column in LINKS:detail=[detail[0],'Linked record key',f'Use the record_key from the {LINKS[column][0]} sheet for the same student.']
             guide.append([title,column,*detail])
     style_sheet(guide);guide.column_dimensions['E'].width=100
     instructions=book.create_sheet('Instructions');instructions.append(['Student 360 import instructions'])
-    for text in ['Fill Student master first, then any relevant detail sheets. Keep sheet names and headers unchanged.',
+    for text in ['For new students fill Student master first. For existing students fill only the relevant detail sheets using their existing student_code. Keep sheet names and headers unchanged.',
                  'Use the same student_code across linked sheets. Give detail rows unique record_key values.',
                  'degree_key, semester_key, subject_key and project_key link to record_key on their parent sheet.',
+                 'Semester results: fill Degree, Semesters, Subjects and Backlogs. Backlogs contains all exam attempts, including regular passed results. Use unique subject record keys across semesters even when subject codes repeat.',
+                 'Enter exam attempts for each subject in increasing attempt_number and exam_date order. Existing attempts cannot be overwritten; add a supplementary, revaluation or improvement attempt. SGPA/CGPA are calculated from subject credits and results using the grading scheme.',
                  'Use the Catalog sheet for existing institution record IDs. Optional cells may remain empty.',
                  'Dates: YYYY-MM-DD; booleans: true/false; list/object cells: JSON. Paste values only, never formulas.',
                  'Maximum 5000 rows per sheet and 10000 linked rows in total. Upload, review errors and matching decisions, then confirm.']:
         instructions.append([text])
     style_sheet(instructions);instructions.column_dimensions['A'].width=110
-    if 'Student master' in book.sheetnames: book.move_sheet(book['Student master'],-1)
+    first_data_sheet=next(iter(selected_sheets))
+    book.move_sheet(book[first_data_sheet],-book.sheetnames.index(first_data_sheet))
+    book.active=0
     catalog = book.create_sheet('Catalog')
     catalog.append(['Field', 'Name', 'ID'])
     for field in ['campus_id', 'department_id', 'course_id', 'academic_batch_id', 'specialization_id', 'grading_scheme_id', 'skill_catalog_id']:
