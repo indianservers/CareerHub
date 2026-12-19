@@ -111,6 +111,14 @@ async def provision(connection,passwords):
     for name,table in Base.metadata.tables.items():
         quoted=identifier(name);qualified='public.'+quoted
         await connection.execute(f'ALTER TABLE {qualified} OWNER TO campus_migration')
+        if name in {'quiz_banks','quiz_items','quiz_mocks','quiz_attempts'}:
+            await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
+            await connection.execute(f'ALTER TABLE {qualified} ENABLE ROW LEVEL SECURITY')
+            await connection.execute(f'ALTER TABLE {qualified} FORCE ROW LEVEL SECURITY')
+            for role in ('campus_auth','campus_migration'):
+                await connection.execute(f'DROP POLICY IF EXISTS quiz_{role} ON {qualified}')
+                await connection.execute(f'CREATE POLICY quiz_{role} ON {qualified} TO {role} USING (true) WITH CHECK (true)')
+            continue
         if name in {'communication_conversations','communication_members','communication_chat_messages','communication_chat_attachments'}:
             # Membership is checked through the auth gateway. No direct portal access.
             await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')
@@ -163,7 +171,7 @@ async def provision(connection,passwords):
         if name == 'recruitment_drives':await connection.execute(f'GRANT SELECT ON {qualified} TO campus_auth')
         if name in {'refresh_sessions','password_resets','user_mfa_factors','auth_request_budgets'}:await connection.execute(f'GRANT INSERT,UPDATE,DELETE ON {qualified} TO campus_auth')
         if name=='users':await connection.execute(f'GRANT UPDATE(password_hash,failures,locked_until,updated_at) ON {qualified} TO campus_auth')
-        if name=='students':await connection.execute(f'GRANT SELECT(id,user_id,institution_id) ON {qualified} TO campus_auth')
+        if name=='students':await connection.execute(f'GRANT SELECT(id,user_id,institution_id,full_name,roll_number) ON {qualified} TO campus_auth')
         if name=='document_access_logs':await connection.execute(f'GRANT INSERT ON {qualified} TO campus_auth')
         if name=='student_documents':await connection.execute(f'GRANT SELECT(id,institution_id) ON {qualified} TO campus_auth')
         if name=='placement_ai_usage':await connection.execute(f'GRANT SELECT,INSERT,UPDATE ON {qualified} TO campus_auth')

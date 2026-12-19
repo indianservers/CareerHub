@@ -44,6 +44,7 @@ List<(String, IconData, String)> workspaceDestinations() {
     if (api.can('reports.read') && api.can('companies.read'))
       ('Recruitment Analytics', Icons.insights_outlined, '/pool-analytics'),
     ('Dashboard', Icons.home_rounded, '/'),
+    ('Quizzes', Icons.quiz_outlined, '/quizzes'),
     if (api.can('students.read'))
       ('Students', Icons.person_search_outlined, '/students'),
     if (api.can('students.read'))
@@ -205,9 +206,10 @@ List<(String, IconData, String)> workspaceDestinations() {
 List<(String, IconData, String)> primaryWorkspaceDestinations() {
   final available = {for (final d in workspaceDestinations()) d.$3: d};
   final paths = api.can('companies.read')
-      ? ['/']
+      ? ['/', '/quizzes']
       : [
           '/',
+          '/quizzes',
           '/students/${api.user?['student_id']}',
           '/opportunities',
           '/applications',

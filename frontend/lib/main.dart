@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
+import 'features/quizzes/quiz_page.dart';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -744,6 +745,24 @@ class _PlacementAppState extends ConsumerState<PlacementApp> {
                     'expression': jsonDecode(s.uri.queryParameters['filter']!),
                   for (final key in ['q', 'department', 'batch'])
                     key: s.uri.queryParameters[key] ?? '',
+                },
+              ),
+            ),
+            GoRoute(
+              onExit: confirmWorkspaceExit,
+              path: '/quizzes',
+              builder: (_, _) => QuizPage(
+                officer: api.can('admin.write'),
+                request: (path, body) => api.request('/auth/quizzes$path',
+                    method: body == null ? 'GET' : 'POST', data: body,
+                    responseType: path.split('?').first.endsWith('.xlsx')
+                        ? ResponseType.bytes : null),
+                onActivity: (key, active) {
+                  if (active) {
+                    workspaceDrafts[key] = (dirty: () => true, busy: () => false);
+                  } else {
+                    workspaceDrafts.remove(key);
+                  }
                 },
               ),
             ),

@@ -14,6 +14,18 @@ Current additions and deployment requirements: [Module completion](docs/MODULE_C
 
 The original Your Institution workspace is separate from SYNTHETIC-QA and SYNTH-BENCH-20K. Runtime files/secrets are ignored by Git. PostgreSQL listens on loopback port 55434. Set `PG_BIN` to your PostgreSQL binaries; this machine uses `C:\Indian Servers\TheAuditor\.local-runtime\postgres\bin`. Flutter is at `C:\tools\flutter\bin`. Use localhost consistently for web/API refresh cookies.
 
+## Quizzes
+
+After college setup, open **Quizzes** in the workspace. **Practice** offers generated questions and timed practice. **Published mocks** lists the institution's officer-created quizzes. **My history** stores submitted results and answer reviews across sign-ins. In-progress answers remain in the browser until submission.
+
+Officers with `admin.write` can open **Question banks**, create a bank, and add questions with four options, one correct answer and an optional explanation. Choose **Publish mock** to set a title, question count (1–200, up to the bank size) and time limit (1–240 minutes). There is no application quota on banks, publications or retries. Each attempt samples from the bank as it was at publication. Withdraw a mock to stop new attempts while preserving reviews.
+
+Published mocks are graded on the server. Submissions received more than 15 seconds after the deadline count as skipped. Generated practice uses client-provided questions and should be treated as self-assessment.
+
+Under **Question banks**, choose **Import Excel** on the destination bank. Download the template, fill the Questions sheet with up to 1,000 rows per .xlsx file (5 MB maximum), and use A–D as the answer key. Review the preview and confirm. Any invalid row or duplicate question with the same options blocks the whole upload.
+
+Under **Performance**, officers can search by name or roll number and select a student to review submitted attempts. Filter by a specific mock, including withdrawn mocks, or view self-practice separately. A mock ranks each student by their highest percentage. Overall rankings average those best percentages across attempted mocks only. Equal scores share a rank. The average column includes all attempts. Excel exports include every student in the selected quiz filter regardless of text search, with separate summary and attempt sheets.
+
 ## Implemented
 
 - Shared-domain college and student signup with email verification, approval queues,

@@ -107,6 +107,8 @@ app.add_middleware(CORSMiddleware, allow_origins=settings().cors_origins, allow_
 app.add_middleware(SecurityLimitsMiddleware)
 from .drive_storage import router as drive_storage_router
 app.include_router(drive_storage_router)
+from .quiz_reports import router as quiz_router
+app.include_router(quiz_router)
 from .storage.router import router as cloud_storage_router
 app.include_router(cloud_storage_router)
 from .setup_checklist import router as setup_checklist_router
